@@ -1,10 +1,12 @@
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 from enum import StrEnum
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import pandas as pd
 
+from market_data.domain.catalog import Listing
+from market_data.domain.company_evidence import EvidenceUse, SourceAssessment
 from market_data.domain.models import ClassificationNode, Market
 from market_data.domain.proxies import DocumentedRepresentation
 
@@ -98,6 +100,138 @@ class ProviderSelection:
     reason: SelectionReason
 
 
+@dataclass(frozen=True, slots=True)
+class PriceRequestContext:
+    listing: Listing
+    mapping_revision: str
+    assessment: SourceAssessment
+    intended_uses: tuple[EvidenceUse, ...]
+
+    def validate_for(
+        self,
+        *,
+        provider_id: str,
+        symbol: str,
+        as_of: date,
+        current_assessment: SourceAssessment | None,
+        current_mapping_revision: str | None,
+        current_listing: Listing | None,
+        required_uses: tuple[EvidenceUse, ...],
+    ) -> None:
+        if (
+            not self.listing.eligible
+            or not self.listing.provider_symbol
+            or self.listing.provider_symbol != symbol
+            or not self.mapping_revision.strip()
+            or self.mapping_revision != current_mapping_revision
+            or current_listing is None
+            or not current_listing.eligible
+            or current_listing != self.listing
+        ):
+            raise ValueError("Price requests require the current verified listing and mapping")
+        if (
+            self.assessment.source_id != provider_id
+            or self.assessment.role != "price"
+            or current_assessment is None
+            or current_assessment != self.assessment
+        ):
+            raise PermissionError("Current reviewed price-source assessment is required")
+        if (
+            not required_uses
+            or not set(required_uses).issubset(self.intended_uses)
+            or any(
+                not current_assessment.permits(use, as_of, role="price")
+                for use in self.intended_uses
+            )
+        ):
+            raise PermissionError("Price-source assessment does not permit the required uses")
+
+
+class PriceRequestIntent(StrEnum):
+    ACQUIRE = "acquire"
+    REFRESH = "refresh"
+    RETRY = "retry"
+    DIAGNOSTIC = "diagnostic"
+
+
+@dataclass(frozen=True, slots=True)
+class PriceRequestIdentity:
+    provider_id: str
+    listing_id: str
+    symbol: str
+    mapping_revision: str
+    assessment_fingerprint: str
+    intended_uses: tuple[EvidenceUse, ...]
+    start: date
+    end: date
+    interval: str
+    adjusted: bool
+    actions: bool
+    schema_revision: str
+
+    def __post_init__(self) -> None:
+        for value in (
+            self.provider_id,
+            self.listing_id,
+            self.mapping_revision,
+            self.assessment_fingerprint,
+            self.interval,
+            self.schema_revision,
+        ):
+            if not value.strip() or value != value.strip():
+                raise ValueError("Price request identity fields must be nonempty canonical text")
+        if not self.symbol or self.symbol != self.symbol.strip().upper():
+            raise ValueError("Price request symbol must be canonical uppercase")
+        if self.end < self.start:
+            raise ValueError("Price request end must not precede its start")
+        if not self.intended_uses or len(set(self.intended_uses)) != len(self.intended_uses):
+            raise ValueError("Price request intended uses must be nonempty and unique")
+        if any(
+            use not in (
+                "collection",
+                "display",
+                "normalized_retention",
+                "raw_retention",
+                "derived_use",
+            )
+            for use in self.intended_uses
+        ):
+            raise ValueError("Price request contains an unknown intended use")
+
+
+@dataclass(frozen=True, slots=True)
+class PriceRequestOutcome:
+    identity: PriceRequestIdentity
+    state: Literal["available", "unavailable", "error"]
+    history: pd.DataFrame | None = field(default=None, repr=False, compare=False)
+    reason: str | None = None
+    retrieved_at: datetime | None = None
+    provider_observed_at: datetime | None = None
+    provider_published_at: datetime | None = None
+
+    def __post_init__(self) -> None:
+        if self.state not in ("available", "unavailable", "error"):
+            raise ValueError("Unknown price outcome state")
+        if self.state == "available":
+            if self.history is None or self.history.empty or self.retrieved_at is None:
+                raise ValueError("Available prices require history and actual retrieval time")
+            if self.reason is not None:
+                raise ValueError("Available prices cannot have a failure reason")
+        elif not self.reason or not self.reason.strip() or self.history is not None:
+            raise ValueError("Non-successful prices require a reason and no history")
+        elif self.retrieved_at is not None:
+            raise ValueError("Non-successful prices cannot have a successful retrieval time")
+        for timestamp in (
+            self.retrieved_at,
+            self.provider_observed_at,
+            self.provider_published_at,
+        ):
+            if timestamp is not None and (
+                timestamp.tzinfo is None or timestamp.utcoffset() != UTC.utcoffset(None)
+            ):
+                raise ValueError("Price outcome timestamps must be UTC-aware")
+
+
 def select_provider(candidates: tuple[ProviderCandidate, ...]) -> ProviderSelection:
     if not candidates:
         raise ValueError("at least one provider candidate is required")
@@ -135,6 +269,8 @@ class MarketDataProvider(Protocol):
         start: date,
         end: date,
         force: bool = False,
+        context: tuple[PriceRequestContext, ...] = (),
+        intent: str = "acquire",
     ) -> dict[str, pd.DataFrame]: ...
 
 

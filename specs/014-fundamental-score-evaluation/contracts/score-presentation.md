@@ -8,11 +8,13 @@ It adds no remote endpoint, new provider, persisted score store, or stock-list c
 
 ## Scoring and Context
 
-1. A score result is bound to the instrument, complete eligible industry cohort, membership
-   date, analysis cutoff, financial observation basis, and applicable rules revision.
-2. The baseline uses the six documented industry-peer metrics in 001; every metric requires
-   the existing minimum of five valid peers. Quality, Growth, and Cash Flow each require both
-   of their metric percentiles and equally weight the pair.
+1. A score result is bound to the instrument, complete eligible verified cohort, comparison
+   level and node, membership date, analysis cutoff, financial observation basis, and applicable
+   rules revision.
+2. The baseline uses the six documented peer metrics in 001; every metric requires the existing
+   minimum of five valid peers. Feature 017 applies these same metrics and minimum to its
+   separately identified verified sector fallback. Quality, Growth, and Cash Flow each require
+   both of their metric percentiles and equally weight the pair.
 3. Total Score is the equal arithmetic mean of the three finite, available component scores.
    The displayed precision remains one decimal place. Missing components do not produce a
    partial mean or zero.
@@ -21,6 +23,15 @@ It adds no remote endpoint, new provider, persisted score store, or stock-list c
    interpreted.
 5. Any changed definition, direction, eligibility rule, threshold, or weight requires an
    evaluation finding, explicit approval, and rules revision before changed values are shown.
+
+Feature 014's default comparison remains its complete eligible industry cohort. Feature 017 may
+use a separately identified, complete verified sector cohort only when no verified industry
+cohort exists or the industry result is insufficient under the existing valid-peer evidence
+rules. It must not use sector fallback to mask acquisition/processing errors or source/provenance
+unavailability. This scope extension keeps the six metrics, their valid-peer minimums, component
+rules, Total Score formula, and `rules_revision` unchanged. Comparison level/node and complete
+eligible cohort identity must participate in the cohort fingerprint and cache identity; scores
+from different cohorts are not directly comparable or reusable.
 
 ## Stock-List Presentation
 
@@ -36,7 +47,9 @@ It adds no remote endpoint, new provider, persisted score store, or stock-list c
   provenance is identified as unavailable; it is never inferred from fetch time or another
   metric view.
 - Rendering, selecting, paging, or sorting the list does not initiate a score or financial
-  evidence request. Existing explicit load and refresh actions remain the only load triggers.
+  evidence request. Feature 017 may acquire the selected detail's peer-score inputs automatically
+  on detail open; this does not trigger company-profile, quarterly-financial, or company-research
+  loads, which remain explicit.
 
 ## Cash-Flow Disclosure
 

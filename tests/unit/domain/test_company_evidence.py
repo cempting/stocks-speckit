@@ -5,16 +5,19 @@ from hashlib import sha256
 import pytest
 
 from market_data.domain.company_evidence import (
+    AssessmentStatus,
     CompanyAssociation,
     CompanyEvidenceRequest,
     CompanyResearchClaim,
     EvidenceProvenance,
+    EvidenceUse,
     FinancialObservation,
     SourceAssessment,
     company_association_fingerprint,
     company_association_id,
     verify_company_association,
 )
+from tests.company_evidence_helpers import financial_assessment, price_assessment
 
 
 def _provenance(*, observed_at: datetime | None = None) -> EvidenceProvenance:
@@ -155,6 +158,56 @@ def test_source_permissions_are_independent_by_role_and_use() -> None:
     assert financial.permits("display", date(2026, 1, 1), role="financial")
     assert not financial.permits("display", date(2026, 1, 1), role="disclosure")
     assert not research.permits("display", date(2026, 1, 1), role="disclosure")
+
+
+def test_price_permissions_are_distinct_from_company_financial_permissions() -> None:
+    financial = financial_assessment()
+    price = price_assessment()
+    as_of = date(2026, 1, 2)
+
+    uses: tuple[EvidenceUse, ...] = ("collection", "normalized_retention", "display", "derived_use")
+    for use in uses:
+        assert price.permits(use, as_of, role="price")
+        assert not financial.permits(use, as_of, role="price")
+    assert not price.permits("display", as_of, role="financial")
+    assert financial.permits("display", as_of, role="financial")
+
+
+@pytest.mark.parametrize(
+    "omitted", ["collection", "normalized_retention", "display", "derived_use"]
+)
+def test_price_assessment_requires_each_use_independently(omitted: str) -> None:
+    uses: tuple[EvidenceUse, ...] = (
+        "collection", "normalized_retention", "display", "derived_use"
+    )
+    assessment = price_assessment(allowed_uses=tuple(use for use in uses if use != omitted))
+    for use in uses:
+        assert assessment.permits(use, date(2026, 1, 2), role="price") is (use != omitted)
+
+
+def test_price_assessment_checks_review_dates_and_revocation() -> None:
+    as_of = date(2026, 1, 2)
+    approved = price_assessment(expires_at=as_of)
+    assert approved.permits("collection", as_of, role="price")
+    assert not approved.permits("collection", date(2026, 1, 3), role="price")
+    assert not replace(approved, reviewed_at=date(2026, 1, 3), expires_at=None).permits(
+        "collection", as_of, role="price"
+    )
+    statuses: tuple[AssessmentStatus, ...] = ("unreviewed", "denied", "revoked")
+    for status in statuses:
+        assert not price_assessment(status=status).permits("collection", as_of, role="price")
+
+
+def test_price_assessment_requires_review_and_known_use_names() -> None:
+    assessment = price_assessment()
+    with pytest.raises(ValueError, match="(?i)review"):
+        replace(assessment, review_reference=None)
+    with pytest.raises(ValueError, match="(?i)review"):
+        replace(assessment, reviewed_at=None)
+    with pytest.raises(ValueError, match="(?i)use"):
+        replace(assessment, allowed_uses=("unknown-use",))
+    with pytest.raises(ValueError, match="(?i)expiry"):
+        replace(assessment, expires_at=date(2024, 12, 31))
 
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])

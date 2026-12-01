@@ -9,6 +9,7 @@ import streamlit as st
 from market_data.catalog import CatalogSnapshot
 from market_data.company_evidence import CompanyEvidenceFiles
 from market_data.domain.company_evidence import (
+    CompanyEvidenceOutcome,
     CompanyEvidenceRequest,
     company_association_fingerprint,
 )
@@ -103,11 +104,9 @@ def render_company_evidence_controls(
             st.session_state[financial_context_key] = financial_context
             st.session_state[financial_generation_key] = 0
             st.session_state[financial_processed_key] = 0
+        if association.binding_reference and not st.session_state.get(financial_generation_key):
+            st.session_state[financial_generation_key] = 1
 
-        def request_financial() -> None:
-            st.session_state[financial_generation_key] += 1
-
-        on_load_financial = request_financial
         generation = st.session_state[financial_generation_key]
         processed = st.session_state[financial_processed_key]
         if generation:
@@ -127,7 +126,7 @@ def render_company_evidence_controls(
                     association, "financial"
                 ),
                 assessment_fingerprint=financial_assessment.fingerprint,
-                history_window=4,
+                history_window=8,
                 normalization_revision="company-evidence-1",
                 schema_revision="company-evidence-1",
                 refresh=False,
@@ -135,7 +134,22 @@ def render_company_evidence_controls(
             try:
                 financial_result = load_selected_company_evidence(request, snapshot)
             except (OSError, RuntimeError, ValueError) as error:
-                st.error(f"Financial evidence could not be loaded: {error}")
+                message = f"Financial evidence could not be loaded: {error}"
+                st.error(message)
+                captured_at = datetime.now(UTC)
+                financial_result = CompanyEvidenceLoadResult(
+                    association,
+                    CompanyEvidenceOutcome(
+                        "error",
+                        (),
+                        (),
+                        (message,),
+                        captured_at,
+                        captured_at,
+                        captured_at,
+                    ),
+                    None,
+                )
             finally:
                 st.session_state[financial_processed_key] = generation
 

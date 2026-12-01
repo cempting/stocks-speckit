@@ -62,14 +62,17 @@ def test_parent_context_keeps_direct_membership_path_and_result_facts_are_sensit
     )
 
     context = PeerComparisonContext(
-        Scope("US", "TEST_CLASSIFICATION", "TEST_VERSION"),
-        "test-cloud",
-        AS_OF,
-        (entry.instrument_id,),
-        ((entry.instrument_id, "test-listing-1"),),
-        "cohort-fingerprint",
-        PEER_SCORE_RULES_REVISION,
-        PEER_OBSERVATION_BASIS,
+        scope=Scope("US", "TEST_CLASSIFICATION", "TEST_VERSION"),
+        comparison_level="industry",
+        comparison_node_id="test-cloud",
+        comparison_name="Cloud",
+        membership_as_of=AS_OF,
+        analysis_cutoff=AS_OF,
+        eligible_instrument_ids=(entry.instrument_id,),
+        eligible_listing_ids=((entry.instrument_id, "test-listing-1"),),
+        cohort_fingerprint="cohort-fingerprint",
+        rules_revision=PEER_SCORE_RULES_REVISION,
+        observation_basis=PEER_OBSERVATION_BASIS,
     )
 
     def bundle(fetched_at: datetime) -> FundamentalBundle:
@@ -105,7 +108,7 @@ def test_parent_context_keeps_direct_membership_path_and_result_facts_are_sensit
     assert first.context is not None
     assert second.context is not None
     assert first.context.scope == context.scope
-    assert first.context.industry_id == "test-cloud"
+    assert first.context.comparison_node_id == "test-cloud"
     assert first.context.eligible_listing_ids == ((entry.instrument_id, "test-listing-1"),)
     assert first.context.fact_fingerprint != second.context.fact_fingerprint
     assert first.result_fingerprint != second.result_fingerprint
@@ -153,14 +156,19 @@ def test_peer_cohorts_reuse_only_loaded_requests_across_a_b_a_contexts() -> None
     def compare(members: tuple[MembershipEntry, ...], industry_id: str):
         ids = tuple(item.instrument_id for item in members)
         context = PeerComparisonContext(
-            Scope("US", "CUSTOM", "v2"),
-            industry_id,
-            cutoff,
-            ids,
-            tuple((item.instrument_id, f"listing-{item.instrument_id}") for item in members),
-            f"cohort-{industry_id}",
-            PEER_SCORE_RULES_REVISION,
-            PEER_OBSERVATION_BASIS,
+            scope=Scope("US", "CUSTOM", "v2"),
+            comparison_level="industry",
+            comparison_node_id=industry_id,
+            comparison_name=industry_id,
+            membership_as_of=cutoff,
+            analysis_cutoff=cutoff,
+            eligible_instrument_ids=ids,
+            eligible_listing_ids=tuple(
+                (item.instrument_id, f"listing-{item.instrument_id}") for item in members
+            ),
+            cohort_fingerprint=f"cohort-{industry_id}",
+            rules_revision=PEER_SCORE_RULES_REVISION,
+            observation_basis=PEER_OBSERVATION_BASIS,
         )
         return score_industry(
             members,

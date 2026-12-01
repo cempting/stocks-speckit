@@ -520,11 +520,11 @@ def test_stock_tape_contains_identity_cap_type_and_total_score_states():
     assert [frame[column].iloc[0] for column in ("Ticker", "Name", "CAP Type")] == [
         "AAA",
         "Alpha",
-        "Large",
+        "L",
     ]
     assert frame["CAP Type"].tolist() == [
-        "Large",
-        "Mid",
+        "L",
+        "M",
         "Unavailable",
         "Unavailable",
         "Unavailable",
@@ -541,12 +541,18 @@ def test_stock_tape_contains_identity_cap_type_and_total_score_states():
 @pytest.mark.parametrize(
     ("market_cap", "expected"),
     [
-        (10_000_000_000, "Large"),
-        (2_000_000_000, "Mid"),
-        (1, "Small"),
+        (1, "S"),
+        (1_999_999_999, "S"),
+        (2_000_000_000, "M"),
+        (9_999_999_999, "M"),
+        (10_000_000_000, "L"),
+        (49_999_999_999, "L"),
+        (50_000_000_000, "XL"),
         (None, "Unavailable"),
         (0, "Unavailable"),
+        (-1, "Unavailable"),
         (float("nan"), "Unavailable"),
+        (float("inf"), "Unavailable"),
     ],
 )
 def test_stock_tape_classifies_current_capitalization(
@@ -567,6 +573,63 @@ def test_stock_tape_classifies_current_capitalization(
     )
 
     assert frame["CAP Type"].tolist() == [expected]
+
+
+@pytest.mark.parametrize(
+    ("score_state", "resolution_state"),
+    [("error", "identified"), ("not_loaded", "identified"), ("placeholder", "identified"),
+     ("available", "placeholder")],
+)
+def test_stock_tape_cap_preserves_ineligible_states(
+    score_state: str, resolution_state: str
+) -> None:
+    frame = build_stock_tape_frame(
+        (
+            StockTapeRow(
+                instrument_id="instrument-a",
+                ticker="AAA",
+                name="Alpha",
+                history=_history((10, 12)),
+                price_state="available",
+                score_state=score_state,
+                market_cap=50_000_000_000,
+                resolution_state=resolution_state,
+            ),
+        )
+    )
+    assert frame["CAP Type"].tolist() == ["Unavailable"]
+
+
+def test_stock_tape_cap_has_shared_ticker_typography_and_visible_key() -> None:
+    def app_script() -> None:
+        import pandas as pd
+
+        from market_leadership.ui.components.progressive_tape import (
+            StockTapeRow,
+            build_stock_tape_frame,
+            render_selectable_stock_tape,
+        )
+
+        row = StockTapeRow(
+            instrument_id="stock-a",
+            ticker="AAA",
+            name="Alpha",
+            history=pd.DataFrame(),
+            price_state="unavailable",
+            score_state="available",
+            market_cap=50_000_000_000,
+        )
+        render_selectable_stock_tape(build_stock_tape_frame((row,)), key="cap")
+
+    app = AppTest.from_function(app_script).run()
+    assert not app.exception
+    html = "\n".join(item.proto.body for item in app.get("html"))
+    assert 'class="tape-cap-label"' in html
+    assert '>XL</' in html
+    assert '[class*="st-key-tape_entity_"] button p strong,\n.tape-cap-label' in html
+    assert "font-size: 1.5rem" in html
+    assert any("S under 2 billion" in item.value and "XL" in item.value for item in app.caption)
+    assert app.button("cap_select_stock-a").label == "**AAA**  \nAlpha"
 
 
 def test_price_and_volume_chart_columns_are_adjacent_and_keep_direction_states():

@@ -32,7 +32,9 @@ def _parser() -> argparse.ArgumentParser:
         "review-source", help="record source provenance and independently reviewed uses"
     )
     source.add_argument("--source-id", required=True)
-    source.add_argument("--role", choices=("financial", "disclosure", "reference"), required=True)
+    source.add_argument(
+        "--role", choices=("financial", "disclosure", "reference", "price"), required=True
+    )
     source.add_argument("--publisher", required=True)
     source.add_argument("--terms-url", required=True)
     source.add_argument("--coverage-reference", required=True)
@@ -49,7 +51,7 @@ def _parser() -> argparse.ArgumentParser:
     source.add_argument(
         "--permission",
         action="append",
-        choices=("collection", "display", "normalized_retention", "raw_retention"),
+        choices=("collection", "display", "normalized_retention", "raw_retention", "derived_use"),
         default=[],
     )
     source.add_argument("--allowed-host", action="append", default=[])

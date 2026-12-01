@@ -1,7 +1,14 @@
 # Consolidation Detection and Chart Contract
 
-**Ruleset**: `quiet-sideways-v1`. Product heuristic, not a standard definition or a
-profitability claim. The [specification](../spec.md) is authoritative.
+**Ruleset**: `quiet-sideways-v1`  
+**Status**: Retired by feature 017 on 2026-11-17
+
+`industry-range-windows-v1` in
+[consolidation-windows.md](../../017-stock-detail-analysis/contracts/consolidation-windows.md)
+is now the shared screening and stock-detail rule. Do not implement this retired contract as an
+alternate detector. The historical rule below remains only as the migration record. The feature
+001 specification remains the historical source for this retired heuristic; it is not the current
+detection rule.
 
 ## Input and Indicator Conventions
 

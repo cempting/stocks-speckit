@@ -1,11 +1,16 @@
 from collections.abc import Callable
 from datetime import date, timedelta
 from importlib import import_module
+from threading import Lock
 from typing import Any, cast
 
 import pandas as pd
 
-from market_leadership.application.ports import DataPointRequest, ProviderCapability
+from market_leadership.application.ports import (
+    DataPointRequest,
+    PriceRequestContext,
+    ProviderCapability,
+)
 from market_leadership.infrastructure.provider_errors import (
     ProviderRequestError,
     is_retryable_provider_failure,
@@ -14,6 +19,8 @@ from market_leadership.infrastructure.provider_errors import (
 from market_leadership.infrastructure.provider_validation import canonicalize_daily_history
 
 yf = import_module("yfinance")
+
+_download_lock = Lock()
 
 
 class YFinanceProvider:
@@ -58,22 +65,26 @@ class YFinanceProvider:
         start: date,
         end: date,
         force: bool = False,
+        context: tuple[PriceRequestContext, ...] = (),
+        intent: str = "acquire",
     ) -> dict[str, pd.DataFrame]:
-        del force
+        del force, context, intent
         downloaded: pd.DataFrame | None = None
         for attempt in range(self._retry_limit + 1):
             try:
-                downloaded = self._downloader(
-                    tickers=list(symbols),
-                    start=start.isoformat(),
-                    end=(end + timedelta(days=1)).isoformat(),
-                    interval="1d",
-                    auto_adjust=True,
-                    actions=True,
-                    progress=False,
-                    group_by="ticker",
-                    threads=True,
-                )
+                # yfinance 0.2.66 resets process-global state for each download.
+                with _download_lock:
+                    downloaded = self._downloader(
+                        tickers=list(symbols),
+                        start=start.isoformat(),
+                        end=(end + timedelta(days=1)).isoformat(),
+                        interval="1d",
+                        auto_adjust=True,
+                        actions=True,
+                        progress=False,
+                        group_by="ticker",
+                        threads=False,
+                    )
                 break
             except Exception as error:
                 retryable = is_retryable_provider_failure(error)
@@ -130,9 +141,7 @@ class YFinanceProvider:
             raise ValueError(f"Daily history for {symbol} lacks canonical columns")
         has_adjusted_ohlc = {"open", "high", "low"}.issubset(normalized.columns)
         columns = (
-            ["open", "high", "low", "close", "volume"]
-            if has_adjusted_ohlc
-            else ["close", "volume"]
+            ["open", "high", "low", "close", "volume"] if has_adjusted_ohlc else ["close", "volume"]
         )
         has_split_evidence = "split_ratio" in normalized.columns
         if has_split_evidence:
@@ -142,12 +151,8 @@ class YFinanceProvider:
         if complete.any():
             result = result.loc[: result.index[complete][-1]]
         result.index = pd.DatetimeIndex(result.index).tz_localize(None)
-        split_actions_complete = (
-            has_split_evidence and result["split_ratio"].notna().all()
-        )
-        has_split_action = (
-            split_actions_complete and (result["split_ratio"] > 0).any()
-        )
+        split_actions_complete = has_split_evidence and result["split_ratio"].notna().all()
+        has_split_action = split_actions_complete and (result["split_ratio"] > 0).any()
         result.attrs["adjusted_ohlc"] = has_adjusted_ohlc
         result.attrs["volume_comparable"] = (
             has_adjusted_ohlc and split_actions_complete and not has_split_action

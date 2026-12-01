@@ -3,13 +3,14 @@ from datetime import date
 import pandas as pd
 import pytest
 
-from market_data.domain.consolidation import CONSOLIDATION_HISTORY_WARMUP_SESSIONS
 from market_data.domain.stock_chart import (
+    MOVING_AVERAGE_WARMUP_SESSIONS,
     build_discovery_chart_preview,
     build_stock_chart_evidence,
     stock_chart_lookback_days,
     stock_chart_visible_start,
 )
+from market_leadership.application.load_stock_history import load_verified_listing_history
 
 
 def _history(count: int) -> pd.DataFrame:
@@ -114,9 +115,12 @@ def test_history_request_covers_visible_range_and_moving_average_warmup() -> Non
     lookback_days = stock_chart_lookback_days(as_of, "24m")
 
     assert visible_start == date(2024, 10, 23)
-    assert lookback_days > (
-        (as_of - visible_start).days + CONSOLIDATION_HISTORY_WARMUP_SESSIONS
+    assert lookback_days == stock_chart_lookback_days(
+        as_of,
+        "24m",
+        warmup_sessions=MOVING_AVERAGE_WARMUP_SESSIONS,
     )
+    assert lookback_days < (as_of - visible_start).days + 271
 
 
 def test_stock_chart_preserves_adjusted_ohlc_source_and_consolidation_evidence() -> None:
@@ -228,3 +232,110 @@ def test_missing_column_keeps_other_series_and_observation_date(missing: str) ->
     preview = build_discovery_chart_preview(history, as_of=chart.requested_as_of)
     if missing == "close":
         assert preview["direction"].eq("neutral").all()
+
+
+class _VerifiedListingProvider:
+    provider_id = "fixture"
+
+    def __init__(self, frame: pd.DataFrame, symbol: str = "AAA") -> None:
+        self.frame = frame
+        self.symbol = symbol
+
+    def fetch_daily_history(
+        self,
+        symbols: tuple[str, ...],
+        *,
+        start: date,
+        end: date,
+        force: bool = False,
+    ) -> dict[str, pd.DataFrame]:
+        del start, end, force
+        return {symbol: self.frame for symbol in symbols if symbol == self.symbol}
+
+
+def _verified_listing_history(frame: pd.DataFrame) -> pd.DataFrame:
+    index = pd.DatetimeIndex(frame.index)
+    batch = load_verified_listing_history(
+        _VerifiedListingProvider(frame),
+        instrument_id="instrument-a",
+        listing_id="listing-a",
+        symbol="AAA",
+        as_of=index[-1].date(),
+        start=index[0].date(),
+        end=index[-1].date(),
+    )
+    return batch.series[0].history
+
+
+def test_verified_listing_history_keeps_adjusted_ohlc_and_comparable_volume() -> None:
+    history = _history(160)
+    history["open"] = history["close"] - 0.25
+    history["high"] = history["close"] + 0.75
+    history["low"] = history["close"] - 0.5
+    history["volume"] = [1000.0 + index * 3 for index in range(len(history))]
+    history["split_ratio"] = 0.0
+    history.attrs.update(
+        {
+            "source_id": "fixture",
+            "adjusted_ohlc": True,
+            "volume_comparable": True,
+        }
+    )
+
+    loaded = _verified_listing_history(history)
+
+    assert loaded.attrs["adjusted_ohlc"] is True
+    assert loaded.attrs["volume_comparable"] is True
+    assert loaded.attrs["source_id"] == "fixture"
+    assert loaded["open"].tolist() == history["open"].tolist()
+    assert loaded["high"].tolist() == history["high"].tolist()
+    assert loaded["low"].tolist() == history["low"].tolist()
+    assert loaded["volume"].tolist() == history["volume"].tolist()
+    assert not loaded["open"].eq(loaded["close"]).all()
+    assert not loaded["high"].eq(loaded["close"]).all()
+    assert not loaded["low"].eq(loaded["close"]).all()
+
+    chart = build_stock_chart_evidence(
+        "instrument-a",
+        loaded,
+        as_of=loaded.index[-1].date(),
+    )
+
+    assert chart.history.attrs["adjusted_ohlc"] is True
+    assert chart.history.attrs["volume_comparable"] is True
+    assert chart.history["open"].tolist() == loaded["open"].tolist()
+    assert chart.history["high"].tolist() == loaded["high"].tolist()
+    assert chart.history["low"].tolist() == loaded["low"].tolist()
+    assert chart.history["volume"].tolist() == loaded["volume"].tolist()
+
+
+def test_verified_listing_history_does_not_infer_missing_ohlc_from_close() -> None:
+    close_only = _history(40)
+    loaded = _verified_listing_history(close_only)
+
+    assert set(loaded.columns).isdisjoint({"open", "high", "low"})
+    assert loaded["close"].tolist() == close_only["close"].tolist()
+
+    chart = build_stock_chart_evidence(
+        "instrument-a",
+        loaded,
+        as_of=loaded.index[-1].date(),
+    )
+
+    assert set(chart.history.columns).isdisjoint({"open", "high", "low"})
+    assert "missing_adjusted_ohlc" in chart.consolidation.reason_codes
+
+    partial = _history(30)
+    partial["open"] = partial["close"] - 0.25
+    partial["high"] = partial["close"] + 0.75
+    partial["low"] = partial["close"] - 0.5
+    partial.iloc[3, partial.columns.get_loc("open")] = float("nan")
+    partial.iloc[3, partial.columns.get_loc("high")] = float("nan")
+    partial.iloc[3, partial.columns.get_loc("low")] = float("nan")
+    loaded_partial = _verified_listing_history(partial)
+
+    assert pd.isna(loaded_partial.loc[partial.index[3], ["open", "high", "low"]]).all()
+    assert loaded_partial["open"].iloc[4] == partial["open"].iloc[4]
+    assert loaded_partial["high"].iloc[4] == partial["high"].iloc[4]
+    assert loaded_partial["low"].iloc[4] == partial["low"].iloc[4]
+    assert loaded_partial["open"].iloc[4] != loaded_partial["close"].iloc[4]

@@ -1,6 +1,7 @@
 import hashlib
 import json
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -112,6 +113,27 @@ def test_daily_history_fingerprint_covers_provider_and_request_scope() -> None:
     )
     assert six_month_range != twelve_month_range
     assert six_month_range != changed_cutoff
+
+
+def test_cache_consumers_keep_provider_results_separate_on_refresh(tmp_path: Path) -> None:
+    first = StubProvider([_history(99.0), _history(100.0)])
+    second = StubProvider([_history(199.0)])
+    first.provider_id = "yfinance"
+    second.provider_id = "massive"
+    yfinance = CachedMarketDataProvider(first, tmp_path)
+    massive = CachedMarketDataProvider(second, tmp_path)
+
+    def close(provider: CachedMarketDataProvider, *, force: bool = False) -> float:
+        history = provider.fetch_daily_history(
+            ("SPY",), start=date(2026, 10, 23), end=date(2026, 10, 23), force=force
+        )
+        return float(history["SPY"]["close"].iloc[0])
+
+    assert close(yfinance) == 99.0
+    assert close(massive) == 199.0
+    assert close(yfinance, force=True) == 100.0
+    assert close(massive) == 199.0
+    assert (first.calls, second.calls) == (2, 1)
 
 
 def test_missing_cache_entry_calls_provider_once_and_publishes_entry(tmp_path) -> None:
@@ -267,6 +289,68 @@ def test_force_refreshes_and_failed_refresh_preserves_prior_generation(tmp_path)
     assert refreshed["SPY"].iloc[-1]["close"] == 101.0
     assert preserved["SPY"].iloc[-1]["close"] == 101.0
     assert not list(tmp_path.rglob(".publishing-*"))
+
+
+def test_ambiguous_partial_response_does_not_publish_success_cache(tmp_path: Path) -> None:
+    request = {
+        "symbols": ("SPY", "QQQ"),
+        "start": date(2026, 10, 23),
+        "end": date(2026, 10, 23),
+    }
+    empty = pd.DataFrame(
+        {"close": pd.Series(dtype="float64"), "volume": pd.Series(dtype="float64")},
+        index=pd.DatetimeIndex([]),
+    )
+    partial = {**_history(100.0), "QQQ": empty}
+    upstream = StubProvider([partial, partial])
+    cached = CachedMarketDataProvider(upstream, tmp_path)
+
+    first = cached.fetch_daily_history(**request)
+    assert first["SPY"].iloc[-1]["close"] == 100.0
+    assert first["QQQ"].empty
+    assert not list(tmp_path.rglob("CURRENT"))
+    cached.fetch_daily_history(**request)
+    assert upstream.calls == 2
+
+
+def test_expired_history_cache_is_not_a_fresh_hit(tmp_path: Path) -> None:
+    request = {
+        "symbols": ("SPY",),
+        "start": date(2026, 10, 23),
+        "end": date(2026, 10, 23),
+    }
+    upstream = StubProvider([_history(100.0), _history(101.0)])
+    cached = CachedMarketDataProvider(upstream, tmp_path)
+    cached.fetch_daily_history(**request)
+    manifest_path = next(tmp_path.rglob("manifest.json"))
+    manifest = json.loads(manifest_path.read_text())
+    manifest["retrieved_at"] = (datetime.now(UTC) - timedelta(hours=2)).isoformat()
+    manifest_path.write_text(json.dumps(manifest))
+
+    assert cached.fetch_daily_history(**request)["SPY"].iloc[-1]["close"] == 101.0
+    assert upstream.calls == 2
+
+
+def test_ambiguous_forced_refresh_preserves_previous_generation(tmp_path: Path) -> None:
+    request = {
+        "symbols": ("SPY",),
+        "start": date(2026, 10, 23),
+        "end": date(2026, 10, 23),
+    }
+    empty = {
+        "SPY": pd.DataFrame(
+            {"close": pd.Series(dtype="float64"), "volume": pd.Series(dtype="float64")},
+            index=pd.DatetimeIndex([]),
+        )
+    }
+    upstream = StubProvider([_history(100.0), empty])
+    cached = CachedMarketDataProvider(upstream, tmp_path)
+    cached.fetch_daily_history(**request)
+    pointer = next(tmp_path.rglob("CURRENT"))
+    generation = pointer.read_text()
+
+    assert cached.fetch_daily_history(**request, force=True)["SPY"].empty
+    assert pointer.read_text() == generation
 
 
 def test_checksum_failure_is_a_cache_miss(tmp_path) -> None:

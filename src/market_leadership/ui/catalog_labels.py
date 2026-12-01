@@ -1,6 +1,10 @@
 """Stable display labels for deeply nested catalog nodes."""
 
+import re
+
 from market_data.domain.catalog import CatalogError, HierarchyNode
+
+_TRAILING_NODE_ID = re.compile(r"\s*\[[^\[\]]+\]\s*$")
 
 
 def industry_path_label(
@@ -36,3 +40,11 @@ def industry_path_label(
             )
         current = parent
     return f"{' / '.join(reversed(path))} [{node.node_id}]"
+
+
+def industry_ticker_box_label(path_label: str) -> str:
+    section = path_label.rsplit(" / ", 1)[-1]
+    shortened = _TRAILING_NODE_ID.sub("", section).strip()
+    if shortened or not path_label.strip():
+        return shortened
+    return path_label.replace("[", "").replace("]", "").strip()

@@ -23,10 +23,14 @@ class RequestSpy:
         self.failure = failure
         self.requests = []
         self.forces: list[bool] = []
+        self.contexts = []
+        self.intents: list[str] = []
 
-    def execute(self, request, *, force=False):
+    def execute(self, request, *, force=False, context=(), intent="acquire"):
         self.requests.append(request)
         self.forces.append(force)
+        self.contexts.append(context)
+        self.intents.append(intent)
         if self.failure:
             raise self.failure
         provider = type("Provider", (), {"provider_id": "fixture"})()
@@ -42,7 +46,7 @@ class RequestSpy:
             ),
             0,
         )
-        return RequestedMarketData(
+        result = RequestedMarketData(
             data={
                 symbol: pd.DataFrame(
                     {"close": [100.0], "volume": [1000.0]},
@@ -54,6 +58,58 @@ class RequestSpy:
             alternatives=(),
             selection_reason=SelectionReason.PROVIDER_ID,
         )
+        for history in result.data.values():
+            history.attrs["retrieved_at"] = datetime(2026, 10, 23, 12, tzinfo=UTC)
+        return result
+
+
+def test_snapshot_preserves_per_symbol_acquisition_times_and_request_intent(tmp_path):
+    class MixedAcquisitions(RequestSpy):
+        def execute(self, request, *, force=False, context=(), intent="acquire"):
+            result = super().execute(request, force=force, context=context, intent=intent)
+            result.data["SPY"].attrs["retrieved_at"] = datetime(2026, 10, 23, 12, tzinfo=UTC)
+            result.data["XLB"].attrs["retrieved_at"] = datetime(2026, 10, 23, 13, tzinfo=UTC)
+            return result
+
+    service = MixedAcquisitions()
+    repository = ParquetSnapshotRepository(tmp_path)
+    build_daily_history_snapshot(
+        service,
+        repository,
+        snapshot_id="mixed",
+        as_of=date(2026, 10, 23),
+        symbols=("SPY", "XLB"),
+        start=date(2026, 10, 1),
+        force_refresh=True,
+    )
+    manifest = json.loads((tmp_path / "mixed" / "manifest.json").read_text())
+    assert {
+        source["dataset"]: source["retrieved_at"] for source in manifest["sources"]
+    } == {
+        "daily_history:SPY": "2026-10-23T12:00:00+00:00",
+        "daily_history:XLB": "2026-10-23T13:00:00+00:00",
+    }
+    assert service.intents == ["refresh"]
+
+
+@pytest.mark.parametrize("retrieved_at", [None, "2026-10-23T12:00:00Z", datetime(2026, 10, 23)])
+def test_snapshot_rejects_missing_or_invalid_acquisition_time(tmp_path, retrieved_at):
+    class InvalidProvenance(RequestSpy):
+        def execute(self, request, *, force=False, context=(), intent="acquire"):
+            result = super().execute(request, force=force, context=context, intent=intent)
+            result.data["SPY"].attrs["retrieved_at"] = retrieved_at
+            return result
+
+    with pytest.raises(ValueError, match="retrieval time"):
+        build_daily_history_snapshot(
+            InvalidProvenance(),
+            ParquetSnapshotRepository(tmp_path),
+            snapshot_id="invalid-provenance",
+            as_of=date(2026, 10, 23),
+            symbols=("SPY",),
+            start=date(2026, 10, 1),
+        )
+    assert not (tmp_path / "invalid-provenance").exists()
 
 
 def test_daily_history_build_publishes_verified_snapshot_and_force(tmp_path):
@@ -103,8 +159,8 @@ def test_daily_history_build_does_not_publish_after_upstream_failure(tmp_path):
 
 def test_daily_history_build_rejects_undercovered_data_without_publication(tmp_path):
     class UndercoveredRequest(RequestSpy):
-        def execute(self, request, *, force=False):
-            result = super().execute(request, force=force)
+        def execute(self, request, *, force=False, context=(), intent="acquire"):
+            result = super().execute(request, force=force, context=context, intent=intent)
             for history in result.data.values():
                 history.index = pd.DatetimeIndex(["2026-10-22"], name="date")
             return result
@@ -210,8 +266,8 @@ def test_failed_refresh_leaves_published_snapshot_unchanged(tmp_path):
 
 def test_snapshot_build_rejects_invalid_observation_before_publication(tmp_path):
     class InvalidRequest(RequestSpy):
-        def execute(self, request, *, force=False):
-            result = super().execute(request, force=force)
+        def execute(self, request, *, force=False, context=(), intent="acquire"):
+            result = super().execute(request, force=force, context=context, intent=intent)
             result.data["SPY"].loc[:, "close"] = -1.0
             return result
 

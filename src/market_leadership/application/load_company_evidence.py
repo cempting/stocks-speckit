@@ -138,6 +138,21 @@ def load_company_evidence(
             "Financial collection, display and normalized retention are not approved",
             started_at=started_at,
         )
+    if not request.association.binding_reference:
+        return _blocked(
+            request.association,
+            started_at,
+            (
+                "Company profile and quarterly evidence are unavailable "
+                "without a reviewed issuer association"
+            ),
+            association_state="unresolved",
+            started_at=started_at,
+            failures=(
+                "Company profile evidence is unavailable",
+                "Quarterly financial evidence is unavailable",
+            ),
+        )
     if financial_loader is None:
         raise ValueError("Current financial requests require a financial loader")
 
@@ -189,16 +204,19 @@ def load_company_evidence(
             (
                 *bundle.warnings,
                 *(acquisition_error.component_errors if acquisition_error else ()),
+                *(
+                    (bundle.profile_failure,)
+                    if bundle.profile_failure
+                    and verified.state == "verified"
+                    else ()
+                ),
             )
         )
     )
     if not observations:
-        return _blocked(
-            verified,
-            completed_at,
-            "No financial observations were available after issuer verification",
-            started_at=started_at,
-            failures=failures,
+        # Identity is already verified. Keep that profile visible and do not invent quarters.
+        failures = tuple(
+            dict.fromkeys((*failures, "Quarterly financial evidence is unavailable"))
         )
     outcome = CompanyEvidenceOutcome(
         state="partial" if failures else "complete",
@@ -479,17 +497,25 @@ def _assessment_for(
 def _verify_profile(
     association: CompanyAssociation, bundle: FundamentalBundle
 ) -> CompanyAssociation:
-    evidence_reference = (
-        f"yfinance-profile:{bundle.fingerprint}"
-        if bundle.profile_state == "available"
-        and (
-            bundle.issuer_discriminator is not None
-            or bundle.profile_cik is not None
-            or bundle.profile_domain is not None
-        )
-        else None
+    identity_conflict = bundle.profile_failure == "Profile symbol identity mismatch" or any(
+        "symbol identity mismatch" in warning for warning in bundle.warnings
     )
-    return verify_company_association(
+    has_identity_fields = any(
+        value is not None
+        for value in (
+            bundle.issuer_discriminator,
+            bundle.profile_cik,
+            bundle.profile_domain,
+        )
+    )
+    # A failed or missing profile field is not an identity mismatch. Corroborate the
+    # reviewed binding from identity fields even when market cap or another profile field failed.
+    evidence_reference = (
+        None
+        if identity_conflict or not has_identity_fields
+        else f"yfinance-profile:{bundle.fingerprint}"
+    )
+    verified = verify_company_association(
         association,
         as_of=bundle.fetched_at.date(),
         profile_issuer_key=bundle.issuer_discriminator,
@@ -497,6 +523,13 @@ def _verify_profile(
         profile_domain=bundle.profile_domain,
         profile_evidence_reference=evidence_reference,
     )
+    if identity_conflict and verified.state != "mismatch":
+        return replace(
+            association,
+            state="mismatch",
+            reason=bundle.profile_failure or "Profile conflicts with the reviewed issuer binding",
+        )
+    return verified
 
 
 def _financial_observations(

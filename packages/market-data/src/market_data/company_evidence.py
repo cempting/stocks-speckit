@@ -380,7 +380,7 @@ class CompanyEvidenceFiles:
         self, assessment: SourceAssessment, *, expected_revision: str | None
     ) -> str:
         return self._publish_record(
-            category="sources",
+            category="price-sources" if assessment.role == "price" else "sources",
             identity=assessment.source_id,
             format_name=SOURCE_FORMAT,
             revision=assessment.fingerprint,
@@ -388,29 +388,45 @@ class CompanyEvidenceFiles:
             expected_revision=expected_revision,
         )
 
-    def load_source_assessment(self, source_id: str) -> SourceAssessment:
-        record = self._load_record("sources", source_id, SOURCE_FORMAT)
-        return assessment_from_record(record)
+    def load_source_assessment(
+        self, source_id: str, *, role: AssessmentRole | None = None
+    ) -> SourceAssessment:
+        if role is not None and role not in ("financial", "disclosure", "reference", "price"):
+            raise ValueError("Unknown source role")
+        category = "price-sources" if role == "price" else "sources"
+        assessment = assessment_from_record(self._load_record(category, source_id, SOURCE_FORMAT))
+        if (role is not None and assessment.role != role) or (
+            role is None and assessment.role == "price"
+        ):
+            raise CompanyEvidenceStoreError("Source assessment role does not match the request")
+        return assessment
 
     def list_source_assessments(self) -> tuple[SourceAssessment, ...]:
-        sources = self._contained("sources")
-        if not sources.exists():
-            return ()
         assessments: list[SourceAssessment] = []
-        for pointer_path in sorted(sources.glob("*/CURRENT.json")):
-            pointer = _read_json(
-                self._contained(
-                    pointer_path.relative_to(self._root.resolve()).as_posix()
+        for category in ("sources", "price-sources"):
+            sources = self._contained(category)
+            if not sources.exists():
+                continue
+            for pointer_path in sorted(sources.glob("*/CURRENT.json")):
+                pointer = _read_json(
+                    self._contained(
+                        pointer_path.relative_to(self._root.resolve()).as_posix()
+                    )
                 )
-            )
-            if pointer.get("format") != SOURCE_FORMAT:
-                raise CompanyEvidenceStoreError("Source assessment pointer has an invalid format")
-            identity = _string(pointer.get("identity"), "source_identity")
-            if pointer_path.parent.name != sha256(identity.encode()).hexdigest():
-                raise CompanyEvidenceStoreError(
-                    "Source assessment pointer identity is inconsistent"
+                if pointer.get("format") != SOURCE_FORMAT:
+                    raise CompanyEvidenceStoreError(
+                        "Source assessment pointer has an invalid format"
+                    )
+                identity = _string(pointer.get("identity"), "source_identity")
+                if pointer_path.parent.name != sha256(identity.encode()).hexdigest():
+                    raise CompanyEvidenceStoreError(
+                        "Source assessment pointer identity is inconsistent"
+                    )
+                assessments.append(
+                    self.load_source_assessment(
+                        identity, role="price" if category == "price-sources" else None
+                    )
                 )
-            assessments.append(self.load_source_assessment(identity))
         return tuple(assessments)
 
     def save_association(

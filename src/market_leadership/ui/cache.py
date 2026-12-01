@@ -34,11 +34,16 @@ from market_leadership.application.load_stock_history import (
 from market_leadership.application.load_stock_history import (
     load_selected_listing_history as acquire_selected_listing_history,
 )
-from market_leadership.application.ports import DataPointRequest, SnapshotReference
+from market_leadership.application.ports import (
+    DataPointRequest,
+    PriceRequestContext,
+    SnapshotReference,
+)
 from market_leadership.application.request_market_data import (
     RequestedMarketData,
     RequestMarketData,
 )
+from market_leadership.config import Settings, load_settings
 from market_leadership.infrastructure.parquet_repository import ParquetSnapshotRepository
 from market_leadership.infrastructure.snapshot_errors import IntegrityError, SchemaMismatch
 from market_leadership.infrastructure.yfinance_fundamentals import (
@@ -47,7 +52,7 @@ from market_leadership.infrastructure.yfinance_fundamentals import (
     ticker_factory,
 )
 
-STOCK_HISTORY_CACHE_SCHEMA_VERSION = 2
+STOCK_HISTORY_CACHE_SCHEMA_VERSION = 3
 
 
 @st.cache_resource(show_spinner=False)
@@ -240,6 +245,8 @@ def _request_member_history(
     retry_limit: int,
     *,
     force_refresh: bool,
+    context: tuple[PriceRequestContext, ...],
+    settings: Settings,
 ) -> StockHistoryBatch:
     from market_leadership.bootstrap import build_request_provider
 
@@ -247,8 +254,11 @@ def _request_member_history(
         "yfinance",
         source_cache_path,
         retry_limit=retry_limit,
+        settings=settings,
     )
-    return load_stock_history(provider, symbols, as_of=as_of, force=force_refresh)
+    return load_stock_history(
+        provider, symbols, as_of=as_of, force=force_refresh, context=context
+    )
 
 
 class _HistoryCacheMiss(Exception):
@@ -262,9 +272,10 @@ def _cached_member_series(
     as_of: date,
     retry_limit: int,
     cache_schema_version: int,
+    context: PriceRequestContext,
     _seed: tuple[str, StockHistorySeries] | None = None,
 ) -> tuple[str, StockHistorySeries]:
-    del cache_schema_version
+    del cache_schema_version, context
     # A missing entry raises instead of caching unavailable or incomplete evidence.
     if _seed is None:
         raise _HistoryCacheMiss
@@ -278,9 +289,19 @@ def load_member_history(
     *,
     retry_limit: int,
     force_refresh: bool = False,
+    snapshot: CatalogSnapshot | None = None,
+    settings: Settings | None = None,
 ) -> StockHistoryBatch:
     if not symbols or len(set(symbols)) != len(symbols):
         raise ValueError("Stock history requires a nonempty, duplicate-free member set")
+    if snapshot is None:
+        raise ValueError("Current reviewed catalog context is required for member history")
+    from market_leadership.bootstrap import resolve_price_contexts
+    settings = settings or load_settings()
+    contexts = resolve_price_contexts(
+        settings, snapshot, symbols, provider_id="yfinance", as_of=as_of
+    )
+    context_by_symbol = dict(zip(symbols, contexts, strict=True))
     cached: dict[str, StockHistorySeries] = {}
     provider_id = "yfinance"
     for symbol in symbols:
@@ -291,6 +312,7 @@ def load_member_history(
                 as_of,
                 retry_limit,
                 STOCK_HISTORY_CACHE_SCHEMA_VERSION,
+                context_by_symbol[symbol],
             )
             continue
         try:
@@ -300,6 +322,7 @@ def load_member_history(
                 as_of,
                 retry_limit,
                 STOCK_HISTORY_CACHE_SCHEMA_VERSION,
+                context_by_symbol[symbol],
             )
         except _HistoryCacheMiss:
             continue
@@ -311,6 +334,8 @@ def load_member_history(
             as_of,
             retry_limit,
             force_refresh=force_refresh,
+            context=tuple(context_by_symbol[symbol] for symbol in missing),
+            settings=settings,
         )
         provider_id = batch.provider_id
         for item in batch.series:
@@ -322,6 +347,7 @@ def load_member_history(
                     as_of,
                     retry_limit,
                     STOCK_HISTORY_CACHE_SCHEMA_VERSION,
+                    context_by_symbol[item.symbol],
                     _seed=(provider_id, item),
                 )
     return StockHistoryBatch(provider_id, as_of, tuple(cached[symbol] for symbol in symbols))
@@ -340,6 +366,7 @@ def _cached_selected_listing_history(
     eligible_start: date,
     eligible_end: date,
     cache_schema_version: int,
+    context: PriceRequestContext,
     _catalog: CatalogSnapshot,
     _seed: StockHistoryBatch | None = None,
 ) -> StockHistoryBatch:
@@ -356,6 +383,7 @@ def _cached_selected_listing_history(
         eligible_end,
         _catalog,
         cache_schema_version,
+        context,
     )
     if _seed is None:
         raise _HistoryCacheMiss
@@ -372,7 +400,17 @@ def load_selected_listing_history(
     lookback_days: int = 550,
     require_primary: bool = True,
     force_refresh: bool = False,
+    settings: Settings | None = None,
 ) -> StockHistoryBatch:
+    from market_leadership.bootstrap import resolve_price_contexts
+
+    settings = settings or load_settings()
+    contexts = resolve_price_contexts(
+        settings, catalog, (association.provider_symbol,),
+        provider_id=association.provider_id, as_of=as_of,
+    )
+    if contexts[0].listing.listing_id != association.listing_id:
+        raise ValueError("Price listing does not match the reviewed issuer association")
     window, reason = prepare_listing_history_window(
         catalog,
         association,
@@ -409,6 +447,7 @@ def load_selected_listing_history(
         window.eligible_start,
         window.eligible_end,
         STOCK_HISTORY_CACHE_SCHEMA_VERSION,
+        contexts[0],
     )
     if force_refresh:
         _cached_selected_listing_history.clear(*key)
@@ -423,6 +462,7 @@ def load_selected_listing_history(
         association.provider_id,
         source_cache_path,
         retry_limit=retry_limit,
+        settings=settings,
     )
     result = acquire_selected_listing_history(
         provider,
@@ -432,6 +472,7 @@ def load_selected_listing_history(
         lookback_days=lookback_days,
         require_primary=require_primary,
         force=force_refresh,
+        context=contexts,
     )
     series = result.series[0]
     if series.state == "available":
