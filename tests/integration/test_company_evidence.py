@@ -10,17 +10,21 @@ from market_data.company_evidence import (
     CompanyEvidenceFiles,
     CompanyEvidenceStoreError,
     RevisionConflictError,
+    assessment_to_record,
 )
 from market_data.domain.company_evidence import (
+    company_association_fingerprint,
     eligible_research_claims,
     verify_company_association,
 )
 from market_data.domain.fundamentals import FinancialQuarter, FundamentalBundle
 from market_leadership.application.load_company_evidence import load_company_evidence
+from market_leadership.infrastructure.yfinance_fundamentals import FundamentalAcquisitionError
 from tests.company_evidence_helpers import (
     association_for_case,
     financial_assessment,
     load_company_fixture,
+    price_assessment,
     request_for,
     research_assessment,
     research_claim,
@@ -112,6 +116,80 @@ def test_versioned_store_round_trips_records_and_keeps_immutable_history(tmp_pat
     )
     with pytest.raises(RevisionConflictError):
         store.publish_snapshot(first, expected_revision=None)
+
+
+def test_financial_and_price_assessments_coexist_for_same_source(tmp_path: Path) -> None:
+    store = CompanyEvidenceFiles(tmp_path / "evidence")
+    financial = financial_assessment()
+    price = price_assessment()
+
+    store.save_source_assessment(financial, expected_revision=None)
+    store.save_source_assessment(price, expected_revision=None)
+
+    assert store.load_source_assessment("yfinance", role="financial") == financial
+    assert store.load_source_assessment("yfinance", role="price") == price
+    assert store.load_source_assessment("yfinance") == financial
+    assert set(store.list_source_assessments()) == {financial, price}
+
+    revoked = replace(price, status="revoked", allowed_uses=(), fingerprint="d" * 64)
+    store.save_source_assessment(revoked, expected_revision=price.fingerprint)
+    assert store.load_source_assessment("yfinance", role="price") == revoked
+    assert store.load_source_assessment("yfinance", role="financial") == financial
+    with pytest.raises(RevisionConflictError):
+        store.save_source_assessment(price, expected_revision=price.fingerprint)
+
+
+def test_legacy_financial_assessment_does_not_grant_price_permission(tmp_path: Path) -> None:
+    store = CompanyEvidenceFiles(tmp_path / "evidence")
+    financial = financial_assessment()
+    store._publish_record(
+        category="sources",
+        identity=financial.source_id,
+        format_name="company-source-assessments-1",
+        revision=financial.fingerprint,
+        payload=assessment_to_record(financial),
+        expected_revision=None,
+    )
+
+    assert store.load_source_assessment("yfinance") == financial
+    with pytest.raises(CompanyEvidenceStoreError):
+        store.load_source_assessment("yfinance", role="price")
+
+    price = price_assessment()
+    store.save_source_assessment(price, expected_revision=None)
+    assert store.load_source_assessment("yfinance", role="price") == price
+    assert store.load_source_assessment("yfinance") == financial
+    assert set(store.list_source_assessments()) == {financial, price}
+
+
+def test_price_only_assessment_is_listed_without_inventing_financial_approval(
+    tmp_path: Path,
+) -> None:
+    store = CompanyEvidenceFiles(tmp_path / "evidence")
+    price = price_assessment()
+    store.save_source_assessment(price, expected_revision=None)
+
+    assert store.list_source_assessments() == (price,)
+    assert store.load_source_assessment("yfinance", role="price") == price
+    with pytest.raises(CompanyEvidenceStoreError):
+        store.load_source_assessment("yfinance")
+
+
+def test_price_store_rejects_misfiled_financial_assessment(tmp_path: Path) -> None:
+    store = CompanyEvidenceFiles(tmp_path / "evidence")
+    financial = financial_assessment()
+    store._publish_record(
+        category="price-sources",
+        identity=financial.source_id,
+        format_name="company-source-assessments-1",
+        revision=financial.fingerprint,
+        payload=assessment_to_record(financial),
+        expected_revision=None,
+    )
+    with pytest.raises(CompanyEvidenceStoreError, match="role"):
+        store.load_source_assessment("yfinance", role="price")
+    with pytest.raises(CompanyEvidenceStoreError, match="role"):
+        store.list_source_assessments()
 
 
 def test_evidence_reader_rejects_path_escape_and_corrupt_snapshot(tmp_path: Path) -> None:
@@ -325,6 +403,219 @@ def test_unresolved_or_successor_profile_never_publishes_financial_facts(
     assert not result.outcome.observations
     assert result.snapshot is None
     assert store.load_latest_snapshot(request.association.association_id, "financial") is None
+
+
+_REQUESTED_RAW_FIELDS = (
+    "revenue",
+    "net_income",
+    "diluted_eps",
+    "ocf",
+    "capex",
+    "fcf",
+    "cash_and_equivalents",
+    "total_debt",
+    "shareholders_equity",
+    "shares_outstanding",
+)
+
+
+def _load_current(catalog, request, tmp_path: Path, loader):
+    return load_company_evidence(
+        request,
+        catalog=catalog,
+        assessments=(financial_assessment(),),
+        store=CompanyEvidenceFiles(tmp_path / "evidence"),
+        clock=lambda: datetime(2026, 1, 2, 13, tzinfo=UTC),
+        financial_loader=loader,
+    )
+
+
+def test_unreviewed_association_leaves_profile_and_quarters_unavailable(
+    catalog_release: Path, tmp_path: Path
+) -> None:
+    catalog = _catalog_snapshot(catalog_release, tmp_path)
+    association, request = _financial_request(catalog)
+    association = replace(
+        association,
+        binding_reference=None,
+        reason="No reviewed issuer association",
+    )
+    request = replace(
+        request,
+        association=association,
+        binding_fingerprint=company_association_fingerprint(association, "financial"),
+    )
+    calls = 0
+
+    def loader(_request):
+        nonlocal calls
+        calls += 1
+        return _financial_bundle()
+
+    result = _load_current(catalog, request, tmp_path, loader)
+    failure_text = " ".join(result.outcome.failures).lower()
+
+    assert calls == 0
+    assert result.outcome.state == "blocked"
+    assert result.outcome.association_state == "unresolved"
+    assert result.outcome.observations == ()
+    assert result.snapshot is None
+    assert "profile" in failure_text and "unavailable" in failure_text
+    assert "quarterly" in failure_text and "unavailable" in failure_text
+
+
+def test_failed_identity_verification_does_not_attach_other_issuer_facts(
+    catalog_release: Path, tmp_path: Path
+) -> None:
+    catalog = _catalog_snapshot(catalog_release, tmp_path)
+    _, request = _financial_request(catalog)
+    other_issuer = replace(
+        _financial_bundle(profile_domain="successor.example"),
+        symbol="OTHER",
+        market_cap=99.0,
+        income=(
+            FinancialQuarter(date(2025, 12, 31), (("revenue", 999.0), ("net_income", 10.0))),
+        ),
+    )
+
+    result = _load_current(catalog, request, tmp_path, lambda _: other_issuer)
+
+    assert result.outcome.state == "blocked"
+    assert result.outcome.association_state == "mismatch"
+    assert result.outcome.observations == ()
+    assert result.snapshot is None
+    assert result.outcome.verified_association is None
+    assert not any(item.value in (99.0, 999.0) for item in result.outcome.observations)
+
+
+def test_profile_field_failure_keeps_same_issuer_quarters(
+    catalog_release: Path, tmp_path: Path
+) -> None:
+    catalog = _catalog_snapshot(catalog_release, tmp_path)
+    _, request = _financial_request(catalog)
+    period = date(2025, 12, 31)
+    provided = {
+        "revenue": 120.0,
+        "net_income": -5.0,
+        "diluted_eps": 1.25,
+        "ocf": 12.0,
+        "capex": -2.0,
+        "fcf": 10.0,
+        "cash_and_equivalents": 25.0,
+        "total_debt": 80.0,
+        "shareholders_equity": 100.0,
+        "shares_outstanding": 40.0,
+    }
+    bundle = replace(
+        _financial_bundle(),
+        profile_state="failed",
+        profile_failure="Market capitalization unavailable",
+        market_cap=None,
+        market_cap_as_of=None,
+        income=(
+            FinancialQuarter(
+                period,
+                (
+                    ("revenue", provided["revenue"]),
+                    ("net_income", provided["net_income"]),
+                    ("diluted_eps", provided["diluted_eps"]),
+                ),
+            ),
+        ),
+        cash=(
+            FinancialQuarter(
+                period,
+                (
+                    ("ocf", provided["ocf"]),
+                    ("capex", provided["capex"]),
+                    ("fcf", provided["fcf"]),
+                ),
+            ),
+        ),
+        balance=(
+            FinancialQuarter(
+                period,
+                (
+                    ("cash_and_equivalents", provided["cash_and_equivalents"]),
+                    ("total_debt", provided["total_debt"]),
+                    ("shareholders_equity", provided["shareholders_equity"]),
+                    ("shares_outstanding", provided["shares_outstanding"]),
+                ),
+            ),
+        ),
+    )
+
+    result = _load_current(catalog, request, tmp_path, lambda _: bundle)
+    reported = {
+        item.metric_key: item
+        for item in result.outcome.observations
+        if item.origin == "source_supplied" and item.basis == "quarterly"
+    }
+
+    assert result.outcome.association_state == "verified"
+    assert result.outcome.state in ("partial", "complete")
+    assert result.outcome.verified_association is not None
+    assert result.outcome.verified_association.state == "verified"
+    assert result.snapshot is not None
+    assert set(reported) == set(_REQUESTED_RAW_FIELDS)
+    assert all(item.value == provided[key] for key, item in reported.items())
+    assert all(
+        item.association_id == request.association.association_id for item in reported.values()
+    )
+    assert not any(
+        item.metric_key == "market_capitalization" and item.state == "available"
+        for item in result.outcome.observations
+    )
+    assert not any(item.metric_key == "current_assets" for item in result.outcome.observations)
+    assert not any(item.period_end != period for item in reported.values())
+    assert any("market capitalization" in failure.lower() for failure in result.outcome.failures)
+
+
+def test_quarterly_acquisition_failure_keeps_valid_profile(
+    catalog_release: Path, tmp_path: Path
+) -> None:
+    catalog = _catalog_snapshot(catalog_release, tmp_path)
+    _, request = _financial_request(catalog)
+    bundle = replace(
+        _financial_bundle(),
+        income=(),
+        cash=(),
+        balance=(),
+        market_cap=1_200_000_000.0,
+        market_cap_as_of=date(2026, 1, 2),
+    )
+
+    def loader(_request):
+        raise FundamentalAcquisitionError(
+            (
+                "quarterly_financials: acquisition failed",
+                "quarterly_cashflow: acquisition failed",
+                "quarterly_balance_sheet: acquisition failed",
+            ),
+            bundle,
+        )
+
+    result = _load_current(catalog, request, tmp_path, loader)
+    market_caps = [
+        item
+        for item in result.outcome.observations
+        if item.metric_key == "market_capitalization"
+    ]
+
+    assert result.outcome.association_state == "verified"
+    assert result.outcome.state == "partial"
+    assert result.outcome.verified_association is not None
+    assert result.outcome.verified_association.state == "verified"
+    assert result.snapshot is not None
+    assert len(market_caps) == 1
+    assert market_caps[0].state == "available"
+    assert market_caps[0].value == 1_200_000_000.0
+    assert market_caps[0].association_id == request.association.association_id
+    assert not any(
+        item.basis == "quarterly" and item.origin == "source_supplied"
+        for item in result.outcome.observations
+    )
+    assert any("quarterly" in failure.lower() for failure in result.outcome.failures)
 
 
 def test_denied_financial_source_and_nonprimary_listing_make_no_provider_request(

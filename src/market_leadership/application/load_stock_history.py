@@ -8,7 +8,7 @@ import pandas as pd
 
 from market_data.catalog import CatalogSnapshot
 from market_data.domain.company_evidence import CompanyAssociation
-from market_leadership.application.ports import MarketDataProvider
+from market_leadership.application.ports import MarketDataProvider, PriceRequestContext
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,17 +108,20 @@ def load_stock_history(
     *,
     as_of: date,
     force: bool = False,
+    context: tuple[PriceRequestContext, ...] = (),
 ) -> StockHistoryBatch:
     if not symbols or len(set(symbols)) != len(symbols):
         raise ValueError("Stock history requires a nonempty, duplicate-free member set")
     if any(not symbol or symbol != symbol.upper() for symbol in symbols):
         raise ValueError("Stock history symbols must be nonempty canonical uppercase symbols")
     requested_start = as_of - timedelta(days=550)
-    requested = provider.fetch_daily_history(
+    requested = _fetch_history(
+        provider,
         symbols,
         start=requested_start,
         end=as_of,
         force=force,
+        context=context,
     )
     series: list[StockHistorySeries] = []
     for symbol in symbols:
@@ -135,6 +138,50 @@ def load_stock_history(
     return StockHistoryBatch(provider.provider_id, as_of, tuple(series))
 
 
+def load_verified_listing_history(
+    provider: MarketDataProvider,
+    *,
+    instrument_id: str,
+    listing_id: str,
+    symbol: str,
+    as_of: date,
+    start: date,
+    end: date,
+    force: bool = False,
+    context: tuple[PriceRequestContext, ...] = (),
+) -> StockHistoryBatch:
+    """Load chart history for one verified listing without an issuer binding."""
+    if not instrument_id.strip() or not listing_id.strip():
+        raise ValueError("Verified listing history requires nonempty instrument and listing ids")
+    if not symbol or symbol != symbol.strip().upper():
+        raise ValueError(
+            "Verified listing history symbol must be a nonempty canonical uppercase symbol"
+        )
+    if start > end or end > as_of:
+        raise ValueError("Verified listing history requires start <= end <= as_of")
+    history = _fetch_history(
+        provider,
+        (symbol,),
+        start=start,
+        end=end,
+        force=force,
+        context=context,
+    ).get(symbol)
+    return StockHistoryBatch(
+        provider.provider_id,
+        as_of,
+        (
+            _series_from_response(
+                symbol,
+                history,
+                as_of=as_of,
+                start=start,
+                end=end,
+            ),
+        ),
+    )
+
+
 def load_selected_listing_history(
     provider: MarketDataProvider,
     catalog: CatalogSnapshot,
@@ -144,6 +191,7 @@ def load_selected_listing_history(
     lookback_days: int = 550,
     require_primary: bool = True,
     force: bool = False,
+    context: tuple[PriceRequestContext, ...] = (),
 ) -> StockHistoryBatch:
     window, failure = prepare_listing_history_window(
         catalog,
@@ -168,11 +216,13 @@ def load_selected_listing_history(
             window.requested_start,
             "The selected provider does not match the reviewed listing binding.",
         )
-    history = provider.fetch_daily_history(
+    history = _fetch_history(
+        provider,
         (window.symbol,),
         start=window.eligible_start,
         end=window.eligible_end,
         force=force,
+        context=context,
     ).get(window.symbol)
     projected = _series_from_response(
         window.symbol,
@@ -198,6 +248,22 @@ def load_selected_listing_history(
             ),
         ),
     )
+
+
+def _fetch_history(
+    provider: MarketDataProvider,
+    symbols: tuple[str, ...],
+    *,
+    start: date,
+    end: date,
+    force: bool,
+    context: tuple[PriceRequestContext, ...],
+) -> dict[str, pd.DataFrame]:
+    if context:
+        return provider.fetch_daily_history(
+            symbols, start=start, end=end, force=force, context=context
+        )
+    return provider.fetch_daily_history(symbols, start=start, end=end, force=force)
 
 
 def _series_from_response(

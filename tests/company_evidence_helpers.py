@@ -179,6 +179,31 @@ def financial_assessment(*, status: AssessmentStatus = "approved") -> SourceAsse
     )
 
 
+def price_assessment(
+    *,
+    status: AssessmentStatus = "approved",
+    allowed_uses: tuple[EvidenceUse, ...] = (
+        "collection",
+        "normalized_retention",
+        "display",
+        "derived_use",
+    ),
+    expires_at: date | None = None,
+) -> SourceAssessment:
+    approved = status == "approved"
+    return SourceAssessment(
+        assessment_id="synthetic-price-assessment",
+        source_id="yfinance",
+        role="price",
+        status=status,
+        allowed_uses=allowed_uses if approved else (),
+        reviewed_at=date(2025, 1, 1) if approved else None,
+        review_reference="synthetic-price-review" if approved else None,
+        expires_at=expires_at,
+        fingerprint="c" * 64,
+    )
+
+
 def research_claim(association: CompanyAssociation) -> CompanyResearchClaim:
     return CompanyResearchClaim(
         claim_id="synthetic-business-model",

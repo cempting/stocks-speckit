@@ -135,7 +135,7 @@ overrides that path. Copy `.env.example` to `.env` only if you want to configure
 local paths or retry behavior; the example already selects the repository catalog.
 `MARKET_DATA_CACHE_PATH` sets the local market-data cache (default
 `.cache/market-data`), and `MARKET_DATA_SOURCE_CACHE_PATH` can set a separate source
-cache (defaults to the same location). `MARKET_DATA_RETRY_LIMIT` defaults to `2`.
+cache (defaults to the same location). `MARKET_DATA_RETRY_LIMIT` defaults to `2` and accepts values from `0` to `2`.
 `YAHOO_CLASSIFICATION_CACHE_PATH` sets the local Yahoo metadata cache (default
 `.cache/yahoo-classifications.json`). These paths are local runtime data, not catalog
 authority.
@@ -171,6 +171,7 @@ requests.
 
 ## Further reading
 
+- [Developer guide to data structures and layering](docs/data-architecture.md)
 - [Feature specifications](specs/README.md)
 - [Market-structure service design and current implementation status](specs/013-market-structure-service/quickstart.md)
 - [Catalog file format](specs/010-manifest-csv-catalogs/contracts/catalog-files.md)

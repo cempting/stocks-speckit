@@ -33,17 +33,18 @@ def test_source_cache_path_can_override_legacy_cache_path(monkeypatch) -> None:
 
 
 def test_retry_limit_remains_configurable(monkeypatch) -> None:
-    monkeypatch.setenv("MARKET_DATA_RETRY_LIMIT", "3")
+    monkeypatch.setenv("MARKET_DATA_RETRY_LIMIT", "1")
 
     settings = load_settings()
 
-    assert settings.retry_limit == 3
+    assert settings.retry_limit == 1
 
 
 @pytest.mark.parametrize(
     ("name", "value"),
     [
     ("MARKET_DATA_RETRY_LIMIT", "-1"),
+    ("MARKET_DATA_RETRY_LIMIT", "3"),
     ],
 )
 def test_invalid_provider_configuration_fails_explicitly(

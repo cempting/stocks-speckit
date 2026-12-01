@@ -1,0 +1,321 @@
+- generic:
+  - generic [ref=e568]:
+    - log [ref=e569]:
+      - generic [ref=e668]: TEST_STOCK_1 · TESTEX · USD · test-listing-1, selected
+      - generic [ref=e669]: TEST_STOCK_1 · TESTEX · USD · test-listing-1, selected
+    - log
+  - generic [ref=e2]:
+    - link "Skip to main content" [ref=e670] [cursor=pointer]:
+      - /url: "#stMain"
+    - generic [ref=e4]:
+      - banner [ref=e7]:
+        - generic [ref=e10]:
+          - button "Deploy" [ref=e671] [cursor=pointer]
+          - button "Main menu" [ref=e672] [cursor=pointer]
+      - main [ref=e5]:
+        - generic [ref=e29]:
+          - generic [ref=e31]:
+            - paragraph [ref=e35]: Workflow
+            - radiogroup "Workflow" [ref=e673]:
+              - generic [ref=e38] [cursor=pointer]:
+                - radio "Discovery" [ref=e674]
+                - paragraph [ref=e45]: Discovery
+              - generic [ref=e47] [cursor=pointer]:
+                - radio "Find a stock" [checked] [ref=e675]
+                - paragraph [ref=e53]: Find a stock
+          - heading "Find a stock" [level=1] [ref=e676]:
+            - text: Find a stock
+            - generic [ref=e504]:
+              - link "Link to heading":
+                - /url: "#find-a-stock"
+          - generic [ref=e506]:
+            - paragraph [ref=e510]: Region
+            - group [ref=e512]:
+              - combobox "Region" [ref=e677]: Test-only region
+              - button "Open" [ref=e678] [cursor=pointer]
+          - generic [ref=e519]:
+            - paragraph [ref=e523]: As of
+            - generic [ref=e525]:
+              - generic [ref=e527]:
+                - group "As of" [ref=e679]:
+                  - spinbutton "year, As of" [ref=e680]: "2026"
+                  - generic [aria-hidden] [ref=e531]: /
+                  - spinbutton "month, As of" [ref=e681]: "11"
+                  - generic [aria-hidden] [ref=e533]: /
+                  - spinbutton "day, As of" [ref=e682]: "23"
+                - textbox [ref=e536]: 2026-11-23
+              - generic [ref=e537]:
+                - button "Clear date" [ref=e683] [cursor=pointer]
+                - button "Choose date" [ref=e684] [cursor=pointer]
+          - generic [ref=e547]:
+            - paragraph [ref=e551]: Search retained stock identities
+            - textbox "Search retained stock identities" [ref=e685]:
+              - /placeholder: ""
+              - text: TEST_STOCK_1
+          - generic [ref=e556]:
+            - paragraph [ref=e560]: Matching stock identities
+            - group [ref=e562]:
+              - combobox "Matching stock identities" [ref=e686]: Test stock 1 · test-stock-1 · 1 listing(s)
+              - button "Clear value" [ref=e687] [cursor=pointer]
+              - button "Open" [ref=e688] [cursor=pointer]
+          - generic [ref=e619]:
+            - paragraph [ref=e623]: Active verified listing
+            - group [ref=e625]:
+              - combobox "Active verified listing" [ref=e626]: TEST_STOCK_1 · TESTEX · USD · test-listing-1
+              - button "Clear value" [ref=e689] [cursor=pointer]
+              - button "Open" [ref=e693] [cursor=pointer]
+          - button [active] [ref=e694] [cursor=pointer]:
+            - paragraph [ref=e638]: Open stock detail
+          - button [ref=e697] [cursor=pointer]:
+            - paragraph [ref=e702]: Refresh selected history
+          - paragraph [ref=e707]: "Selected listing history: available"
+          - status [ref=e710]:
+            - paragraph [ref=e714]: No independently reviewed research sources are registered.
+          - heading "TEST_STOCK_1 · Test stock 1" [level=1] [ref=e719]:
+            - text: TEST_STOCK_1 · Test stock 1
+            - generic [ref=e720]:
+              - link "Link to heading":
+                - /url: "#test-stock-1-test-stock-1"
+          - paragraph [ref=e725]: Selected by retained stock/listing identity; industry membership is not required.
+          - paragraph [ref=e730]: Instrument test-stock-1 · Company unassigned · Region US · Listing test-listing-1
+          - paragraph [ref=e735]: Selected listing TEST_STOCK_1 · TESTEX · Trading currency USD
+          - generic [ref=e739]:
+            - generic [ref=e741]:
+              - generic [ref=e745]:
+                - heading "Price and volume" [level=3] [ref=e752]:
+                  - text: Price and volume
+                  - generic [ref=e753]:
+                    - link "Link to heading":
+                      - /url: "#price-and-volume"
+                - generic [ref=e757]:
+                  - paragraph [ref=e761]: Chart period
+                  - group [ref=e763]:
+                    - combobox "Chart period" [ref=e764]: 6m
+                    - button "Open" [ref=e765] [cursor=pointer]
+              - paragraph [ref=e773]: TEST_STOCK_1 · Chart period 6m · from 2026-05-25 · requested through 2026-11-23 · observed through 2026-11-23
+              - generic [ref=e778]:
+                - generic [ref=e780]:
+                  - button "Show data" [ref=e783] [cursor=pointer]
+                  - button "Download as PNG" [ref=e789] [cursor=pointer]
+                  - button "Copy Vega-Lite spec" [ref=e795] [cursor=pointer]
+                  - button "Fullscreen" [ref=e801] [cursor=pointer]
+                - generic "Vega visualization" [ref=e805]:
+                  - img [ref=e806]:
+                    - generic [ref=e810]:
+                      - generic [ref=e814]:
+                        - generic "Y-axis titled 'Price' for a linear scale with values from 101.8 to 104.0" [ref=e818]:
+                          - generic [ref=e820]:
+                            - generic:
+                              - generic: "102.0"
+                              - generic: "102.5"
+                              - generic: "103.0"
+                              - generic: "103.5"
+                              - generic: "104.0"
+                            - generic: Price
+                        - 'generic "date: May 25, 2026; Price: 102.61; Session: May 25, 2026; Close: 102.61" [ref=e822]'
+                        - generic [ref=e823]:
+                          - 'generic "date: May 25, 2026; Price: 102.365; series: 50 MA; Session: May 25, 2026; Series: 50 MA; Value: 102.36" [ref=e828]'
+                          - 'generic "date: May 25, 2026; Price: 101.865; series: 150 MA; Session: May 25, 2026; Series: 150 MA; Value: 101.86" [ref=e833]'
+                      - generic [ref=e837]:
+                        - generic "X-axis for a time scale with values from Saturday, 23 May 2026, 3:39:09 PM to Tuesday, 24 November 2026, 8:20:50 AM" [ref=e841]:
+                          - generic [ref=e843]:
+                            - generic:
+                              - generic: May 24
+                              - generic: May 31
+                              - generic: Jun 07
+                              - generic: Jun 14
+                              - generic: Jun 21
+                              - generic: Jun 28
+                              - generic: Jul 05
+                              - generic: Jul 12
+                              - generic: Jul 19
+                              - generic: Jul 26
+                              - generic: Aug 02
+                              - generic: Aug 09
+                              - generic: Aug 16
+                              - generic: Aug 23
+                              - generic: Aug 30
+                              - generic: Sep 06
+                              - generic: Sep 13
+                              - generic: Sep 20
+                              - generic: Sep 27
+                              - generic: Oct 04
+                              - generic: Oct 11
+                              - generic: Oct 18
+                              - generic: Oct 25
+                              - generic: November
+                              - generic: Nov 08
+                              - generic: Nov 15
+                              - generic: Nov 22
+                        - generic "Y-axis titled 'Volume' for a linear scale with values from 0k to 1k" [ref=e844]:
+                          - generic [ref=e846]:
+                            - generic:
+                              - generic: 0k
+                              - generic: 0.5k
+                              - generic: 1k
+                            - generic: Volume
+                        - generic [ref=e847]:
+                          - 'generic "date: May 25, 2026; Volume: 1k; direction: Up; Session: May 25, 2026" [ref=e848]'
+                          - 'generic "date: May 26, 2026; Volume: 1k; direction: Up; Session: May 26, 2026" [ref=e849]'
+                          - 'generic "date: May 27, 2026; Volume: 1k; direction: Up; Session: May 27, 2026" [ref=e850]'
+                          - 'generic "date: May 28, 2026; Volume: 1k; direction: Up; Session: May 28, 2026" [ref=e851]'
+                          - 'generic "date: May 29, 2026; Volume: 1k; direction: Up; Session: May 29, 2026" [ref=e852]'
+                          - 'generic "date: Jun 01, 2026; Volume: 1k; direction: Up; Session: Jun 01, 2026" [ref=e853]'
+                          - 'generic "date: Jun 02, 2026; Volume: 1k; direction: Up; Session: Jun 02, 2026" [ref=e854]'
+                          - 'generic "date: Jun 03, 2026; Volume: 1k; direction: Up; Session: Jun 03, 2026" [ref=e855]'
+                          - 'generic "date: Jun 04, 2026; Volume: 1k; direction: Up; Session: Jun 04, 2026" [ref=e856]'
+                          - 'generic "date: Jun 05, 2026; Volume: 1k; direction: Up; Session: Jun 05, 2026" [ref=e857]'
+                          - 'generic "date: Jun 08, 2026; Volume: 1k; direction: Up; Session: Jun 08, 2026" [ref=e858]'
+                          - 'generic "date: Jun 09, 2026; Volume: 1k; direction: Up; Session: Jun 09, 2026" [ref=e859]'
+                          - 'generic "date: Jun 10, 2026; Volume: 1k; direction: Up; Session: Jun 10, 2026" [ref=e860]'
+                          - 'generic "date: Jun 11, 2026; Volume: 1k; direction: Up; Session: Jun 11, 2026" [ref=e861]'
+                          - 'generic "date: Jun 12, 2026; Volume: 1k; direction: Up; Session: Jun 12, 2026" [ref=e862]'
+                          - 'generic "date: Jun 15, 2026; Volume: 1k; direction: Up; Session: Jun 15, 2026" [ref=e863]'
+                          - 'generic "date: Jun 16, 2026; Volume: 1k; direction: Up; Session: Jun 16, 2026" [ref=e864]'
+                          - 'generic "date: Jun 17, 2026; Volume: 1k; direction: Up; Session: Jun 17, 2026" [ref=e865]'
+                          - 'generic "date: Jun 18, 2026; Volume: 1k; direction: Up; Session: Jun 18, 2026" [ref=e866]'
+                          - 'generic "date: Jun 19, 2026; Volume: 1k; direction: Up; Session: Jun 19, 2026" [ref=e867]'
+                          - 'generic "date: Jun 22, 2026; Volume: 1k; direction: Up; Session: Jun 22, 2026" [ref=e868]'
+                          - 'generic "date: Jun 23, 2026; Volume: 1k; direction: Up; Session: Jun 23, 2026" [ref=e869]'
+                          - 'generic "date: Jun 24, 2026; Volume: 1k; direction: Up; Session: Jun 24, 2026" [ref=e870]'
+                          - 'generic "date: Jun 25, 2026; Volume: 1k; direction: Up; Session: Jun 25, 2026" [ref=e871]'
+                          - 'generic "date: Jun 26, 2026; Volume: 1k; direction: Up; Session: Jun 26, 2026" [ref=e872]'
+                          - 'generic "date: Jun 29, 2026; Volume: 1k; direction: Up; Session: Jun 29, 2026" [ref=e873]'
+                          - 'generic "date: Jun 30, 2026; Volume: 1k; direction: Up; Session: Jun 30, 2026" [ref=e874]'
+                          - 'generic "date: Jul 01, 2026; Volume: 1k; direction: Up; Session: Jul 01, 2026" [ref=e875]'
+                          - 'generic "date: Jul 02, 2026; Volume: 1k; direction: Up; Session: Jul 02, 2026" [ref=e876]'
+                          - 'generic "date: Jul 03, 2026; Volume: 1k; direction: Up; Session: Jul 03, 2026" [ref=e877]'
+                          - 'generic "date: Jul 06, 2026; Volume: 1k; direction: Up; Session: Jul 06, 2026" [ref=e878]'
+                          - 'generic "date: Jul 07, 2026; Volume: 1k; direction: Up; Session: Jul 07, 2026" [ref=e879]'
+                          - 'generic "date: Jul 08, 2026; Volume: 1k; direction: Up; Session: Jul 08, 2026" [ref=e880]'
+                          - 'generic "date: Jul 09, 2026; Volume: 1k; direction: Up; Session: Jul 09, 2026" [ref=e881]'
+                          - 'generic "date: Jul 10, 2026; Volume: 1k; direction: Up; Session: Jul 10, 2026" [ref=e882]'
+                          - 'generic "date: Jul 13, 2026; Volume: 1k; direction: Up; Session: Jul 13, 2026" [ref=e883]'
+                          - 'generic "date: Jul 14, 2026; Volume: 1k; direction: Up; Session: Jul 14, 2026" [ref=e884]'
+                          - 'generic "date: Jul 15, 2026; Volume: 1k; direction: Up; Session: Jul 15, 2026" [ref=e885]'
+                          - 'generic "date: Jul 16, 2026; Volume: 1k; direction: Up; Session: Jul 16, 2026" [ref=e886]'
+                          - 'generic "date: Jul 17, 2026; Volume: 1k; direction: Up; Session: Jul 17, 2026" [ref=e887]'
+                          - 'generic "date: Jul 20, 2026; Volume: 1k; direction: Up; Session: Jul 20, 2026" [ref=e888]'
+                          - 'generic "date: Jul 21, 2026; Volume: 1k; direction: Up; Session: Jul 21, 2026" [ref=e889]'
+                          - 'generic "date: Jul 22, 2026; Volume: 1k; direction: Up; Session: Jul 22, 2026" [ref=e890]'
+                          - 'generic "date: Jul 23, 2026; Volume: 1k; direction: Up; Session: Jul 23, 2026" [ref=e891]'
+                          - 'generic "date: Jul 24, 2026; Volume: 1k; direction: Up; Session: Jul 24, 2026" [ref=e892]'
+                          - 'generic "date: Jul 27, 2026; Volume: 1k; direction: Up; Session: Jul 27, 2026" [ref=e893]'
+                          - 'generic "date: Jul 28, 2026; Volume: 1k; direction: Up; Session: Jul 28, 2026" [ref=e894]'
+                          - 'generic "date: Jul 29, 2026; Volume: 1k; direction: Up; Session: Jul 29, 2026" [ref=e895]'
+                          - 'generic "date: Jul 30, 2026; Volume: 1k; direction: Up; Session: Jul 30, 2026" [ref=e896]'
+                          - 'generic "date: Jul 31, 2026; Volume: 1k; direction: Up; Session: Jul 31, 2026" [ref=e897]'
+                          - 'generic "date: Aug 03, 2026; Volume: 1k; direction: Up; Session: Aug 03, 2026" [ref=e898]'
+                          - 'generic "date: Aug 04, 2026; Volume: 1k; direction: Up; Session: Aug 04, 2026" [ref=e899]'
+                          - 'generic "date: Aug 05, 2026; Volume: 1k; direction: Up; Session: Aug 05, 2026" [ref=e900]'
+                          - 'generic "date: Aug 06, 2026; Volume: 1k; direction: Up; Session: Aug 06, 2026" [ref=e901]'
+                          - 'generic "date: Aug 07, 2026; Volume: 1k; direction: Up; Session: Aug 07, 2026" [ref=e902]'
+                          - 'generic "date: Aug 10, 2026; Volume: 1k; direction: Up; Session: Aug 10, 2026" [ref=e903]'
+                          - 'generic "date: Aug 11, 2026; Volume: 1k; direction: Up; Session: Aug 11, 2026" [ref=e904]'
+                          - 'generic "date: Aug 12, 2026; Volume: 1k; direction: Up; Session: Aug 12, 2026" [ref=e905]'
+                          - 'generic "date: Aug 13, 2026; Volume: 1k; direction: Up; Session: Aug 13, 2026" [ref=e906]'
+                          - 'generic "date: Aug 14, 2026; Volume: 1k; direction: Up; Session: Aug 14, 2026" [ref=e907]'
+                          - 'generic "date: Aug 17, 2026; Volume: 1k; direction: Up; Session: Aug 17, 2026" [ref=e908]'
+                          - 'generic "date: Aug 18, 2026; Volume: 1k; direction: Up; Session: Aug 18, 2026" [ref=e909]'
+                          - 'generic "date: Aug 19, 2026; Volume: 1k; direction: Up; Session: Aug 19, 2026" [ref=e910]'
+                          - 'generic "date: Aug 20, 2026; Volume: 1k; direction: Up; Session: Aug 20, 2026" [ref=e911]'
+                          - 'generic "date: Aug 21, 2026; Volume: 1k; direction: Up; Session: Aug 21, 2026" [ref=e912]'
+                          - 'generic "date: Aug 24, 2026; Volume: 1k; direction: Up; Session: Aug 24, 2026" [ref=e913]'
+                          - 'generic "date: Aug 25, 2026; Volume: 1k; direction: Up; Session: Aug 25, 2026" [ref=e914]'
+                          - 'generic "date: Aug 26, 2026; Volume: 1k; direction: Up; Session: Aug 26, 2026" [ref=e915]'
+                          - 'generic "date: Aug 27, 2026; Volume: 1k; direction: Up; Session: Aug 27, 2026" [ref=e916]'
+                          - 'generic "date: Aug 28, 2026; Volume: 1k; direction: Up; Session: Aug 28, 2026" [ref=e917]'
+                          - 'generic "date: Aug 31, 2026; Volume: 1k; direction: Up; Session: Aug 31, 2026" [ref=e918]'
+                          - 'generic "date: Sep 01, 2026; Volume: 1k; direction: Up; Session: Sep 01, 2026" [ref=e919]'
+                          - 'generic "date: Sep 02, 2026; Volume: 1k; direction: Up; Session: Sep 02, 2026" [ref=e920]'
+                          - 'generic "date: Sep 03, 2026; Volume: 1k; direction: Up; Session: Sep 03, 2026" [ref=e921]'
+                          - 'generic "date: Sep 04, 2026; Volume: 1k; direction: Up; Session: Sep 04, 2026" [ref=e922]'
+                          - 'generic "date: Sep 07, 2026; Volume: 1k; direction: Up; Session: Sep 07, 2026" [ref=e923]'
+                          - 'generic "date: Sep 08, 2026; Volume: 1k; direction: Up; Session: Sep 08, 2026" [ref=e924]'
+                          - 'generic "date: Sep 09, 2026; Volume: 1k; direction: Up; Session: Sep 09, 2026" [ref=e925]'
+                          - 'generic "date: Sep 10, 2026; Volume: 1k; direction: Up; Session: Sep 10, 2026" [ref=e926]'
+                          - 'generic "date: Sep 11, 2026; Volume: 1k; direction: Up; Session: Sep 11, 2026" [ref=e927]'
+                          - 'generic "date: Sep 14, 2026; Volume: 1k; direction: Up; Session: Sep 14, 2026" [ref=e928]'
+                          - 'generic "date: Sep 15, 2026; Volume: 1k; direction: Up; Session: Sep 15, 2026" [ref=e929]'
+                          - 'generic "date: Sep 16, 2026; Volume: 1k; direction: Up; Session: Sep 16, 2026" [ref=e930]'
+                          - 'generic "date: Sep 17, 2026; Volume: 1k; direction: Up; Session: Sep 17, 2026" [ref=e931]'
+                          - 'generic "date: Sep 18, 2026; Volume: 1k; direction: Up; Session: Sep 18, 2026" [ref=e932]'
+                          - 'generic "date: Sep 21, 2026; Volume: 1k; direction: Up; Session: Sep 21, 2026" [ref=e933]'
+                          - 'generic "date: Sep 22, 2026; Volume: 1k; direction: Up; Session: Sep 22, 2026" [ref=e934]'
+                          - 'generic "date: Sep 23, 2026; Volume: 1k; direction: Up; Session: Sep 23, 2026" [ref=e935]'
+                          - 'generic "date: Sep 24, 2026; Volume: 1k; direction: Up; Session: Sep 24, 2026" [ref=e936]'
+                          - 'generic "date: Sep 25, 2026; Volume: 1k; direction: Up; Session: Sep 25, 2026" [ref=e937]'
+                          - 'generic "date: Sep 28, 2026; Volume: 1k; direction: Up; Session: Sep 28, 2026" [ref=e938]'
+                          - 'generic "date: Sep 29, 2026; Volume: 1k; direction: Up; Session: Sep 29, 2026" [ref=e939]'
+                          - 'generic "date: Sep 30, 2026; Volume: 1k; direction: Up; Session: Sep 30, 2026" [ref=e940]'
+                          - 'generic "date: Oct 01, 2026; Volume: 1k; direction: Up; Session: Oct 01, 2026" [ref=e941]'
+                          - 'generic "date: Oct 02, 2026; Volume: 1k; direction: Up; Session: Oct 02, 2026" [ref=e942]'
+                          - 'generic "date: Oct 05, 2026; Volume: 1k; direction: Up; Session: Oct 05, 2026" [ref=e943]'
+                          - 'generic "date: Oct 06, 2026; Volume: 1k; direction: Up; Session: Oct 06, 2026" [ref=e944]'
+                          - 'generic "date: Oct 07, 2026; Volume: 1k; direction: Up; Session: Oct 07, 2026" [ref=e945]'
+                          - 'generic "date: Oct 08, 2026; Volume: 1k; direction: Up; Session: Oct 08, 2026" [ref=e946]'
+                          - 'generic "date: Oct 09, 2026; Volume: 1k; direction: Up; Session: Oct 09, 2026" [ref=e947]'
+                          - 'generic "date: Oct 12, 2026; Volume: 1k; direction: Up; Session: Oct 12, 2026" [ref=e948]'
+                          - 'generic "date: Oct 13, 2026; Volume: 1k; direction: Up; Session: Oct 13, 2026" [ref=e949]'
+                          - 'generic "date: Oct 14, 2026; Volume: 1k; direction: Up; Session: Oct 14, 2026" [ref=e950]'
+                          - 'generic "date: Oct 15, 2026; Volume: 1k; direction: Up; Session: Oct 15, 2026" [ref=e951]'
+                          - 'generic "date: Oct 16, 2026; Volume: 1k; direction: Up; Session: Oct 16, 2026" [ref=e952]'
+                          - 'generic "date: Oct 19, 2026; Volume: 1k; direction: Up; Session: Oct 19, 2026" [ref=e953]'
+                          - 'generic "date: Oct 20, 2026; Volume: 1k; direction: Up; Session: Oct 20, 2026" [ref=e954]'
+                          - 'generic "date: Oct 21, 2026; Volume: 1k; direction: Up; Session: Oct 21, 2026" [ref=e955]'
+                          - 'generic "date: Oct 22, 2026; Volume: 1k; direction: Up; Session: Oct 22, 2026" [ref=e956]'
+                          - 'generic "date: Oct 23, 2026; Volume: 1k; direction: Up; Session: Oct 23, 2026" [ref=e957]'
+                          - 'generic "date: Oct 26, 2026; Volume: 1k; direction: Up; Session: Oct 26, 2026" [ref=e958]'
+                          - 'generic "date: Oct 27, 2026; Volume: 1k; direction: Up; Session: Oct 27, 2026" [ref=e959]'
+                          - 'generic "date: Oct 28, 2026; Volume: 1k; direction: Up; Session: Oct 28, 2026" [ref=e960]'
+                          - 'generic "date: Oct 29, 2026; Volume: 1k; direction: Up; Session: Oct 29, 2026" [ref=e961]'
+                          - 'generic "date: Oct 30, 2026; Volume: 1k; direction: Up; Session: Oct 30, 2026" [ref=e962]'
+                          - 'generic "date: Nov 02, 2026; Volume: 1k; direction: Up; Session: Nov 02, 2026" [ref=e963]'
+                          - 'generic "date: Nov 03, 2026; Volume: 1k; direction: Up; Session: Nov 03, 2026" [ref=e964]'
+                          - 'generic "date: Nov 04, 2026; Volume: 1k; direction: Up; Session: Nov 04, 2026" [ref=e965]'
+                          - 'generic "date: Nov 05, 2026; Volume: 1k; direction: Up; Session: Nov 05, 2026" [ref=e966]'
+                          - 'generic "date: Nov 06, 2026; Volume: 1k; direction: Up; Session: Nov 06, 2026" [ref=e967]'
+                          - 'generic "date: Nov 09, 2026; Volume: 1k; direction: Up; Session: Nov 09, 2026" [ref=e968]'
+                          - 'generic "date: Nov 10, 2026; Volume: 1k; direction: Up; Session: Nov 10, 2026" [ref=e969]'
+                          - 'generic "date: Nov 11, 2026; Volume: 1k; direction: Up; Session: Nov 11, 2026" [ref=e970]'
+                          - 'generic "date: Nov 12, 2026; Volume: 1k; direction: Up; Session: Nov 12, 2026" [ref=e971]'
+                          - 'generic "date: Nov 13, 2026; Volume: 1k; direction: Up; Session: Nov 13, 2026" [ref=e972]'
+                          - 'generic "date: Nov 16, 2026; Volume: 1k; direction: Up; Session: Nov 16, 2026" [ref=e973]'
+                          - 'generic "date: Nov 17, 2026; Volume: 1k; direction: Up; Session: Nov 17, 2026" [ref=e974]'
+                          - 'generic "date: Nov 18, 2026; Volume: 1k; direction: Up; Session: Nov 18, 2026" [ref=e975]'
+                          - 'generic "date: Nov 19, 2026; Volume: 1k; direction: Up; Session: Nov 19, 2026" [ref=e976]'
+                          - 'generic "date: Nov 20, 2026; Volume: 1k; direction: Up; Session: Nov 20, 2026" [ref=e977]'
+                          - 'generic "date: Nov 23, 2026; Volume: 1k; direction: Up; Session: Nov 23, 2026" [ref=e978]'
+                      - 'generic "Symbol legend for fill color and stroke color with 4 values: 50 MA, 150 MA, Up, Down" [ref=e979]':
+                        - generic [ref=e985]:
+                          - generic [ref=e986]: 50 MA
+                          - generic [ref=e989]: 150 MA
+                          - generic [ref=e992]: Up
+                          - generic [ref=e995]: Down
+            - generic [ref=e999]:
+              - heading "Company score" [level=3] [ref=e1004]:
+                - text: Company score
+                - generic [ref=e1005]:
+                  - link "Link to heading":
+                    - /url: "#company-score"
+              - paragraph [ref=e1010]: Test stock 1 · TEST_STOCK_1
+              - paragraph [ref=e1015]: Company score is unavailable. Missing facts are excluded, not scored as zero.
+          - heading "Company profile" [level=3] [ref=e1020]:
+            - text: Company profile
+            - generic [ref=e1021]:
+              - link "Link to heading":
+                - /url: "#company-profile"
+          - paragraph [ref=e1026]: Listing identity TEST_STOCK_1 · TESTEX · test-listing-1
+          - paragraph [ref=e1031]: "Company name: Test stock 1"
+          - paragraph [ref=e1036]: "Sector: Unavailable"
+          - paragraph [ref=e1041]: "Industry: Unavailable"
+          - paragraph [ref=e1046]: "Market capitalization: Unavailable"
+          - paragraph [ref=e1051]: "Financial evidence: complete · issuer verified"
+          - paragraph [ref=e1056]: Instrument test-stock-1 · listing test-listing-1 · company ID unassigned
+          - paragraph [ref=e1061]:
+            - strong [ref=e1062]: Company size
+          - paragraph [ref=e1067]: "Market capitalization: Not reported"
+          - paragraph [ref=e1072]:
+            - strong [ref=e1073]: Quarterly fundamentals — latest eight periods
+          - button [ref=e1076] [cursor=pointer]:
+            - paragraph [ref=e1081]: Back to Find a stock

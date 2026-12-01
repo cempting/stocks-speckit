@@ -1,19 +1,38 @@
 from collections.abc import Callable
-from datetime import date, timedelta
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from importlib import import_module
-from typing import Any, cast
+from threading import Lock
+from time import sleep
+from typing import Any, Literal, cast
 
 import pandas as pd
 
-from market_leadership.application.ports import DataPointRequest, ProviderCapability
+from market_leadership.application.ports import (
+    DataPointRequest,
+    PriceRequestContext,
+    PriceRequestIntent,
+    ProviderCapability,
+)
 from market_leadership.infrastructure.provider_errors import (
     ProviderRequestError,
     is_retryable_provider_failure,
+    retry_delay,
     retryable_status_code,
 )
 from market_leadership.infrastructure.provider_validation import canonicalize_daily_history
 
 yf = import_module("yfinance")
+_RATE_LIMIT_ERROR = cast(type[Exception], yf.exceptions.YFRateLimitError)
+
+_download_lock = Lock()
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryOutcome:
+    state: Literal["available", "unavailable", "error"]
+    history: pd.DataFrame | None = None
+    reason: str | None = None
 
 
 class YFinanceProvider:
@@ -43,10 +62,14 @@ class YFinanceProvider:
         self,
         downloader: Callable[..., pd.DataFrame] | None = None,
         retry_limit: int = 2,
+        sleeper: Callable[[float], None] = sleep,
+        utcnow: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
-        if retry_limit < 0:
-            raise ValueError("retry_limit must be non-negative")
+        if not 0 <= retry_limit <= 2:
+            raise ValueError("retry_limit must be between zero and two")
         self._retry_limit = retry_limit
+        self._sleeper = sleeper
+        self._utcnow = utcnow
         self._downloader: Callable[..., pd.DataFrame] = downloader or cast(
             Callable[..., pd.DataFrame], yf.download
         )
@@ -58,43 +81,147 @@ class YFinanceProvider:
         start: date,
         end: date,
         force: bool = False,
+        context: tuple[PriceRequestContext, ...] = (),
+        intent: str = "acquire",
     ) -> dict[str, pd.DataFrame]:
-        del force
-        downloaded: pd.DataFrame | None = None
-        for attempt in range(self._retry_limit + 1):
+        del force, context
+        PriceRequestIntent(intent)
+        if end < start:
+            raise ValueError("history end date must not precede its start")
+        normalized = tuple(sorted({symbol.strip().upper() for symbol in symbols}))
+        if not normalized or any(not symbol for symbol in normalized):
+            raise ValueError("at least one non-empty symbol is required")
+        if intent == "diagnostic" and len(normalized) != 1:
+            raise ValueError("diagnostic requires exactly one symbol")
+        batch_size = 1 if intent == "retry" else 5
+        result: dict[str, pd.DataFrame] = {}
+        for offset in range(0, len(normalized), batch_size):
+            batch = normalized[offset : offset + batch_size]
+            downloaded = self._download(
+                batch, start=start, end=end, diagnostic=intent == "diagnostic"
+            )
+            result.update(
+                {symbol: self._extract_symbol(downloaded, symbol, batch) for symbol in batch}
+            )
+        return canonicalize_daily_history(
+            result,
+            normalized,
+            start=start,
+            end=end,
+            source_id=self.provider_id,
+        )
+
+    def fetch_daily_history_outcomes(
+        self,
+        symbols: tuple[str, ...],
+        *,
+        start: date,
+        end: date,
+        intent: str = "acquire",
+    ) -> dict[str, HistoryOutcome]:
+        PriceRequestIntent(intent)
+        if end < start:
+            raise ValueError("history end date must not precede its start")
+        normalized = tuple(sorted({symbol.strip().upper() for symbol in symbols}))
+        if not normalized or any(not symbol for symbol in normalized):
+            raise ValueError("at least one non-empty symbol is required")
+        if intent == "diagnostic" and len(normalized) != 1:
+            raise ValueError("diagnostic requires exactly one symbol")
+        batch_size = 1 if intent == "retry" else 5
+        outcomes: dict[str, HistoryOutcome] = {}
+        for offset in range(0, len(normalized), batch_size):
+            batch = normalized[offset : offset + batch_size]
             try:
-                downloaded = self._downloader(
-                    tickers=list(symbols),
-                    start=start.isoformat(),
-                    end=(end + timedelta(days=1)).isoformat(),
-                    interval="1d",
-                    auto_adjust=True,
-                    actions=True,
-                    progress=False,
-                    group_by="ticker",
-                    threads=True,
+                downloaded = self._download(
+                    batch, start=start, end=end, diagnostic=intent == "diagnostic"
                 )
+            except ProviderRequestError as error:
+                reason = "Provider request timeout" if error.kind == "timeout" else str(error)
+                outcomes.update(
+                    {symbol: HistoryOutcome("error", reason=reason) for symbol in batch}
+                )
+                continue
+            for symbol in batch:
+                try:
+                    history = canonicalize_daily_history(
+                        {symbol: self._extract_symbol(downloaded, symbol, batch)},
+                        (symbol,),
+                        start=start,
+                        end=end,
+                        source_id=self.provider_id,
+                    )[symbol]
+                except (TypeError, ValueError):
+                    outcomes[symbol] = HistoryOutcome(
+                        "error", reason="Provider returned invalid daily history"
+                    )
+                    continue
+                outcomes[symbol] = (
+                    HistoryOutcome(
+                        "unavailable", reason="Provider returned an ambiguous empty result"
+                    )
+                    if history.empty
+                    else HistoryOutcome("available", history=history)
+                )
+        return outcomes
+
+    def _download(
+        self, symbols: tuple[str, ...], *, start: date, end: date, diagnostic: bool
+    ) -> pd.DataFrame:
+        downloaded: pd.DataFrame | None = None
+        retries = 0 if diagnostic else self._retry_limit
+        for attempt in range(retries + 1):
+            try:
+                # yfinance 0.2.66 resets process-global state for each download.
+                with _download_lock:
+                    if diagnostic:
+                        history = cast(Callable[..., pd.DataFrame], yf.Ticker(symbols[0]).history)
+                        downloaded = history(
+                            start=start.isoformat(),
+                            end=(end + timedelta(days=1)).isoformat(),
+                            interval="1d",
+                            auto_adjust=True,
+                            actions=True,
+                            timeout=10,
+                            raise_errors=True,
+                        )
+                    else:
+                        downloaded = self._downloader(
+                            tickers=list(symbols),
+                            start=start.isoformat(),
+                            end=(end + timedelta(days=1)).isoformat(),
+                            interval="1d",
+                            auto_adjust=True,
+                            actions=True,
+                            progress=False,
+                            group_by="ticker",
+                            threads=False,
+                            timeout=10,
+                        )
                 break
             except Exception as error:
-                retryable = is_retryable_provider_failure(error)
+                retryable = is_retryable_provider_failure(error) or isinstance(
+                    error, _RATE_LIMIT_ERROR
+                )
                 status_code = retryable_status_code(error)
-                if retryable and attempt < self._retry_limit:
-                    continue
+                if retryable and attempt < retries:
+                    delay = retry_delay(
+                        error,
+                        attempt=attempt,
+                        now=self._utcnow(),
+                        rate_limited=status_code == 429 or isinstance(error, _RATE_LIMIT_ERROR),
+                    )
+                    if delay is not None:
+                        self._sleeper(delay)
+                        continue
                 raise ProviderRequestError(
                     self.provider_id,
                     "daily history",
                     retryable=retryable,
                     status_code=status_code,
+                    kind="timeout" if isinstance(error, TimeoutError) else None,
                 ) from None
         assert downloaded is not None
-        result = {symbol: self._extract_symbol(downloaded, symbol, symbols) for symbol in symbols}
-        return canonicalize_daily_history(
-            result,
-            symbols,
-            start=start,
-            end=end,
-            source_id=self.provider_id,
-        )
+        return downloaded
 
     @staticmethod
     def _extract_symbol(
@@ -130,9 +257,7 @@ class YFinanceProvider:
             raise ValueError(f"Daily history for {symbol} lacks canonical columns")
         has_adjusted_ohlc = {"open", "high", "low"}.issubset(normalized.columns)
         columns = (
-            ["open", "high", "low", "close", "volume"]
-            if has_adjusted_ohlc
-            else ["close", "volume"]
+            ["open", "high", "low", "close", "volume"] if has_adjusted_ohlc else ["close", "volume"]
         )
         has_split_evidence = "split_ratio" in normalized.columns
         if has_split_evidence:
@@ -142,12 +267,8 @@ class YFinanceProvider:
         if complete.any():
             result = result.loc[: result.index[complete][-1]]
         result.index = pd.DatetimeIndex(result.index).tz_localize(None)
-        split_actions_complete = (
-            has_split_evidence and result["split_ratio"].notna().all()
-        )
-        has_split_action = (
-            split_actions_complete and (result["split_ratio"] > 0).any()
-        )
+        split_actions_complete = has_split_evidence and result["split_ratio"].notna().all()
+        has_split_action = split_actions_complete and (result["split_ratio"] > 0).any()
         result.attrs["adjusted_ohlc"] = has_adjusted_ohlc
         result.attrs["volume_comparable"] = (
             has_adjusted_ohlc and split_actions_complete and not has_split_action

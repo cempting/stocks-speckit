@@ -66,5 +66,6 @@ def test_app_starts_with_default_catalog_without_live_provider(
         "Discovery",
         "Industry Deep-Dive",
         "Yahoo Classification Preview",
+        "Find a stock",
     ]
     assert os.environ["MARKET_CATALOG_MANIFEST_PATH"] == str(DEFAULT_ENTRY)

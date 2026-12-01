@@ -767,7 +767,7 @@ def test_score_orchestration_loads_the_complete_active_industry_cohort():
 
     assert loaded == ["S0", "S1", "S2", "S3", "S4"]
     assert result.eligible_instrument_ids == tuple(f"instrument-{index}" for index in range(5))
-    assert all(stock.state == "insufficient" for stock in result.stocks)
+    assert all(stock.state == "unavailable" for stock in result.stocks)
     assert all(stock.scorecard.quality.value is None for stock in result.stocks)
     assert result.stocks[0].reason is not None
     assert "publication vintages" in result.stocks[0].reason

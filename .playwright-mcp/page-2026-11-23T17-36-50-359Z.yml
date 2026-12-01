@@ -1,0 +1,47 @@
+- generic [ref=e2]:
+  - link "Skip to main content" [ref=e3] [cursor=pointer]:
+    - /url: "#stMain"
+  - generic [ref=e4]:
+    - banner [ref=e7]:
+      - generic [ref=e10]:
+        - button "Deploy" [ref=e21] [cursor=pointer]
+        - button "Main menu" [ref=e25] [cursor=pointer]
+    - main [ref=e5]:
+      - generic [ref=e29]:
+        - generic [ref=e31]:
+          - paragraph [ref=e35]: Workflow
+          - radiogroup "Workflow" [ref=e36]:
+            - generic [ref=e38] [cursor=pointer]:
+              - radio "Discovery" [ref=e40]
+              - paragraph [ref=e45]: Discovery
+            - generic [ref=e47] [cursor=pointer]:
+              - radio "Find a stock" [checked] [active] [ref=e49]
+              - paragraph [ref=e53]: Find a stock
+        - heading "Find a stock" [level=1] [ref=e503]:
+          - text: Find a stock
+          - generic [ref=e504]:
+            - link "Link to heading":
+              - /url: "#find-a-stock"
+        - generic [ref=e506]:
+          - paragraph [ref=e510]: Region
+          - group [ref=e512]:
+            - combobox "Region" [ref=e513]: Test-only region
+            - button "Open" [ref=e514] [cursor=pointer]
+        - generic [ref=e519]:
+          - paragraph [ref=e523]: As of
+          - generic [ref=e525]:
+            - generic [ref=e527]:
+              - group "As of" [ref=e529]:
+                - spinbutton "year, As of" [ref=e530]: "2026"
+                - generic [aria-hidden] [ref=e531]: /
+                - spinbutton "month, As of" [ref=e532]: "11"
+                - generic [aria-hidden] [ref=e533]: /
+                - spinbutton "day, As of" [ref=e534]: "23"
+              - textbox [ref=e536]: 2026-11-23
+            - generic [ref=e537]:
+              - button "Clear date" [ref=e538] [cursor=pointer]
+              - button "Choose date" [ref=e542] [cursor=pointer]
+        - generic [ref=e547]:
+          - paragraph [ref=e551]: Search retained stock identities
+          - textbox "Search retained stock identities" [ref=e554]:
+            - /placeholder: ""

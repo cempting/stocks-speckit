@@ -10,9 +10,11 @@ from typing import Literal
 from urllib.parse import urlsplit
 
 AssociationState = Literal["verified", "unresolved", "mismatch", "expired"]
-AssessmentRole = Literal["financial", "disclosure", "reference"]
+AssessmentRole = Literal["financial", "disclosure", "reference", "price"]
 AssessmentStatus = Literal["unreviewed", "approved", "denied", "revoked"]
-EvidenceUse = Literal["collection", "display", "normalized_retention", "raw_retention"]
+EvidenceUse = Literal[
+    "collection", "display", "normalized_retention", "raw_retention", "derived_use"
+]
 FinancialBasis = Literal["quarterly", "annual", "ytd", "unknown"]
 ObservationOrigin = Literal["source_supplied", "derived"]
 ObservationState = Literal[
@@ -266,14 +268,16 @@ class SourceAssessment:
         _text(self.assessment_id, "assessment_id")
         _text(self.source_id, "source_id")
         _hash(self.fingerprint, "fingerprint")
-        if self.role not in ("financial", "disclosure", "reference"):
+        if self.role not in ("financial", "disclosure", "reference", "price"):
             raise ValueError("Unknown source role")
         if self.status not in ("unreviewed", "approved", "denied", "revoked"):
             raise ValueError("Unknown source assessment status")
         if len(set(self.allowed_uses)) != len(self.allowed_uses):
             raise ValueError("Allowed uses must be a unique immutable tuple")
         if any(
-            use not in ("collection", "display", "normalized_retention", "raw_retention")
+            use not in (
+                "collection", "display", "normalized_retention", "raw_retention", "derived_use"
+            )
             for use in self.allowed_uses
         ):
             raise ValueError("Unknown source use")
@@ -321,6 +325,13 @@ class SourceAssessment:
                 raise ValueError("Allowed routes must be safe absolute paths")
         if self.status == "approved" and (self.reviewed_at is None or not self.review_reference):
             raise ValueError("Approved sources require a dated review reference")
+        if (
+            self.role == "price"
+            and self.reviewed_at is not None
+            and self.expires_at is not None
+            and self.expires_at < self.reviewed_at
+        ):
+            raise ValueError("Source expiry cannot precede its review date")
         if self.status != "approved" and self.allowed_uses:
             raise ValueError("Unapproved sources cannot authorize uses")
         if self.role == "reference" and self.allowed_uses:

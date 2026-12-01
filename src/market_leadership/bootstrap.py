@@ -1,11 +1,13 @@
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 
 import pandas as pd
 
 from market_data.catalog import CatalogSnapshot
 from market_data.company_evidence import CompanyEvidenceFiles
+from market_data.domain.catalog import Scope
 from market_data.domain.company_evidence import (
     CompanyEvidenceRequest,
     CompanyEvidenceSnapshot,
@@ -28,14 +30,15 @@ from market_leadership.application.load_stock_history import (
 from market_leadership.application.ports import (
     MarketDataProvider,
     MarketDataProviderCatalog,
+    PriceRequestContext,
     ProviderCapability,
 )
 from market_leadership.application.request_market_data import (
+    PriceRequestAuthority,
     RequestedDailyHistoryProvider,
     RequestMarketData,
 )
 from market_leadership.config import Settings, load_settings
-from market_leadership.infrastructure.market_data_cache import CachedMarketDataProvider
 from market_leadership.infrastructure.massive_provider import MassiveProvider
 from market_leadership.infrastructure.parquet_repository import ParquetSnapshotRepository
 from market_leadership.infrastructure.provider_catalog import ConfiguredProviderCatalog
@@ -250,6 +253,7 @@ def load_selected_stock_history(
         lookback_days=lookback_days,
         require_primary=require_primary,
         force_refresh=refresh,
+        settings=settings,
     )
 
 
@@ -293,8 +297,7 @@ def build_provider(
     *,
     retry_limit: int = 2,
 ) -> MarketDataProvider:
-    provider = _build_provider_adapter(provider_id, retry_limit)
-    return CachedMarketDataProvider(provider, cache_path)
+    return build_request_provider(provider_id, cache_path, retry_limit=retry_limit)
 
 
 def _provider_capabilities(provider: MarketDataProvider) -> tuple[ProviderCapability, ...]:
@@ -322,7 +325,78 @@ def build_market_data_request(settings: Settings) -> RequestMarketData:
     return RequestMarketData(
         build_market_data_catalog(settings),
         settings.source_cache_path,
+        catalog_entry=settings.catalog_manifest_path,
+        source_assessments=CompanyEvidenceFiles(Path(settings.company_evidence_root)),
     )
+
+
+def resolve_price_contexts(
+    settings: Settings,
+    snapshot: CatalogSnapshot,
+    symbols: tuple[str, ...],
+    *,
+    provider_id: str,
+    as_of: date,
+) -> tuple[PriceRequestContext, ...]:
+    return PriceRequestAuthority(
+        settings.catalog_manifest_path,
+        CompanyEvidenceFiles(Path(settings.company_evidence_root)),
+    ).contexts_for(snapshot, provider_id=provider_id, symbols=symbols, as_of=as_of)
+
+
+def load_authorized_industry_medians(
+    settings: Settings,
+    snapshot: CatalogSnapshot,
+    *,
+    scope: Scope,
+    instrument_id: str,
+    as_of: date,
+    force_refresh: bool,
+) -> dict[str, float | None] | None:
+    from market_leadership.application.consolidation_windows import load_industry_range_medians
+
+    paths = snapshot.memberships_for_instrument(scope, instrument_id, as_of)
+    if len(paths) != 1:
+        return None
+    industry_id = paths[0].membership.industry_id
+    symbols = snapshot.provider_symbols(scope, industry_id, as_of)
+    if not symbols:
+        return None
+    contexts = resolve_price_contexts(
+        settings, snapshot, symbols, provider_id="yfinance", as_of=as_of
+    )
+    revision = sha256(
+        repr((snapshot.cohort_fingerprint(scope, industry_id, as_of), contexts)).encode()
+    ).hexdigest()
+    provider = build_request_provider(
+        "yfinance", settings.source_cache_path, retry_limit=settings.retry_limit, settings=settings
+    )
+
+    def fetch_history(
+        requested: tuple[str, ...], *, start: date, end: date, force: bool = False
+    ) -> dict[str, pd.DataFrame]:
+        current_contexts = resolve_price_contexts(
+            settings, snapshot, requested, provider_id="yfinance", as_of=as_of
+        )
+        return provider.fetch_daily_history(
+            requested, start=start, end=end, force=force, context=current_contexts
+        )
+
+    medians = load_industry_range_medians(
+        snapshot,
+        scope=scope,
+        instrument_id=instrument_id,
+        as_of=as_of,
+        fetch_history=fetch_history,
+        membership_revision=revision,
+        force_refresh=force_refresh,
+    )
+    current_contexts = resolve_price_contexts(
+        settings, snapshot, symbols, provider_id="yfinance", as_of=as_of
+    )
+    if current_contexts != contexts:
+        raise PermissionError("Price authority changed while computing industry ranges")
+    return medians
 
 
 def build_snapshot_repository(settings: Settings) -> ParquetSnapshotRepository:
@@ -334,7 +408,9 @@ def build_request_provider(
     source_cache_path: str,
     *,
     retry_limit: int = 2,
+    settings: Settings | None = None,
 ) -> MarketDataProvider:
+    settings = settings or load_settings()
     provider = _build_provider_adapter(provider_id, retry_limit)
     catalog = ConfiguredProviderCatalog(
         (provider,),
@@ -343,5 +419,10 @@ def build_request_provider(
     )
     return RequestedDailyHistoryProvider(
         provider_id,
-        RequestMarketData(catalog, source_cache_path),
+        RequestMarketData(
+            catalog,
+            source_cache_path,
+            catalog_entry=settings.catalog_manifest_path,
+            source_assessments=CompanyEvidenceFiles(Path(settings.company_evidence_root)),
+        ),
     )

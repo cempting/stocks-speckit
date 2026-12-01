@@ -6,15 +6,21 @@ import re
 import shutil
 import tempfile
 import uuid
-from datetime import UTC, date, datetime
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Protocol, cast
 
 import pandas as pd
 
-from market_leadership.application.ports import MarketDataProvider
+from market_leadership.application.ports import (
+    MarketDataProvider,
+    PriceRequestContext,
+    PriceRequestIntent,
+)
 
-CACHE_SCHEMA_VERSION = 5
+CACHE_SCHEMA_VERSION = 6
+_FRESH_LIFETIME = timedelta(hours=1)
 _DATA_COLUMNS = [
     "symbol",
     "date",
@@ -30,6 +36,20 @@ _OPTIONAL_DATA_COLUMNS = ["open", "high", "low", "split_ratio"]
 
 class _CacheMiss(Exception):
     pass
+
+
+def _fresh_at(retrieved_at: datetime, now: datetime) -> bool:
+    return retrieved_at <= now and now - retrieved_at < _FRESH_LIFETIME
+
+
+class PriceCacheAuthority(Protocol):
+    def validate(
+        self,
+        *,
+        provider_id: str,
+        symbols: tuple[str, ...],
+        contexts: tuple[PriceRequestContext, ...],
+    ) -> None: ...
 
 
 def daily_history_fingerprint(
@@ -52,11 +72,15 @@ class CachedMarketDataProvider:
         *,
         alternatives: tuple[str, ...] = (),
         selection_reason: str | None = None,
+        authority: PriceCacheAuthority | None = None,
+        utcnow: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self.provider_id = upstream.provider_id.strip().lower()
         if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", self.provider_id):
             raise ValueError("provider_id must be a non-empty path-safe identifier")
         self._upstream = upstream
+        self._authority = authority
+        self._utcnow = utcnow
         self._cache_root = Path(cache_root)
         self._selection = {
             "selected_provider": self.provider_id,
@@ -71,7 +95,10 @@ class CachedMarketDataProvider:
         start: date,
         end: date,
         force: bool = False,
+        context: tuple[PriceRequestContext, ...] = (),
+        intent: str = "acquire",
     ) -> dict[str, pd.DataFrame]:
+        intent_value = PriceRequestIntent(intent)
         symbols = tuple(symbol.strip().upper() for symbol in symbols)
         if not symbols or any(not symbol for symbol in symbols):
             raise ValueError("at least one non-empty symbol is required")
@@ -79,20 +106,50 @@ class CachedMarketDataProvider:
             raise ValueError("requested symbols must be unique after normalization")
         if end < start:
             raise ValueError("request end date must not precede its start")
+        if self._authority is None:
+            raise ValueError("Current price identity and permission authority is required")
+        self._authority.validate(provider_id=self.provider_id, symbols=symbols, contexts=context)
+        now = self._current_time()
         request = _normalized_request(self.provider_id, symbols, start, end)
-        entry_dir = self._entry_dir(symbols=symbols, start=start, end=end)
-        if not force:
+        request["price_context"] = [
+            {
+                "symbol": symbol,
+                "listing_id": item.listing.listing_id,
+                "mapping_revision": item.mapping_revision,
+                "assessment_fingerprint": item.assessment.fingerprint,
+                "intended_uses": sorted(item.intended_uses),
+            }
+            for symbol, item in sorted(zip(symbols, context, strict=True))
+        ]
+        fingerprint = hashlib.sha256(
+            json.dumps(request, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        entry_dir = self._cache_root / self.provider_id / "daily_history" / fingerprint
+        if not force and intent_value == PriceRequestIntent.ACQUIRE:
             try:
-                return self._load(entry_dir, request, symbols)
+                cached = self._load(entry_dir, request, symbols, now=now)
             except _CacheMiss:
                 pass
+            else:
+                self._authority.validate(
+                    provider_id=self.provider_id, symbols=symbols, contexts=context
+                )
+                retrieved_at = cached[symbols[0]].attrs.get("retrieved_at")
+                if isinstance(retrieved_at, datetime) and _fresh_at(
+                    retrieved_at, self._current_time()
+                ):
+                    return cached
 
         result = self._upstream.fetch_daily_history(
             symbols,
             start=start,
             end=end,
             force=force,
+            context=context,
+            intent=intent_value.value,
         )
+        retrieved_at = self._current_time()
+        self._authority.validate(provider_id=self.provider_id, symbols=symbols, contexts=context)
         records, source_availability, history_evidence = _to_records(
             result, symbols, start=start, end=end
         )
@@ -104,30 +161,36 @@ class CachedMarketDataProvider:
         )
         for symbol, history in canonical_result.items():
             history.attrs["available_on"] = source_availability.get(symbol)
-        self._publish(
-            entry_dir,
-            request,
-            records,
-            selection=self._selection,
-            source_availability=source_availability,
-            history_evidence=history_evidence,
-        )
+            if not history.empty:
+                history.attrs["retrieved_at"] = retrieved_at
+        if all(
+            not history.empty and pd.DatetimeIndex(history.index)[-1].date() == end
+            for history in canonical_result.values()
+        ):
+            self._publish(
+                entry_dir,
+                request,
+                records,
+                selection=self._selection,
+                source_availability=source_availability,
+                history_evidence=history_evidence,
+                retrieved_at=retrieved_at,
+            )
         return canonical_result
 
-    def _entry_dir(self, *, symbols: tuple[str, ...], start: date, end: date) -> Path:
-        fingerprint = daily_history_fingerprint(
-            provider_id=self.provider_id,
-            symbols=symbols,
-            start=start,
-            end=end,
-        )
-        return self._cache_root / self.provider_id / "daily_history" / fingerprint
+    def _current_time(self) -> datetime:
+        now = self._utcnow()
+        if now.tzinfo is None or now.utcoffset() != UTC.utcoffset(None):
+            raise ValueError("Current cache time must be UTC-aware")
+        return now
 
     @staticmethod
     def _load(
         entry_dir: Path,
         request: dict[str, Any],
         requested_symbols: tuple[str, ...],
+        *,
+        now: datetime,
     ) -> dict[str, pd.DataFrame]:
         try:
             generation = (entry_dir / "CURRENT").read_text(encoding="ascii").strip()
@@ -154,6 +217,8 @@ class CachedMarketDataProvider:
                 raise _CacheMiss
             retrieved_at = datetime.fromisoformat(manifest["retrieved_at"])
             if retrieved_at.tzinfo is None or retrieved_at.utcoffset() != UTC.utcoffset(None):
+                raise _CacheMiss
+            if not _fresh_at(retrieved_at, now):
                 raise _CacheMiss
             if _sha256(data_path) != manifest.get("data_sha256"):
                 raise _CacheMiss
@@ -224,6 +289,8 @@ class CachedMarketDataProvider:
             )
             for symbol, history in result.items():
                 history.attrs["available_on"] = availability[symbol]
+                if not history.empty:
+                    history.attrs["retrieved_at"] = retrieved_at
             return result
         except (AttributeError, OSError, ValueError, TypeError, KeyError, json.JSONDecodeError):
             raise _CacheMiss from None
@@ -237,6 +304,7 @@ class CachedMarketDataProvider:
         selection: dict[str, Any],
         source_availability: dict[str, str | None],
         history_evidence: dict[str, dict[str, bool]],
+        retrieved_at: datetime,
     ) -> None:
         entry_dir.mkdir(parents=True, exist_ok=True)
         temporary_dir = Path(tempfile.mkdtemp(prefix=".publishing-", dir=entry_dir))
@@ -251,7 +319,7 @@ class CachedMarketDataProvider:
                 "schema_version": CACHE_SCHEMA_VERSION,
                 "provider_id": request["provider_id"],
                 "logical_data_point": "daily_history",
-                "retrieved_at": datetime.now(UTC).isoformat(),
+                "retrieved_at": retrieved_at.isoformat(),
                 "request": request,
                 "coverage": {
                     "requested_start": request["start"],

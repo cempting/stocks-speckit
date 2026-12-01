@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from market_leadership.application.ports import MarketDataProvider
+from market_leadership.application.ports import MarketDataProvider, PriceRequestContext
 from market_leadership.infrastructure.parquet_repository import ParquetSnapshotRepository
 from market_leadership.infrastructure.provider_validation import canonicalize_daily_history
 from market_leadership.infrastructure.snapshot_errors import SchemaMismatch, SnapshotNotFound
@@ -23,8 +23,10 @@ class ParquetSnapshotProvider(MarketDataProvider):
         start: date,
         end: date,
         force: bool = False,
+        context: tuple[PriceRequestContext, ...] = (),
+        intent: str = "acquire",
     ) -> dict[str, pd.DataFrame]:
-        del force
+        del force, context, intent
         tables = self._repository.load(self._snapshot_id)
         prices = tables.get("prices")
         if prices is None:
