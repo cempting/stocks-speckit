@@ -189,6 +189,7 @@ def test_yfinance_maps_requested_range_and_uses_explicit_adjusted_prices() -> No
             "progress": False,
             "group_by": "ticker",
             "threads": False,
+            "timeout": 10,
         }
     ]
     assert history.iloc[-1].to_dict() == {

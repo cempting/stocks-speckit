@@ -76,7 +76,9 @@ In more detail:
    downloads adjusted daily data and hands it to
    [`provider_validation.py`](../src/market_leadership/infrastructure/provider_validation.py)
    for canonicalization. The adapter converts the inclusive requested end date to
-   yfinance's exclusive end date.
+   yfinance's exclusive end date. It normalizes symbols, uses batches of at most
+   five, serializes downloads in this process and passes a 10-second timeout. Eligible
+   automatic retries use bounded delays and respect observable `Retry-After` headers.
 
 The request service has provider-selection abstractions, but
 [`load_settings()`](../src/market_leadership/config.py) currently configures only
@@ -106,6 +108,12 @@ The request service has provider-selection abstractions, but
   last observed date, state, reason, price/volume states and any unverifiable
   intervals. An unavailable or insufficient series is not the same as a successful
   complete series.
+- **`HistoryOutcome`** is an adapter-level per-symbol result returned by
+  `YFinanceProvider.fetch_daily_history_outcomes()`. It separates available history
+  from ambiguous empty responses and explicit errors. The existing app request and
+  cache paths still use the DataFrame-returning provider interface; this outcome API
+  is not yet wired into those paths, so it does not yet provide end-to-end partial
+  batch recovery.
 
 The first two types are defined in
 [`ports.py`](../src/market_leadership/application/ports.py) and

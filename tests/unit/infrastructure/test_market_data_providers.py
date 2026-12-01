@@ -1122,7 +1122,7 @@ def test_yfinance_flat_single_stock_or_etf_has_an_available_outcome(symbol: str)
             index=pd.to_datetime(["2026-10-23"]),
         )
 
-    outcomes = YFinanceProvider(downloader=downloader).fetch_daily_history(
+    outcomes = YFinanceProvider(downloader=downloader).fetch_daily_history_outcomes(
         (symbol,), start=date(2026, 10, 20), end=date(2026, 10, 23)
     )
     assert outcomes[symbol].state == "available"
@@ -1147,7 +1147,7 @@ def test_yfinance_mixed_stock_etf_multiindex_reports_independent_outcomes() -> N
             index=pd.to_datetime(["2026-10-23"]),
         )
 
-    outcomes = YFinanceProvider(downloader=downloader).fetch_daily_history(
+    outcomes = YFinanceProvider(downloader=downloader).fetch_daily_history_outcomes(
         ("AAPL", "SPY"), start=date(2026, 10, 20), end=date(2026, 10, 23)
     )
     assert set(outcomes) == {"AAPL", "SPY"}
@@ -1169,7 +1169,8 @@ def test_yfinance_flat_multi_symbol_response_remains_ambiguous() -> None:
         {"Close": [101.0], "Volume": [1000.0]},
         index=pd.to_datetime(["2026-10-23"]),
     )
-    outcomes = YFinanceProvider(downloader=lambda **_kwargs: downloaded).fetch_daily_history(
+    provider = YFinanceProvider(downloader=lambda **_kwargs: downloaded)
+    outcomes = provider.fetch_daily_history_outcomes(
         ("AAPL", "SPY"), start=date(2026, 10, 20), end=date(2026, 10, 23)
     )
     assert set(outcomes) == {"AAPL", "SPY"}
@@ -1190,7 +1191,7 @@ def test_yfinance_explicit_retries_keep_success_when_neighbor_times_out() -> Non
             index=pd.to_datetime(["2026-10-23"]),
         )
 
-    outcomes = YFinanceProvider(downloader=downloader, retry_limit=0).fetch_daily_history(
+    outcomes = YFinanceProvider(downloader=downloader, retry_limit=0).fetch_daily_history_outcomes(
         ("AAPL", "SPY"),
         start=date(2026, 10, 20),
         end=date(2026, 10, 23),
@@ -1201,3 +1202,64 @@ def test_yfinance_explicit_retries_keep_success_when_neighbor_times_out() -> Non
     assert outcomes["AAPL"].history["close"].tolist() == [101.0]
     assert outcomes["SPY"].state == "error"
     assert outcomes["SPY"].reason and "timeout" in outcomes["SPY"].reason.casefold()
+
+
+def test_yfinance_outcomes_isolate_invalid_symbol_in_batch() -> None:
+    columns = pd.MultiIndex.from_product([["AAPL", "SPY"], ["Close", "Volume"]])
+    downloaded = pd.DataFrame(
+        [[101.0, 1000.0, -1.0, 1000.0]],
+        columns=columns,
+        index=pd.to_datetime(["2026-10-23"]),
+    )
+    provider = YFinanceProvider(downloader=lambda **_kwargs: downloaded)
+    outcomes = provider.fetch_daily_history_outcomes(
+        ("AAPL", "SPY"), start=date(2026, 10, 20), end=date(2026, 10, 23)
+    )
+    assert outcomes["AAPL"].state == "available"
+    assert outcomes["SPY"].state == "error"
+    assert outcomes["SPY"].reason
+
+
+def test_yfinance_outcomes_preserve_success_when_later_batch_fails() -> None:
+    def downloader(**kwargs: object) -> pd.DataFrame:
+        tickers = kwargs["tickers"]
+        assert isinstance(tickers, list)
+        if tickers == ["FFF"]:
+            raise TimeoutError("controlled failure")
+        columns = pd.MultiIndex.from_product([tickers, ["Close", "Volume"]])
+        return pd.DataFrame(
+            [[value for _ in tickers for value in (100.0, 1000.0)]],
+            columns=columns,
+            index=pd.to_datetime(["2026-10-23"]),
+        )
+
+    outcomes = YFinanceProvider(downloader=downloader, retry_limit=0).fetch_daily_history_outcomes(
+        ("AAA", "BBB", "CCC", "DDD", "EEE", "FFF"),
+        start=date(2026, 10, 20),
+        end=date(2026, 10, 23),
+    )
+    assert all(
+        outcomes[symbol].state == "available" for symbol in ("AAA", "BBB", "CCC", "DDD", "EEE")
+    )
+    assert outcomes["FFF"].state == "error"
+    assert outcomes["FFF"].reason == "Provider request timeout"
+
+
+@pytest.mark.parametrize("method_name", ["fetch_daily_history", "fetch_daily_history_outcomes"])
+def test_yfinance_rejects_invalid_requests_before_download(method_name: str) -> None:
+    def downloader(**_kwargs: object) -> pd.DataFrame:
+        raise AssertionError("invalid requests must not reach the provider")
+
+    provider = YFinanceProvider(downloader=downloader)
+    method = getattr(provider, method_name)
+    with pytest.raises(ValueError):
+        method(("AAA",), start=date(2026, 10, 24), end=date(2026, 10, 23))
+    with pytest.raises(ValueError):
+        method(("AAA",), start=date(2026, 10, 23), end=date(2026, 10, 23), intent="invalid")
+    with pytest.raises(ValueError, match="exactly one"):
+        method(
+            ("AAA", "BBB"),
+            start=date(2026, 10, 23),
+            end=date(2026, 10, 23),
+            intent="diagnostic",
+        )

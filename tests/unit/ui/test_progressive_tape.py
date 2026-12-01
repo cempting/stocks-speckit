@@ -174,7 +174,8 @@ def test_long_entity_names_use_fixed_height_and_wider_aligned_columns(entity_col
     app = AppTest.from_function(app_script, args=(entity_column, name)).run()
     assert not app.exception
     button = app.button("long_select_long-name")
-    assert button.label == f"**ETF**  \n{name}"
+    expected_label = name.rsplit(" / ", 1)[-1].strip() if entity_column == "Industry" else name
+    assert button.label == f"**ETF**  \n{expected_label}"
     assert f"ETF\n{name}" in button.help
     style = next(
         item.proto.body for item in app.get("html") if "st-key-tape_entity_" in item.proto.body
