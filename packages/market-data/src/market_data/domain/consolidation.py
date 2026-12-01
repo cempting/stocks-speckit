@@ -248,6 +248,8 @@ def _has_ohlc(history: pd.DataFrame) -> bool:
 
 
 def _window_rows(history: pd.DataFrame, start: date, end: date) -> pd.DataFrame:
+    if not isinstance(history.index, pd.DatetimeIndex):
+        raise TypeError("history must have a DatetimeIndex")
     index = history.index.normalize()
     mask = (index >= pd.Timestamp(start)) & (index <= pd.Timestamp(end))
     return history.loc[mask]

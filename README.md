@@ -171,6 +171,7 @@ requests.
 
 ## Further reading
 
+- [Developer guide to data structures and layering](docs/data-architecture.md)
 - [Feature specifications](specs/README.md)
 - [Market-structure service design and current implementation status](specs/013-market-structure-service/quickstart.md)
 - [Catalog file format](specs/010-manifest-csv-catalogs/contracts/catalog-files.md)

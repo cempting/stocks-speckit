@@ -8,6 +8,7 @@ from market_data.domain.consolidation import (
     consolidation_window_start,
     detect_consolidation,
     industry_median_range_pct,
+    window_range_pct,
 )
 from market_data.domain.stock_chart import stock_chart_visible_start
 
@@ -38,6 +39,36 @@ def test_windows_follow_calendar_lengths_and_include_the_start_session() -> None
     pairs = (("1m", "1m"), ("3m", "3m"), ("6m", "6m"), ("1y", "12m"), ("1.5y", "18m"))
     for length, period in pairs:
         assert consolidation_window_start(as_of, length) == stock_chart_visible_start(as_of, period)
+
+
+def test_window_range_includes_boundary_days_and_excludes_other_days() -> None:
+    history = pd.DataFrame(
+        {
+            "high": [500.0, 110.0, 120.0, 500.0],
+            "low": [1.0, 90.0, 100.0, 1.0],
+            "close": [100.0, 100.0, 100.0, 100.0],
+        },
+        index=pd.to_datetime(
+            ["2026-10-15 12:00", "2026-10-16 12:00", "2026-10-23 16:00", "2026-10-24 12:00"]
+        ),
+    )
+    history.attrs["adjusted_ohlc"] = True
+
+    assert window_range_pct(history, as_of=date(2026, 10, 23), length="1w") == 30 / 105 * 100
+
+
+def test_non_datetime_index_is_insufficient() -> None:
+    history = _history(20).reset_index(drop=True)
+
+    assert window_range_pct(history, as_of=date(2026, 10, 23), length="1w") is None
+    result = detect_consolidation(
+        "instrument-a",
+        history,
+        as_of=date(2026, 10, 23),
+        industry_median_range_pct=_medians(20),
+    )
+    assert result.state == "insufficient"
+    assert "missing_adjusted_ohlc" in result.reason_codes
 
 
 def test_window_qualifies_only_against_the_supplied_industry_median() -> None:
