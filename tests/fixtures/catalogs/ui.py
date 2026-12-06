@@ -138,7 +138,14 @@ class DailyProvider:
 
 def configure_ui(monkeypatch: pytest.MonkeyPatch, manifest: Path) -> list[tuple[str, ...]]:
     from market_data.company_evidence import CompanyEvidenceFiles
+    from market_leadership.infrastructure.provider_errors import ProviderRequestError
     from tests.company_evidence_helpers import price_assessment
+
+    def unavailable_fundamentals(*_args, **_kwargs):
+        raise ProviderRequestError("fixture", "fundamentals", retryable=False)
+
+    def reject_live_ticker(*_args, **_kwargs):
+        raise AssertionError("UI fixtures must not access the live yfinance ticker")
 
     calls: list[tuple[str, ...]] = []
     monkeypatch.setenv("MARKET_CATALOG_MANIFEST_PATH", str(publish_entry(manifest)))
@@ -153,4 +160,11 @@ def configure_ui(monkeypatch: pytest.MonkeyPatch, manifest: Path) -> list[tuple[
         "market_leadership.bootstrap.build_request_provider",
         lambda *args, **kwargs: DailyProvider(calls),
     )
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.load_fundamental_bundle", unavailable_fundamentals
+    )
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.refresh_fundamental_bundle", unavailable_fundamentals
+    )
+    monkeypatch.setattr("yfinance.Ticker", reject_live_ticker)
     return calls

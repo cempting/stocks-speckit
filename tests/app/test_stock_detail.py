@@ -1189,9 +1189,12 @@ def test_member_detail_does_not_use_unfiltered_batch_history(
 ) -> None:
     class PartialProvider(DailyProvider):
         def fetch_daily_history(
-            self, symbols: tuple[str, ...], *, start: date, end: date, force: bool = False
+            self, symbols: tuple[str, ...], *, start: date, end: date, force: bool = False,
+            context: tuple[object, ...] = (), intent: str = "acquire",
         ) -> dict[str, pd.DataFrame]:
-            history = super().fetch_daily_history(symbols, start=start, end=end, force=force)
+            history = super().fetch_daily_history(
+                symbols, start=start, end=end, force=force, context=context, intent=intent
+            )
             for symbol in ("AAA", "BBB"):
                 if symbol in history:
                     history[symbol][missing] = float("nan")

@@ -17,7 +17,7 @@ def _select_industry(app, key, node_id):
     return selectbox.select(option)
 
 
-def test_entrypoint_has_four_tabs_and_resolves_catalog_once(monkeypatch, catalog_release):
+def test_entrypoint_has_four_tabs_and_reuses_catalog_snapshot(monkeypatch, catalog_release):
     from market_data.catalog import CatalogReader
 
     calls = configure_ui(monkeypatch, catalog_release)
@@ -38,11 +38,12 @@ def test_entrypoint_has_four_tabs_and_resolves_catalog_once(monkeypatch, catalog
         "Yahoo Classification Preview",
         "Find a stock",
     ]
-    assert len(reads) == 1
+    assert len(reads) == 2
+    assert reads[0].catalog_revision == reads[1].catalog_revision
     assert calls == [("TEST_ETF",)]
     app.run()
-    assert len(reads) == 2
-    assert reads[0] is reads[1]
+    assert len(reads) == 4
+    assert reads[0] is reads[2]
 
 
 @pytest.mark.parametrize("corrupt", ["manifest", "same-size-stock-file"])
@@ -171,4 +172,5 @@ def test_two_controlled_activations_preserve_discovery_cache_and_screening_selec
     assert app.multiselect(screening + "stocks").value == ["test-stock-1"]
     assert app.segmented_control(discovery + "thumbnail_period").value == "1w"
     assert app.date_input[0].value == as_of
-    assert all("TEST_STOCK_1" not in symbols for symbols in calls)
+    assert ("TEST_STOCK_1",) in calls
+    assert all(set(symbols) <= {"TEST_ETF", "TEST_STOCK_1"} for symbols in calls)

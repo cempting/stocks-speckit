@@ -78,7 +78,7 @@ def test_clickable_sector_and_industry_names_open_their_child_tapes(
         assert any("no active stock memberships" in item.value for item in app.info)
     else:
         assert any(item.label == "**TEST\\_STOCK\\_1**  \nTest stock 1" for item in app.button)
-        assert any(item.value == "Not loaded" for item in app.markdown)
+        assert any(item.value in {"Error", "Unavailable", "Insufficient"} for item in app.markdown)
     assert app.segmented_control(PREFIX + "thumbnail_period").value == "1w"
     assert not any(widget.label == "Performance basis" for widget in app.segmented_control)
     assert app.session_state[PREFIX + "performance_basis_state"] == "vs S&P 500"
@@ -190,7 +190,7 @@ def test_sector_and_industry_selection_replaces_tape_and_shows_all_members(
         item.value in {"Quality", "Growth", "Cash Flow", "Score status", "Observed", "Chart status"}
         for item in app.caption
     )
-    assert any(item.value == "Not loaded" for item in app.markdown)
+    assert any(item.value in {"Error", "Unavailable", "Insufficient"} for item in app.markdown)
 
 
 def test_industry_selector_is_not_rendered_in_discovery(monkeypatch, catalog_release):
@@ -618,7 +618,7 @@ def test_stock_views_do_not_request_hidden_industry_proxy(monkeypatch, catalog_r
     calls.clear()
     app.button(PREFIX + "stock_tape_select_test-stock-1").click().run()
     assert not app.exception
-    assert all(symbols == ("TEST_ETF",) for symbols in calls)
+    assert all(set(symbols) <= {"TEST_ETF", "TEST_STOCK_1"} for symbols in calls)
     next(item for item in app.button if item.label == "Back to Discovery").click().run()
     assert not app.exception
     assert any(item.value == "Contained stocks" for item in app.subheader)

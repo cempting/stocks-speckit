@@ -405,12 +405,6 @@ def load_selected_listing_history(
     from market_leadership.bootstrap import resolve_price_contexts
 
     settings = settings or load_settings()
-    contexts = resolve_price_contexts(
-        settings, catalog, (association.provider_symbol,),
-        provider_id=association.provider_id, as_of=as_of,
-    )
-    if contexts[0].listing.listing_id != association.listing_id:
-        raise ValueError("Price listing does not match the reviewed issuer association")
     window, reason = prepare_listing_history_window(
         catalog,
         association,
@@ -435,6 +429,12 @@ def load_selected_listing_history(
                 ),
             ),
         )
+    contexts = resolve_price_contexts(
+        settings, catalog, (association.provider_symbol,),
+        provider_id=association.provider_id, as_of=as_of,
+    )
+    if contexts[0].listing.listing_id != association.listing_id:
+        raise ValueError("Price listing does not match the reviewed issuer association")
     key = (
         source_cache_path,
         association.provider_id,

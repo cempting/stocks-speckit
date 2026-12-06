@@ -249,6 +249,8 @@ def _clear_member_context() -> None:
 def _clear_region_descendants() -> None:
     st.session_state.pop(_SECTOR_KEY, None)
     _clear_industry_descendants()
+    _clear_stock_selection()
+    st.session_state.pop(_SCORES_KEY, None)
 
 
 def _select_sector_from_tape(sector_id: str) -> None:

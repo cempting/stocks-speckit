@@ -462,7 +462,7 @@ def test_yfinance_fetch_canonical_routes_supported_history_request() -> None:
 
 @pytest.mark.parametrize("selected", ["yfinance", "massive"])
 def test_selected_provider_port_and_cache_do_not_switch_sources(
-    tmp_path: Path, selected: str
+    tmp_path: Path, catalog_release: Path, selected: str
 ) -> None:
     calls = {"yfinance": 0, "massive": 0}
 
@@ -484,10 +484,21 @@ def test_selected_provider_port_and_cache_do_not_switch_sources(
         {provider.provider_id: (_capability(),) for provider in providers},
         {selected: 0, "massive" if selected == "yfinance" else "yfinance": 1},
     )
-    provider = RequestedDailyHistoryProvider(selected, RequestMarketData(catalog, tmp_path))
+    entry, snapshot, listing = _t088_catalog(catalog_release)
+    assessment = replace(price_assessment(), source_id=selected)
+    provider = RequestedDailyHistoryProvider(
+        selected,
+        RequestMarketData(
+            catalog, tmp_path, catalog_entry=entry,
+            source_assessments=_MutableAssessmentAuthority(assessment),
+        ),
+    )
+    context = _price_request_context(
+        listing=listing, mapping_revision=snapshot.catalog_revision, assessment=assessment
+    )
     for _ in range(2):
         result = provider.fetch_daily_history(
-            ("SPY",), start=date(2026, 10, 23), end=date(2026, 10, 23)
+            ("SPY",), start=date(2026, 10, 23), end=date(2026, 10, 23), context=(context,)
         )
         assert list(result) == ["SPY"]
         assert result["SPY"].iloc[0].to_dict() == {"close": 101.0, "volume": 1000.0}
@@ -497,7 +508,9 @@ def test_selected_provider_port_and_cache_do_not_switch_sources(
     assert calls["massive" if selected == "yfinance" else "yfinance"] == 0
 
 
-def test_selected_provider_failure_does_not_fall_back(tmp_path: Path) -> None:
+def test_selected_provider_failure_does_not_fall_back(
+    tmp_path: Path, catalog_release: Path
+) -> None:
     calls = {"yfinance": 0, "massive": 0}
 
     def download(**kwargs: object) -> pd.DataFrame:
@@ -513,14 +526,15 @@ def test_selected_provider_failure_does_not_fall_back(tmp_path: Path) -> None:
         YFinanceProvider(downloader=download, retry_limit=0),
         MassiveProvider(client=Client(), retry_limit=0),
     )
-    catalog = ConfiguredProviderCatalog(
-        providers,
-        {provider.provider_id: (_capability(),) for provider in providers},
-        {"yfinance": 0, "massive": 1},
+    entry, snapshot, listing = _t088_catalog(catalog_release)
+    provider = _reviewed_price_provider(
+        tmp_path, providers[0], alternative=providers[1], catalog_entry=entry
     )
-    provider = RequestedDailyHistoryProvider("yfinance", RequestMarketData(catalog, tmp_path))
+    context = _price_request_context(listing=listing, mapping_revision=snapshot.catalog_revision)
     with pytest.raises(ProviderRequestError, match="yfinance"):
-        provider.fetch_daily_history(("SPY",), start=date(2026, 10, 23), end=date(2026, 10, 23))
+        provider.fetch_daily_history(
+            ("SPY",), start=date(2026, 10, 23), end=date(2026, 10, 23), context=(context,)
+        )
     assert calls == {"yfinance": 1, "massive": 0}
 
 

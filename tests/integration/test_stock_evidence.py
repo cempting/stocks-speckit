@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from market_data.catalog import load_release
+from market_data.catalog import CatalogReader, load_release
 from market_data.company_evidence import CompanyEvidenceFiles
 from market_data.domain.company_evidence import (
     CompanyAssociation,
@@ -29,8 +29,28 @@ from market_leadership.application.load_stock_history import (
 )
 from market_leadership.application.score_industry import score_industry
 from market_leadership.ui.cache import load_member_history
+from tests.company_evidence_helpers import price_assessment
+from tests.fixtures.catalogs.ui import edit_csv, publish_entry
 from tests.membership_helpers import build_v2_release, membership_fixture
 from tests.support.fixture_provider import FixtureProvider
+
+
+@pytest.fixture
+def member_catalog(monkeypatch, catalog_release, tmp_path):
+    edit_csv(
+        catalog_release,
+        "stocks",
+        lambda rows: [
+            row.update(Ticker=symbol, ProviderSymbol=symbol)
+            for row, symbol in zip(rows[:2], ("AAA", "BBB"), strict=True)
+        ],
+    )
+    entry = publish_entry(catalog_release)
+    monkeypatch.setenv("MARKET_CATALOG_MANIFEST_PATH", str(entry))
+    root = tmp_path / "company-evidence"
+    monkeypatch.setenv("COMPANY_EVIDENCE_ROOT", str(root))
+    CompanyEvidenceFiles(root).save_source_assessment(price_assessment(), expected_revision=None)
+    return CatalogReader().read(entry)
 
 
 class RecordingProvider(FixtureProvider):
@@ -45,6 +65,7 @@ class RecordingProvider(FixtureProvider):
         start: date,
         end: date,
         force: bool = False,
+        **_kwargs,
     ) -> dict[str, pd.DataFrame]:
         self.requests.append(symbols)
         return super().fetch_daily_history(symbols, start=start, end=end, force=force)
@@ -63,6 +84,7 @@ class MixedTickerReuseProvider:
         start: date,
         end: date,
         force: bool = False,
+        **_kwargs,
     ) -> dict[str, pd.DataFrame]:
         del force
         self.requests.append((symbols, start, end))
@@ -255,7 +277,9 @@ def test_selected_history_rechecks_stored_binding_and_targets_cache_refresh(
     root = tmp_path / "company-evidence"
     monkeypatch.setenv("COMPANY_EVIDENCE_ROOT", str(root))
     monkeypatch.setenv("MARKET_DATA_SOURCE_CACHE_PATH", str(tmp_path / "market-cache"))
+    monkeypatch.setenv("MARKET_CATALOG_MANIFEST_PATH", str(publish_entry(manifest)))
     store = CompanyEvidenceFiles(root)
+    store.save_source_assessment(price_assessment(), expected_revision=None)
     first_revision = store.save_association(association, expected_revision=None)
     provider = MixedTickerReuseProvider()
     monkeypatch.setattr(
@@ -297,6 +321,10 @@ def test_selected_history_keeps_share_class_listings_in_separate_cache_entries(
         membership_fixture(deep_levels=4),
     )
     catalog = load_release(manifest)
+    monkeypatch.setenv("MARKET_CATALOG_MANIFEST_PATH", str(publish_entry(manifest)))
+    root = tmp_path / "company-evidence"
+    monkeypatch.setenv("COMPANY_EVIDENCE_ROOT", str(root))
+    CompanyEvidenceFiles(root).save_source_assessment(price_assessment(), expected_revision=None)
 
     class DistinctListingProvider:
         provider_id = "yfinance"
@@ -311,6 +339,7 @@ def test_selected_history_keeps_share_class_listings_in_separate_cache_entries(
             start: date,
             end: date,
             force: bool = False,
+            **_kwargs,
         ) -> dict[str, pd.DataFrame]:
             del start, force
             self.requests.append(symbols)
@@ -434,14 +463,14 @@ def test_selected_history_blocks_expired_nonprimary_and_unverified_listings_befo
 
 
 def test_successful_member_history_is_cached_by_membership_scope(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, member_catalog
 ):
     provider = RecordingProvider()
 
     def build_provider(
-        provider_id: str, source_cache_path: str, *, retry_limit: int
+        provider_id: str, source_cache_path: str, *, retry_limit: int, settings=None
     ) -> RecordingProvider:
-        del provider_id, source_cache_path, retry_limit
+        del provider_id, source_cache_path, retry_limit, settings
         return provider
 
     monkeypatch.setattr(
@@ -455,12 +484,14 @@ def test_successful_member_history_is_cached_by_membership_scope(
         ("AAA", "BBB"),
         date(2026, 10, 23),
         retry_limit=1,
+        snapshot=member_catalog,
     )
     second = load_member_history(
         source_path,
         ("AAA", "BBB"),
         date(2026, 10, 23),
         retry_limit=1,
+        snapshot=member_catalog,
     )
 
     assert first.provider_id == second.provider_id
@@ -552,7 +583,7 @@ def test_member_history_preserves_detector_ohlc_actions_and_provenance() -> None
 
 
 def test_member_history_cache_preserves_detector_metadata(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, member_catalog
 ) -> None:
     class EvidenceProvider:
         provider_id = "yfinance"
@@ -565,6 +596,7 @@ def test_member_history_cache_preserves_detector_metadata(
             start: date,
             end: date,
             force: bool = False,
+            **_kwargs,
         ) -> dict[str, pd.DataFrame]:
             del start, end, force
             self.calls += 1
@@ -595,8 +627,8 @@ def test_member_history_cache_preserves_detector_metadata(
         lambda *args, **kwargs: provider,
     )
     arguments = (str(tmp_path), ("AAA",), date(2026, 10, 23))
-    first = load_member_history(*arguments, retry_limit=1)
-    cached = load_member_history(*arguments, retry_limit=1)
+    first = load_member_history(*arguments, retry_limit=1, snapshot=member_catalog)
+    cached = load_member_history(*arguments, retry_limit=1, snapshot=member_catalog)
 
     assert provider.calls == 1
     for batch in (first, cached):
@@ -606,12 +638,12 @@ def test_member_history_cache_preserves_detector_metadata(
 
 
 def test_provider_failure_is_not_cached_as_empty_success(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, member_catalog
 ):
     calls = 0
 
     def fail_provider(
-        provider_id: str, source_cache_path: str, *, retry_limit: int
+        provider_id: str, source_cache_path: str, *, retry_limit: int, settings=None
     ) -> FixtureProvider:
         nonlocal calls
         calls += 1
@@ -625,16 +657,18 @@ def test_provider_failure_is_not_cached_as_empty_success(
                 ("AAA",),
                 date(2026, 10, 23),
                 retry_limit=1,
+                snapshot=member_catalog,
             )
     assert calls == 2
 
 
 def test_partial_history_retries_failed_members_and_refresh_replaces_success(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, member_catalog
 ) -> None:
     class RecoveringProvider(RecordingProvider):
         def fetch_daily_history(
-            self, symbols: tuple[str, ...], *, start: date, end: date, force: bool = False
+            self, symbols: tuple[str, ...], *, start: date, end: date, force: bool = False,
+            **_kwargs,
         ) -> dict[str, pd.DataFrame]:
             self.requests.append(symbols)
             return {
@@ -651,13 +685,15 @@ def test_partial_history_retries_failed_members_and_refresh_replaces_success(
         "market_leadership.bootstrap.build_request_provider", lambda *args, **kwargs: provider
     )
     arguments = (str(tmp_path), ("AAA", "BBB"), date(2026, 10, 23))
-    first = load_member_history(*arguments, retry_limit=1)
-    second = load_member_history(*arguments, retry_limit=1)
+    first = load_member_history(*arguments, retry_limit=1, snapshot=member_catalog)
+    second = load_member_history(*arguments, retry_limit=1, snapshot=member_catalog)
     assert first.series[1].state == "unavailable"
     assert all(item.state == "available" for item in second.series)
     assert provider.requests == [("AAA", "BBB"), ("BBB",)]
-    refreshed = load_member_history(*arguments, retry_limit=1, force_refresh=True)
-    ordinary = load_member_history(*arguments, retry_limit=1)
+    refreshed = load_member_history(
+        *arguments, retry_limit=1, force_refresh=True, snapshot=member_catalog
+    )
+    ordinary = load_member_history(*arguments, retry_limit=1, snapshot=member_catalog)
     assert provider.requests == [("AAA", "BBB"), ("BBB",), ("AAA", "BBB")]
     assert refreshed.series[0].history["close"].iloc[-1] == 30.0
     assert ordinary.series[0].history["close"].iloc[-1] == 30.0
@@ -665,13 +701,14 @@ def test_partial_history_retries_failed_members_and_refresh_replaces_success(
 
 
 def test_unavailable_history_recovers_and_failed_refresh_invalidates_only_matching_scope(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, member_catalog
 ) -> None:
     class RecoveringProvider(RecordingProvider):
         fail = True
 
         def fetch_daily_history(
-            self, symbols: tuple[str, ...], *, start: date, end: date, force: bool = False
+            self, symbols: tuple[str, ...], *, start: date, end: date, force: bool = False,
+            **_kwargs,
         ) -> dict[str, pd.DataFrame]:
             self.requests.append(symbols)
             if self.fail:
@@ -683,20 +720,28 @@ def test_unavailable_history_recovers_and_failed_refresh_invalidates_only_matchi
         "market_leadership.bootstrap.build_request_provider", lambda *args, **kwargs: provider
     )
     arguments = (str(tmp_path), ("AAA",), date(2026, 10, 23))
-    assert load_member_history(*arguments, retry_limit=1).series[0].state == "unavailable"
+    assert load_member_history(
+        *arguments, retry_limit=1, snapshot=member_catalog
+    ).series[0].state == "unavailable"
     provider.fail = False
-    assert load_member_history(*arguments, retry_limit=1).series[0].state == "available"
-    load_member_history(str(tmp_path), ("BBB",), date(2026, 10, 23), retry_limit=1)
+    assert load_member_history(
+        *arguments, retry_limit=1, snapshot=member_catalog
+    ).series[0].state == "available"
+    load_member_history(
+        str(tmp_path), ("BBB",), date(2026, 10, 23), retry_limit=1, snapshot=member_catalog
+    )
     provider.fail = True
     assert load_member_history(
-        *arguments, retry_limit=1, force_refresh=True
+        *arguments, retry_limit=1, force_refresh=True, snapshot=member_catalog
     ).series[0].state == "unavailable"
     calls = len(provider.requests)
     assert load_member_history(
-        str(tmp_path), ("BBB",), date(2026, 10, 23), retry_limit=1
+        str(tmp_path), ("BBB",), date(2026, 10, 23), retry_limit=1, snapshot=member_catalog
     ).series[0].state == "available"
     assert len(provider.requests) == calls
-    assert load_member_history(*arguments, retry_limit=1).series[0].state == "unavailable"
+    assert load_member_history(
+        *arguments, retry_limit=1, snapshot=member_catalog
+    ).series[0].state == "unavailable"
     assert len(provider.requests) > calls
 
 

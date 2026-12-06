@@ -1,24 +1,75 @@
 import json
+import sys
 from dataclasses import replace
-from datetime import date
+from datetime import UTC, date, datetime
 
 import pandas as pd
 import pytest
 from pandas.testing import assert_frame_equal
 
+from market_data.catalog import CatalogReader
 from market_leadership.application.ports import (
     DataPointRequest,
+    PriceRequestContext,
     ProviderCandidate,
     ProviderCapability,
     SelectionReason,
     select_provider,
 )
 from market_leadership.application.request_market_data import (
+    PriceRequestAuthority,
     RequestedDailyHistoryProvider,
     RequestedMarketData,
     RequestMarketData,
 )
 from market_leadership.infrastructure.provider_catalog import ConfiguredProviderCatalog
+from tests.company_evidence_helpers import price_assessment
+from tests.fixtures.catalogs.ui import edit_csv, publish_entry
+
+
+@pytest.fixture(autouse=True)
+def authorized_test_requests(monkeypatch, catalog_release):
+    edit_csv(
+        catalog_release,
+        "etf_listings",
+        lambda rows: rows[0].update(Ticker="SPY", ProviderSymbol="SPY"),
+    )
+    entry = publish_entry(catalog_release)
+    snapshot = CatalogReader().read(entry)
+
+    class Assessments:
+        def list_source_assessments(self):
+            return tuple(
+                replace(price_assessment(), source_id=source_id)
+                for source_id in ("preferred", "alternative", "yfinance", "massive")
+            )
+
+    assessments = Assessments()
+
+    def now():
+        return datetime(2026, 10, 26, 20, 0, tzinfo=UTC)
+
+    original = RequestMarketData
+
+    class AuthorizedRequests(original):
+        def __init__(self, catalog, cache_path):
+            super().__init__(
+                catalog, cache_path, catalog_entry=entry,
+                source_assessments=assessments, utcnow=now,
+            )
+            self.catalog = catalog
+
+        def execute(self, request, **kwargs):
+            selection = select_provider(self.catalog.discover(request))
+            context = PriceRequestAuthority(
+                entry, assessments, utcnow=now
+            ).contexts_for(
+                snapshot, provider_id=selection.selected.provider_id,
+                symbols=request.identifiers, as_of=request.end,
+            )
+            return super().execute(request, context=context, **kwargs)
+
+    monkeypatch.setattr(sys.modules[__name__], "RequestMarketData", AuthorizedRequests)
 
 
 class StubProvider:
@@ -41,8 +92,10 @@ class StubProvider:
         start: date,
         end: date,
         force: bool = False,
+        context: tuple[PriceRequestContext, ...] = (),
+        intent: str = "acquire",
     ) -> dict[str, pd.DataFrame]:
-        del start, force
+        del start, force, context, intent
         self.ends.append(end)
         self.calls += 1
         if self.result is not None:
@@ -125,7 +178,8 @@ def test_request_service_persists_selection_and_source_availability(tmp_path) ->
 
     RequestMarketData(catalog, tmp_path).execute(_request())
 
-    manifest_path = next(tmp_path.rglob("manifest.json"))
+    current = next(tmp_path.rglob("CURRENT"))
+    manifest_path = current.parent / current.read_text() / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest["selection"] == {
         "selected_provider": "preferred",
@@ -148,7 +202,12 @@ def test_daily_history_provider_bridge_maps_request_and_preserves_force() -> Non
         received: DataPointRequest | None = None
         force: bool | None = None
 
-        def execute(self, request: DataPointRequest, *, force: bool = False) -> RequestedMarketData:
+        def execute(
+            self, request: DataPointRequest, *, force: bool = False,
+            context: tuple[PriceRequestContext, ...] = (), intent: str = "acquire",
+            expected_provider_id: str | None = None,
+        ) -> RequestedMarketData:
+            assert context == () and intent == "acquire" and expected_provider_id == "preferred"
             self.received = request
             self.force = force
             return RequestedMarketData(

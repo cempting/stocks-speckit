@@ -273,6 +273,7 @@ def _chart_layout_style(host_key: str, row_key: str) -> str:
 {host} {{
     max-width: 100%;
     min-width: 0;
+    overflow: hidden;
 }}
 {host} [data-testid="stVegaLiteChart"],
 {host} .vega-embed,
