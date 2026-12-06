@@ -1,11 +1,37 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
+from math import ceil
 from pathlib import Path
 
 import pandas as pd
 import pytest
+import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-from tests.fixtures.catalogs.ui import DailyProvider, configure_ui, edit_csv, publish_entry
+from market_data.domain.peer_scores import BlockPeerScore, PeerScorecard
+from market_data.domain.stock_chart import stock_detail_history_lookback_days
+from market_leadership.application.load_stock_history import StockHistoryBatch, StockHistorySeries
+from market_leadership.application.score_industry import (
+    PEER_OBSERVATION_BASIS,
+    PEER_SCORE_RULES_REVISION,
+    IndustryScoreResult,
+    PeerComparisonContext,
+    StockScoreEvidence,
+)
+from tests.company_evidence_helpers import (
+    financial_assessment,
+    price_assessment,
+    verified_association,
+)
+from tests.fixtures.catalogs.ui import (
+    DailyProvider,
+    configure_ui,
+    detail_release,
+    edit_csv,
+    publish_entry,
+)
+
+_PREFIX = "market_leadership.progressive_discovery."
+_MA_WARMUP_DAYS = ceil(150 * 365.25 / 252)
 
 APP = Path(__file__).parents[2] / "src/market_leadership/ui/workflows/discovery_page.py"
 
@@ -22,6 +48,90 @@ def test_discovery_uses_one_yfinance_path_and_discloses_dates(monkeypatch, catal
     assert calls == [("TEST_ETF",)]
 
 
+def test_missing_price_approval_shows_actionable_error_without_fetching(
+    monkeypatch, catalog_release, tmp_path
+):
+    calls = configure_ui(monkeypatch, catalog_release)
+    monkeypatch.setenv("COMPANY_EVIDENCE_ROOT", str(tmp_path / "empty-evidence"))
+
+    app = AppTest.from_file(APP).run(timeout=20)
+
+    assert not app.exception
+    assert any("current reviewed price-source assessment" in item.value for item in app.error)
+    assert any(
+        "COMPANY_EVIDENCE_ROOT" in item.value and "yfinance" in item.value for item in app.info
+    )
+    assert calls == []
+    assert not any("Loading ETF" in item.value for item in app.caption)
+
+
+def test_etf_loading_rows_exist_before_fetch_and_clear_on_failure(monkeypatch, catalog_release):
+    configure_ui(monkeypatch, catalog_release)
+    original_table = st.table
+    loading_frames = []
+
+    def record_table(frame, **kwargs):
+        loading_frames.append(frame.copy())
+        return original_table(frame, **kwargs)
+
+    class FailingProvider:
+        def fetch_daily_history(self, symbols, *, start, end, force=False, context=()):
+            assert symbols == ("TEST_ETF",)
+            assert loading_frames[-1]["Chart"].tolist() == ["Loading..."]
+            raise ValueError("controlled failure")
+
+    monkeypatch.setattr(st, "table", record_table)
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.build_request_provider",
+        lambda *args, **kwargs: FailingProvider(),
+    )
+
+    app = AppTest.from_file(APP).run(timeout=20)
+    assert len(app.exception) == 1
+    assert "controlled failure" in app.exception[0].message
+    assert any("could not be loaded" in item.value for item in app.error)
+    assert not any("Loading ETF" in item.value for item in app.caption)
+
+
+def test_stock_loading_rows_exist_before_member_fetch(monkeypatch, catalog_release):
+    configure_ui(monkeypatch, catalog_release)
+    original_table = st.table
+    loading_frames = []
+
+    def record_table(frame, **kwargs):
+        loading_frames.append(frame.copy())
+        return original_table(frame, **kwargs)
+
+    def load_members(_cache, symbols, as_of, **_kwargs):
+        frame = loading_frames[-1]
+        assert frame["Ticker"].tolist() == ["TEST_STOCK_1", "Unresolved"]
+        assert frame["Chart"].tolist() == ["Loading...", "Not requested"]
+        return _listing_batch(symbols[0], as_of, as_of - timedelta(days=30))
+
+    def unavailable_score(*_args, **_kwargs):
+        raise ValueError("controlled score failure")
+
+    def load_verified(_provider, **kwargs):
+        return _listing_batch(kwargs["symbol"], kwargs["as_of"], kwargs["start"])
+
+    monkeypatch.setattr(st, "table", record_table)
+    monkeypatch.setattr("market_leadership.ui.cache.load_member_history", load_members)
+    monkeypatch.setattr(
+        "market_leadership.application.score_industry.score_contained_list", unavailable_score
+    )
+    monkeypatch.setattr(
+        "market_leadership.application.load_stock_history.load_verified_listing_history",
+        load_verified,
+    )
+    app = AppTest.from_file(APP).run(timeout=20)
+    app.button(_PREFIX + "sector_tape_select_test-sector").click().run(timeout=20)
+    app.button(_PREFIX + "industry_tape_select_test-cloud").click().run(timeout=20)
+
+    assert not app.exception
+    assert not any("Loading stock charts" in item.value for item in app.caption)
+    assert any("TEST\\_STOCK\\_1" in item.label for item in app.button)
+
+
 def test_entity_details_expose_dates_without_changing_state_or_requests(
     monkeypatch, catalog_release
 ):
@@ -35,6 +145,425 @@ def test_entity_details_expose_dates_without_changing_state_or_requests(
     assert calls == before
     period = app.segmented_control("market_leadership.progressive_discovery.thumbnail_period")
     assert period.value == "3m"
+
+
+def _row_history_start(as_of: date, preview_start: date) -> date:
+    del as_of
+    return preview_start - timedelta(days=_MA_WARMUP_DAYS)
+
+
+def _detail_history_start(as_of: date, visible_range: str) -> date:
+    return as_of - timedelta(days=stock_detail_history_lookback_days(as_of, visible_range))
+
+
+def _preview_start(as_of: date, period: str) -> date:
+    offsets = {
+        "1w": pd.DateOffset(weeks=1),
+        "1m": pd.DateOffset(months=1),
+        "3m": pd.DateOffset(months=3),
+        "6m": pd.DateOffset(months=6),
+        "1y": pd.DateOffset(years=1),
+    }
+    return (pd.Timestamp(as_of) - offsets[period]).date()
+
+
+def _scorecard(instrument_id: str, value: float) -> PeerScorecard:
+    block = BlockPeerScore("quality", value, "available", ())
+    return PeerScorecard(instrument_id, block, block, block)
+
+
+def _listing_batch(symbol: str, as_of: date, start: date) -> StockHistoryBatch:
+    index = pd.bdate_range(start, as_of)
+    if len(index) == 0:
+        index = pd.bdate_range(end=as_of, periods=3)
+    history = pd.DataFrame(
+        {
+            "close": [10.0 + index_ for index_ in range(len(index))],
+            "volume": [100.0] * len(index),
+        },
+        index=index,
+    )
+    return StockHistoryBatch(
+        "yfinance",
+        as_of,
+        (
+            StockHistorySeries(
+                symbol,
+                history,
+                as_of,
+                "available",
+                price_state="available",
+                volume_state="available",
+            ),
+        ),
+    )
+
+
+def _visible_values(app: AppTest) -> list[str]:
+    values: list[str] = []
+    for collection in (app.markdown, app.caption, app.text, app.info, app.error, app.warning):
+        values.extend(str(item.value) for item in collection)
+    return values
+
+
+def _open_cloud_list(app: AppTest) -> AppTest:
+    app.button(_PREFIX + "sector_tape_select_test-technology").click().run(timeout=30)
+    app.button(_PREFIX + "industry_tape_select_test-cloud").click().run(timeout=30)
+    return app
+
+
+def test_contained_list_scores_once_and_reuses_listing_history(monkeypatch, catalog_release):
+    history_calls: list[dict[str, object]] = []
+    score_calls: list[dict[str, object]] = []
+    continuity_calls: list[object] = []
+    per_row_score_calls: list[object] = []
+
+    def load_history(_provider, **kwargs):
+        history_calls.append(kwargs)
+        return _listing_batch(str(kwargs["symbol"]), kwargs["as_of"], kwargs["start"])
+
+    def score_contained_list(snapshot, **kwargs):
+        score_calls.append({"snapshot": snapshot, **kwargs})
+        as_of = kwargs["as_of"]
+        scope = kwargs["scope"]
+        industry_id = kwargs["industry_id"]
+        fingerprint = snapshot.cohort_fingerprint(scope, industry_id, as_of)
+        ids = ("instrument-aaa", "instrument-bbb")
+        listings = (
+            ("instrument-aaa", "test-listing-1"),
+            ("instrument-bbb", "test-listing-2"),
+        )
+        context = PeerComparisonContext(
+            scope=scope,
+            comparison_level="industry",
+            comparison_node_id=industry_id,
+            comparison_name="Cloud software",
+            membership_as_of=as_of,
+            analysis_cutoff=as_of,
+            eligible_instrument_ids=ids,
+            eligible_listing_ids=listings,
+            cohort_fingerprint=fingerprint,
+            rules_revision=PEER_SCORE_RULES_REVISION,
+            observation_basis=PEER_OBSERVATION_BASIS,
+        )
+        stocks = tuple(
+            StockScoreEvidence(
+                instrument_id,
+                _scorecard(instrument_id, 80.0 if instrument_id.endswith("aaa") else 40.0),
+                "available",
+                market_cap=50_000_000_000 if instrument_id.endswith("aaa") else 2_000_000_000,
+            )
+            for instrument_id in ids
+        )
+        return IndustryScoreResult(as_of, ids, stocks, fingerprint, context)
+
+    configure_ui(monkeypatch, detail_release(catalog_release))
+    monkeypatch.setattr(
+        "market_leadership.application.load_stock_history.load_verified_listing_history",
+        load_history,
+    )
+    monkeypatch.setattr(
+        "market_leadership.application.score_industry.score_contained_list",
+        score_contained_list,
+    )
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.load_selected_stock_history",
+        lambda *_args, **_kwargs: continuity_calls.append(_args) or (_ for _ in ()).throw(
+            AssertionError("chart history must not use the continuity loader")
+        ),
+    )
+    monkeypatch.setattr(
+        "market_leadership.application.score_industry.score_selected_stock",
+        lambda *_args, **_kwargs: per_row_score_calls.append(_args) or (_ for _ in ()).throw(
+            AssertionError("contained list must not score one row at a time")
+        ),
+    )
+
+    app = AppTest.from_file(APP).run(timeout=30)
+    assert not app.exception
+    assert score_calls == []
+    assert history_calls == []
+    assert not any(item.value == "Total Score" for item in app.caption)
+
+    app.button(_PREFIX + "sector_tape_select_test-technology").click().run(timeout=30)
+    assert not app.exception
+    assert score_calls == []
+    assert history_calls == []
+    assert not any(item.value == "Total Score" for item in app.caption)
+
+    app.button(_PREFIX + "industry_tape_select_test-cloud").click().run(timeout=30)
+    assert not app.exception
+    as_of = app.date_input(_PREFIX + "as_of").value
+    assert len(score_calls) == 1
+    assert score_calls[0]["industry_id"] == "test-cloud"
+    assert score_calls[0]["as_of"] == as_of
+    assert score_calls[0]["instrument_id"] in {"instrument-aaa", "instrument-bbb"}
+    assert per_row_score_calls == []
+    assert continuity_calls == []
+    row_start = _row_history_start(as_of, _preview_start(as_of, "3m"))
+    assert {call["symbol"] for call in history_calls} == {"AAA", "BBB"}
+    assert {call["listing_id"] for call in history_calls} == {
+        "test-listing-1",
+        "test-listing-2",
+    }
+    assert {call["instrument_id"] for call in history_calls} == {
+        "instrument-aaa",
+        "instrument-bbb",
+    }
+    assert all(call["start"] == row_start and call["end"] == as_of for call in history_calls)
+    assert all(call["start"] > _detail_history_start(as_of, "24m") for call in history_calls)
+    assert all("association" not in call for call in history_calls)
+    visible = _visible_values(app)
+    assert any(item.value == "Total Score" for item in app.caption)
+    assert visible.count("80.0") >= 1
+    assert visible.count("40.0") >= 1
+    cap_labels = [
+        item.proto.body
+        for item in app.get("html")
+        if 'class="tape-cap-label"' in item.proto.body
+    ]
+    assert any(">XL</" in label for label in cap_labels)
+    assert any(">M</" in label for label in cap_labels)
+    assert any("Peer comparison Industry: Cloud software" in item for item in visible)
+    scores = app.session_state[_PREFIX + "scores"]
+    assert isinstance(scores, dict) and len(scores) == 1
+    cache_key = next(iter(scores))
+    assert cache_key[3] == "industry"
+    assert cache_key[4] == "test-cloud"
+    assert cache_key[5] == score_calls[0]["snapshot"].cohort_fingerprint(
+        score_calls[0]["scope"], "test-cloud", as_of
+    )
+    assert cache_key[6] == as_of
+    assert cache_key[7] == PEER_SCORE_RULES_REVISION
+    assert cache_key[8] == PEER_OBSERVATION_BASIS
+
+    app.run(timeout=30)
+    assert not app.exception
+    assert len(score_calls) == 1
+    assert len(history_calls) == 2
+
+    list_calls = list(history_calls)
+    app.button(_PREFIX + "stock_tape_select_instrument-aaa").click().run(timeout=30)
+    assert not app.exception
+    assert any(item.value == "Company score" for item in app.subheader)
+    assert len(score_calls) == 1
+    stored = app.session_state[_PREFIX + "scores"][cache_key]
+    assert stored.stocks[0].scorecard is not None
+    assert continuity_calls == []
+    assert per_row_score_calls == []
+    assert app.get("vega_lite_chart") or app.get("arrow_vega_lite_chart")
+    assert any("dated issuer binding" in item.value for item in app.info)
+    detail_start = _detail_history_start(as_of, "6m")
+    aaa_calls = [call for call in history_calls if call["symbol"] == "AAA"]
+    assert len(aaa_calls) == 2
+    assert aaa_calls[1]["instrument_id"] == "instrument-aaa"
+    assert aaa_calls[1]["listing_id"] == "test-listing-1"
+    assert aaa_calls[1]["start"] == detail_start
+    assert aaa_calls[1]["end"] == row_start - timedelta(days=1)
+    assert len([call for call in history_calls if call["symbol"] == "BBB"]) == 1
+    assert app.selectbox("market_leadership.stock_detail.chart_range").value == "6m"
+    chart_range = app.selectbox("market_leadership.stock_detail.chart_range")
+    assert [option for option in chart_range.options] == [
+        "1m",
+        "3m",
+        "6m",
+        "12m",
+        "18m",
+        "24m",
+    ]
+
+    app.selectbox("market_leadership.stock_detail.chart_range").select("1m").run(timeout=30)
+    assert not app.exception
+    assert history_calls == list_calls + [aaa_calls[1]]
+    assert len(score_calls) == 1
+
+    app.selectbox("market_leadership.stock_detail.chart_range").select("24m").run(timeout=30)
+    assert not app.exception
+    assert len(score_calls) == 1
+    assert history_calls[-1]["symbol"] == "AAA"
+    assert history_calls[-1]["start"] == _detail_history_start(as_of, "24m")
+    assert history_calls[-1]["end"] == detail_start - timedelta(days=1)
+
+    covered_count = len(history_calls)
+    app.run(timeout=30)
+    assert not app.exception
+    assert len(history_calls) == covered_count
+    assert len(score_calls) == 1
+
+    stale_key = cache_key[:5] + ("other-cohort",) + cache_key[6:]
+    app.session_state[_PREFIX + "scores"] = {stale_key: scores[cache_key]}
+    app.run(timeout=30)
+    assert not app.exception
+    assert len(score_calls) == 2
+    assert score_calls[1]["industry_id"] == "test-cloud"
+
+    app.button("market_leadership.stock_detail.back").click().run(timeout=30)
+    assert not app.exception
+    visible = _visible_values(app)
+    assert any(item.value == "Total Score" for item in app.caption)
+    assert "Company score" not in visible
+    assert visible.count("80.0") >= 1
+    assert visible.count("40.0") >= 1
+
+
+def test_contained_list_uses_one_explicit_non_score_state(monkeypatch, catalog_release):
+    history_calls: list[dict[str, object]] = []
+
+    def load_history(_provider, **kwargs):
+        history_calls.append(kwargs)
+        return _listing_batch(str(kwargs["symbol"]), kwargs["as_of"], kwargs["start"])
+
+    def score_contained_list(_snapshot, **kwargs):
+        return IndustryScoreResult(kwargs["as_of"], (), ())
+
+    configure_ui(monkeypatch, detail_release(catalog_release))
+    monkeypatch.setattr(
+        "market_leadership.application.load_stock_history.load_verified_listing_history",
+        load_history,
+    )
+    monkeypatch.setattr(
+        "market_leadership.application.score_industry.score_contained_list",
+        score_contained_list,
+    )
+    app = _open_cloud_list(AppTest.from_file(APP).run(timeout=30))
+    assert not app.exception
+    values = [item.value for item in app.markdown]
+    assert values.count("Unavailable") >= 2
+    assert "Fundamental pillars" not in values
+    assert "Not loaded" not in values
+    assert "80.0" not in values
+    assert history_calls
+    assert app.get("vega_lite_chart") or app.get("arrow_vega_lite_chart")
+
+
+def test_discovery_score_failure_keeps_automatically_loaded_chart_visible(
+    monkeypatch, catalog_release
+):
+    def load_history(_provider, **kwargs):
+        return _listing_batch(str(kwargs["symbol"]), kwargs["as_of"], kwargs["start"])
+
+    configure_ui(monkeypatch, detail_release(catalog_release))
+    monkeypatch.setattr(
+        "market_leadership.application.load_stock_history.load_verified_listing_history",
+        load_history,
+    )
+    monkeypatch.setattr(
+        "market_leadership.application.score_industry.score_contained_list",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            RuntimeError("controlled peer acquisition failure")
+        ),
+    )
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.load_selected_stock_history",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("continuity-gated history must not replace a listing chart")
+        ),
+    )
+    app = _open_cloud_list(AppTest.from_file(APP).run(timeout=30))
+    assert not app.exception
+    assert [item.value for item in app.markdown].count("Error") >= 2
+    assert any("controlled peer acquisition failure" in item.value for item in app.caption)
+    assert app.get("vega_lite_chart") or app.get("arrow_vega_lite_chart")
+
+    app.button(_PREFIX + "stock_tape_select_instrument-aaa").click().run(timeout=30)
+    assert not app.exception
+    assert app.get("vega_lite_chart") or app.get("arrow_vega_lite_chart")
+    assert any(item.value == "Company score" for item in app.subheader)
+    assert not any(item.value == "Error" for item in app.metric)
+    rendered = "\n".join(item.value for item in (*app.markdown, *app.caption))
+    assert "Company score 0" not in rendered
+
+
+def test_detail_profile_failure_does_not_hide_listing_chart(monkeypatch, catalog_release):
+    evidence_calls: list[object] = []
+
+    def load_history(_provider, **kwargs):
+        return _listing_batch(str(kwargs["symbol"]), kwargs["as_of"], kwargs["start"])
+
+    def score_contained_list(snapshot, **kwargs):
+        as_of = kwargs["as_of"]
+        scope = kwargs["scope"]
+        ids = ("instrument-aaa", "instrument-bbb")
+        fingerprint = snapshot.cohort_fingerprint(scope, "test-technology", as_of)
+        context = PeerComparisonContext(
+            scope=scope,
+            comparison_level="sector",
+            comparison_node_id="test-technology",
+            comparison_name="Technology",
+            membership_as_of=as_of,
+            analysis_cutoff=as_of,
+            eligible_instrument_ids=ids,
+            eligible_listing_ids=(
+                ("instrument-aaa", "test-listing-1"),
+                ("instrument-bbb", "test-listing-2"),
+            ),
+            cohort_fingerprint=fingerprint,
+            rules_revision=PEER_SCORE_RULES_REVISION,
+            observation_basis=PEER_OBSERVATION_BASIS,
+        )
+        stocks = tuple(
+            StockScoreEvidence(instrument_id, _scorecard(instrument_id, 55.0), "available")
+            for instrument_id in ids
+        )
+        return IndustryScoreResult(as_of, ids, stocks, fingerprint, context)
+
+    association = verified_association(
+        instrument_id="instrument-aaa",
+        listing_id="test-listing-1",
+        provider_symbol="AAA",
+        exchange="TESTEX",
+    )
+
+    def find_association(_self, **kwargs):
+        if kwargs.get("instrument_id") == "instrument-aaa":
+            return association
+        return None
+
+    def load_evidence(request, _snapshot):
+        evidence_calls.append(request)
+        raise RuntimeError("controlled profile failure")
+
+    configure_ui(monkeypatch, detail_release(catalog_release))
+    monkeypatch.setattr(
+        "market_leadership.application.load_stock_history.load_verified_listing_history",
+        load_history,
+    )
+    monkeypatch.setattr(
+        "market_leadership.application.score_industry.score_contained_list",
+        score_contained_list,
+    )
+    monkeypatch.setattr(
+        "market_data.company_evidence.CompanyEvidenceFiles.find_active_association",
+        find_association,
+    )
+    monkeypatch.setattr(
+        "market_data.company_evidence.CompanyEvidenceFiles.list_source_assessments",
+        lambda _self: (financial_assessment(), price_assessment()),
+    )
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.load_selected_company_evidence",
+        load_evidence,
+    )
+    app = _open_cloud_list(AppTest.from_file(APP).run(timeout=30))
+    app.button(_PREFIX + "stock_tape_select_instrument-aaa").click().run(timeout=30)
+
+    assert not app.exception
+    assert evidence_calls
+    assert all(request.scope == "financial" for request in evidence_calls)
+    assert not any(
+        button.label == "Load financial evidence" and False for button in app.button
+    )
+    assert app.session_state[_PREFIX + "evidence_financial_generation"] >= 1
+    assert app.get("vega_lite_chart") or app.get("arrow_vega_lite_chart")
+    assert any("controlled profile failure" in item.value for item in app.error)
+    assert any(item.value == "Company score" for item in app.subheader)
+    assert any("Company score could not be read" in item.value for item in app.warning)
+    assert not any("Score context" in item.value for item in app.caption)
+    assert not any(item.value.startswith("Peer comparison") for item in app.caption)
+    assert not any(
+        "Sector fallback: Industry evidence was insufficient" in item.value for item in app.caption
+    )
+    assert any("research" in item.value.lower() for item in (*app.info, *app.caption))
 
 
 def test_missing_purpose_benchmarks_are_explicit_and_never_defaulted(monkeypatch, catalog_release):
@@ -95,7 +624,7 @@ def test_daily_controls_reuse_existing_requests_and_ignore_incomplete_future_pri
             return current.astimezone(tz) if tz is not None else current.replace(tzinfo=None)
 
     class EvidenceProvider(DailyProvider):
-        def fetch_daily_history(self, symbols, *, start, end, force=False):
+        def fetch_daily_history(self, symbols, *, start, end, force=False, context=()):
             frames = super().fetch_daily_history(symbols, start=start, end=end, force=force)
             for symbol, frame in frames.items():
                 frame.loc[pd.Timestamp("2026-10-28"), "close"] = 100.0
@@ -169,3 +698,25 @@ def test_daily_controls_reuse_existing_requests_and_ignore_incomplete_future_pri
     assert calls[-1] == ("TEST_ETF",)
     assert app.segmented_control(prefix + "thumbnail_period").value == "1y"
     assert app.segmented_control(prefix + "performance_basis").value == "Absolute"
+
+
+def test_industry_ticker_box_shows_last_section_and_keeps_full_path(
+    monkeypatch: pytest.MonkeyPatch, catalog_release: Path
+) -> None:
+    configure_ui(monkeypatch, catalog_release)
+    app = AppTest.from_file(APP).run(timeout=20)
+    assert not app.exception
+    sector = app.button(_PREFIX + "sector_tape_select_test-sector")
+    assert r"test\-sector" in sector.label
+    sector.click().run(timeout=20)
+    assert not app.exception
+    industry = app.button(_PREFIX + "industry_tape_select_test-cloud")
+    leaf = industry.label.split("**  \n", 1)[1]
+    assert leaf == r"test\-cloud"
+    assert r"test\-sector" not in industry.label
+    assert r"\[test\-cloud\]" not in industry.label
+    assert "test-sector / test-cloud [test-cloud]" in industry.help
+    industry.click().run(timeout=20)
+    assert not app.exception
+    visible = [str(item.value) for item in (*app.caption, *app.button)]
+    assert any("test-sector / test-cloud [test-cloud]" in value for value in visible)

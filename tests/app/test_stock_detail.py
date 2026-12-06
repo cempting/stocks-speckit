@@ -1,5 +1,6 @@
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Literal
 
 import pandas as pd
@@ -40,6 +41,21 @@ def _score_result(members: tuple[MembershipEntry, ...]) -> IndustryScoreResult:
 
 def _run_app(monkeypatch: pytest.MonkeyPatch, catalog_release: Path) -> AppTest:
     configure_ui(monkeypatch, detail_release(catalog_release))
+    monkeypatch.setattr(
+        "market_leadership.application.score_industry.score_contained_list",
+        lambda _snapshot, **kwargs: IndustryScoreResult(kwargs["as_of"], (), ()),
+    )
+    monkeypatch.setattr(
+        "market_leadership.application.score_industry.score_selected_stock",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            score=None,
+            context=None,
+            state="unavailable",
+            reason="No controlled peer cohort.",
+            comparison_label=None,
+            fallback_reason=None,
+        ),
+    )
     return AppTest.from_file(ROOT / "src/market_leadership/ui/workflows/discovery_page.py").run(
         timeout=20
     )
@@ -49,15 +65,19 @@ def _select_cloud_industry(app: AppTest) -> AppTest:
     app.button(
         "market_leadership.progressive_discovery.sector_tape_select_test-technology"
     ).click().run(timeout=20)
-    return app.button(
-        "market_leadership.progressive_discovery.industry_tape_select_test-cloud"
-    ).click().run(timeout=20)
+    return (
+        app.button("market_leadership.progressive_discovery.industry_tape_select_test-cloud")
+        .click()
+        .run(timeout=20)
+    )
 
 
 def _select_stock(app: AppTest, instrument_id: str) -> AppTest:
-    return app.button(
-        f"market_leadership.progressive_discovery.stock_tape_select_{instrument_id}"
-    ).click().run(timeout=20)
+    return (
+        app.button(f"market_leadership.progressive_discovery.stock_tape_select_{instrument_id}")
+        .click()
+        .run(timeout=20)
+    )
 
 
 @pytest.mark.parametrize(
@@ -79,8 +99,17 @@ def test_stock_detail_uses_stable_identity_and_returns_to_industry(
         f"subheaders={[item.value for item in app.subheader]}, "
         f"errors={[item.value for item in app.error]}"
     )
-    assert any(item.value == "Peer scorecard" for item in app.subheader)
-    assert [metric.value for metric in app.metric] == ["Not loaded", "Not loaded", "Not loaded"]
+    assert any(item.value == "Company score" for item in app.subheader)
+    assert any(
+        button.key == "market_leadership.progressive_discovery.breadcrumb_sectors"
+        for button in app.button
+    )
+    assert not any(item.value == "Contained stocks" for item in app.subheader)
+    assert not any(widget.label == "Thumbnail period" for widget in app.segmented_control)
+    assert not any(button.label == "Refresh selected listing history" for button in app.button)
+    rendered = _rendered(app)
+    assert "Company score is unavailable" in rendered
+    assert "Company score 0" not in rendered
     return_button = (
         app.button(return_key)
         if return_key
@@ -90,9 +119,7 @@ def test_stock_detail_uses_stable_identity_and_returns_to_industry(
 
     assert not app.exception
     assert any(item.value == "Contained stocks" for item in app.subheader)
-    assert (
-        app.session_state["market_leadership.progressive_discovery.sector"] == "test-technology"
-    )
+    assert app.session_state["market_leadership.progressive_discovery.sector"] == "test-technology"
     assert not any(
         widget.key
         in {
@@ -105,15 +132,111 @@ def test_stock_detail_uses_stable_identity_and_returns_to_industry(
     assert not any(button.label == "Load peer scores" for button in app.button)
 
 
+def test_open_discovery_detail_hides_named_captions_and_replaces_listing_chart(
+    monkeypatch: pytest.MonkeyPatch, catalog_release: Path
+) -> None:
+    from market_data.domain.catalog import Scope
+    from market_leadership.application.score_industry import PeerComparisonContext
+
+    cutoff = date(2026, 10, 30)
+    context = PeerComparisonContext(
+        Scope("US", "TEST", "2026"),
+        "industry",
+        "test-cloud",
+        "Cloud software",
+        cutoff,
+        cutoff,
+        ("instrument-aaa", "instrument-bbb"),
+        (),
+        "cohort-cloud",
+        "rules-1",
+        "verified-facts",
+    )
+    score_result = IndustryScoreResult(
+        cutoff,
+        context.eligible_instrument_ids,
+        (),
+        context.cohort_fingerprint,
+        context,
+    )
+    import market_leadership.ui.components.stock_detail as stock_detail
+
+    recorded_chart_keys: list[str | None] = []
+    original_chart = stock_detail.st.altair_chart
+
+    def record_chart(*args, **kwargs):
+        recorded_chart_keys.append(kwargs.get("key"))
+        return original_chart(*args, **kwargs)
+
+    configure_ui(monkeypatch, detail_release(catalog_release))
+    monkeypatch.setattr(stock_detail.st, "altair_chart", record_chart)
+    monkeypatch.setattr(
+        "market_leadership.application.score_industry.score_contained_list",
+        lambda _snapshot, **_kwargs: score_result,
+    )
+    monkeypatch.setattr(
+        "market_leadership.application.score_industry.score_selected_stock",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            score=None,
+            context=None,
+            state="unavailable",
+            reason="No controlled peer cohort.",
+            comparison_label=None,
+            fallback_reason=None,
+        ),
+    )
+    app = AppTest.from_file(ROOT / "src/market_leadership/ui/workflows/discovery_page.py").run(
+        timeout=20
+    )
+    app = _select_cloud_industry(app)
+    assert any(item.value.startswith("Peer comparison") for item in app.caption)
+    app = _select_stock(app, "instrument-aaa")
+
+    assert not app.exception
+    captions = [item.value for item in app.caption]
+    assert not any(
+        value.startswith("SOURCE") or value.startswith("Peer comparison") for value in captions
+    )
+    assert any("Peer context Technology / test-cloud [test-cloud]" in value for value in captions)
+    assert not any(value.startswith("Score context") for value in captions)
+    assert any("test-cloud" in value for value in captions)
+    assert any(
+        button.key == "market_leadership.progressive_discovery.breadcrumb_sectors"
+        for button in app.button
+    )
+    assert any(value.startswith("AAA · Chart period") for value in captions)
+    assert recorded_chart_keys[-1] is not None
+    assert "instrument-aaa" in recorded_chart_keys[-1]
+    assert "AAA" in recorded_chart_keys[-1]
+
+    app.session_state["market_leadership.progressive_discovery.stock"] = "instrument-bbb"
+    app = app.run(timeout=20)
+
+    assert not app.exception
+    assert any(item.value == "BBB · Beta" for item in app.title)
+    assert not any(item.value == "AAA · Alpha" for item in app.title)
+    captions = [item.value for item in app.caption]
+    assert not any("instrument-aaa" in value or value.startswith("AAA ·") for value in captions)
+    assert any(value.startswith("BBB · Chart period") for value in captions)
+    assert recorded_chart_keys[-1] is not None
+    assert "instrument-bbb" in recorded_chart_keys[-1]
+    assert "BBB" in recorded_chart_keys[-1]
+    assert "instrument-aaa" not in recorded_chart_keys[-1]
+
+    app.button("market_leadership.progressive_discovery.breadcrumb_industry").click().run(
+        timeout=20
+    )
+    assert not app.exception
+    assert any(item.value.startswith("Peer comparison") for item in app.caption)
+
+
 def test_changing_sector_clears_the_stock_and_industry_tape(
     monkeypatch: pytest.MonkeyPatch, catalog_release: Path
 ) -> None:
     app = _run_app(monkeypatch, catalog_release)
     app = _select_cloud_industry(app)
     app = _select_stock(app, "instrument-aaa")
-    app.button("market_leadership.progressive_discovery.breadcrumb_sectors").click().run(
-        timeout=20
-    )
+    app.button("market_leadership.progressive_discovery.breadcrumb_sectors").click().run(timeout=20)
     app.button(
         "market_leadership.progressive_discovery.sector_tape_select_test-financials"
     ).click().run(timeout=20)
@@ -122,8 +245,7 @@ def test_changing_sector_clears_the_stock_and_industry_tape(
     assert any(item.value == "Industry momentum" for item in app.subheader)
     assert not any(item.value == "Contained stocks" for item in app.subheader)
     assert any(
-        button.key
-        == "market_leadership.progressive_discovery.industry_tape_select_test-hardware"
+        button.key == "market_leadership.progressive_discovery.industry_tape_select_test-hardware"
         for button in app.button
     )
 
@@ -141,7 +263,7 @@ def test_selecting_stock_row_opens_its_stable_identity(
     assert any(item.value == "BBB · Beta" for item in app.title)
 
 
-def test_stock_detail_scores_remain_not_loaded_without_peer_score_action(
+def test_stock_detail_displays_unavailable_score_without_manual_action(
     monkeypatch: pytest.MonkeyPatch, catalog_release: Path
 ) -> None:
     app = _run_app(monkeypatch, catalog_release)
@@ -150,11 +272,10 @@ def test_stock_detail_scores_remain_not_loaded_without_peer_score_action(
 
     assert not app.exception
     assert not any(button.label == "Load peer scores" for button in app.button)
-    assert [metric.value for metric in app.metric] == [
-        "Not loaded",
-        "Not loaded",
-        "Not loaded",
-    ]
+    rendered = _rendered(app)
+    assert any(item.value == "Company score" for item in app.subheader)
+    assert "Company score is unavailable" in rendered
+    assert "Company score 0" not in rendered
 
 
 def test_local_stock_lookup_opens_exact_listing_without_industry_prefetch(
@@ -162,19 +283,20 @@ def test_local_stock_lookup_opens_exact_listing_without_industry_prefetch(
 ) -> None:
     history_calls: list[tuple[str, ...]] = []
     monkeypatch.setattr(
-        "market_leadership.bootstrap.load_selected_stock_history",
-        lambda *_args, **_kwargs: history_calls.append(("selected history",)),
+        "market_leadership.application.load_stock_history.load_verified_listing_history",
+        lambda *_args, **kwargs: (
+            history_calls.append(kwargs),
+            SimpleNamespace(series=()),
+        )[1],
     )
     configure_ui(monkeypatch, detail_release(catalog_release))
     app = AppTest.from_file(ROOT / "streamlit_app.py").run(timeout=20)
     app = _select_cloud_industry(app)
     app = _select_stock(app, "instrument-aaa")
-    app.text_input("market_leadership.stock_lookup.lookup_query").set_value("AAA").run(
+    app.text_input("market_leadership.stock_lookup.lookup_query").set_value("AAA").run(timeout=20)
+    app.selectbox("market_leadership.stock_lookup.lookup_instrument").select("instrument-aaa").run(
         timeout=20
     )
-    app.selectbox("market_leadership.stock_lookup.lookup_instrument").select(
-        "instrument-aaa"
-    ).run(timeout=20)
     listing_picker = app.selectbox("market_leadership.stock_lookup.lookup_listing")
     assert listing_picker.options
     listing_picker.select(listing_picker.options[0]).run(timeout=20)
@@ -185,7 +307,127 @@ def test_local_stock_lookup_opens_exact_listing_without_industry_prefetch(
     assert not app.exception
     assert any(item.value == "AAA · Alpha" for item in app.title)
     assert any("industry membership is not required" in item.value for item in app.caption)
-    assert history_calls == []
+    assert history_calls
+    assert history_calls[-1]["instrument_id"] == "instrument-aaa"
+    assert history_calls[-1]["symbol"] == "AAA"
+    assert all("association" not in call for call in history_calls)
+
+
+def test_automatically_loaded_history_preserves_typed_consolidation_intervals(
+    monkeypatch: pytest.MonkeyPatch, catalog_release: Path
+) -> None:
+    import json
+
+    from market_data.domain.consolidation import (
+        ConsolidationInterval,
+        ConsolidationResult,
+        VolumeContext,
+    )
+
+    app = _run_app(monkeypatch, catalog_release)
+    history_calls: list[tuple[str, str, date]] = []
+    detector_calls: list[tuple[str, int, date]] = []
+    as_of = app.date_input("market_leadership.progressive_discovery.as_of").value
+    history_index = pd.bdate_range(end=as_of, periods=800)
+    history = pd.DataFrame(
+        {"close": [100.0] * len(history_index), "volume": [1000.0] * len(history_index)},
+        index=history_index,
+    )
+
+    def load_history(_provider, **kwargs):
+        history_calls.append((kwargs["instrument_id"], kwargs["listing_id"], kwargs["as_of"]))
+        from market_leadership.application.load_stock_history import (
+            StockHistoryBatch,
+            StockHistorySeries,
+        )
+
+        return StockHistoryBatch(
+            "yfinance",
+            as_of,
+            (
+                StockHistorySeries(
+                    str(kwargs["symbol"]),
+                    history,
+                    as_of,
+                    "available",
+                    price_state="available",
+                    volume_state="available",
+                ),
+            ),
+        )
+
+    def detect(instrument_id, selected_history, *, as_of, **_kwargs):
+        detector_calls.append((instrument_id, len(selected_history), as_of))
+        observable_start = selected_history.index[0].date()
+        start = selected_history.index[-5].date()
+        end = selected_history.index[-1].date()
+        interval = ConsolidationInterval(
+            interval_id="auto-latest",
+            instrument_id=instrument_id,
+            detector_version="quiet-sideways-v1",
+            start_session=start,
+            end_session=end,
+            duration_sessions=5,
+            approx_calendar_duration=(end - start).days + 1,
+            lower=95.0,
+            upper=105.0,
+            width_absolute=10.0,
+            width_pct=10.5,
+            median_atr14=2.0,
+            volume_context=VolumeContext(20, 2.0, 1000.0, 900.0, 0),
+            as_of=as_of,
+            observable_history_start=observable_start,
+            start_boundary_truncated=False,
+            ongoing=False,
+            current_or_previous_session=True,
+        )
+        return ConsolidationResult(
+            instrument_id,
+            "quiet-sideways-v1",
+            as_of,
+            "controlled",
+            "sufficient",
+            (),
+            (interval,),
+            observable_start,
+            10.0,
+            2.0,
+            1.0,
+            1.2,
+            1000.0,
+            False,
+        )
+
+    monkeypatch.setattr(
+        "market_leadership.application.load_stock_history.load_verified_listing_history",
+        load_history,
+    )
+    monkeypatch.setattr("market_data.domain.stock_chart.detect_consolidation", detect)
+    app = _select_cloud_industry(app)
+    app = _select_stock(app, "instrument-aaa")
+
+    assert not app.exception
+    assert ("instrument-aaa", "test-listing-1", as_of) in history_calls
+    assert detector_calls
+    chart_spec = json.loads(app.get("vega_lite_chart")[0].proto.spec)
+    assert not any(
+        layer.get("mark", {}).get("type") == "rect"
+        for layer in chart_spec["vconcat"][0].get("layer", [])
+    )
+    chart_range = app.selectbox("market_leadership.stock_detail.chart_range")
+    assert [option for option in chart_range.options] == [
+        "1m",
+        "3m",
+        "6m",
+        "12m",
+        "18m",
+        "24m",
+    ]
+    assert not any("consolidation_interval" in item.key for item in app.selectbox)
+    assert app.get("vega_lite_chart") or app.get("arrow_vega_lite_chart")
+    rendered = _rendered(app)
+    assert "none detected" not in rendered.lower()
+    assert "insufficient evidence" not in rendered.lower()
 
 
 @pytest.mark.parametrize("missing", ["close", "volume"])
@@ -270,9 +512,7 @@ def test_chart_period_choices_and_selection_reset_for_new_listing() -> None:
         )
         render_stock_detail(
             member,
-            build_stock_chart_evidence(
-                instrument_id, history, as_of=date(2026, 10, 23)
-            ),
+            build_stock_chart_evidence(instrument_id, history, as_of=date(2026, 10, 23)),
             scorecard=None,
             score_state="not_loaded",
             score_reason=None,
@@ -297,9 +537,153 @@ def test_chart_period_choices_and_selection_reset_for_new_listing() -> None:
     assert app.session_state["test.stock_detail.chart_range"] == "6m"
 
 
-def test_consolidation_selection_defaults_to_latest_and_does_not_change_chart_period() -> None:
-    import json
+def test_second_listing_replaces_chart_caption_and_consolidation_interval() -> None:
+    from market_data.domain.consolidation import (
+        ConsolidationInterval,
+        ConsolidationResult,
+        VolumeContext,
+    )
 
+    history_index = pd.bdate_range(end="2026-10-23", periods=800)
+
+    def interval(
+        instrument_id: str, interval_id: str, start: date, end: date
+    ) -> ConsolidationInterval:
+        return ConsolidationInterval(
+            interval_id=interval_id,
+            instrument_id=instrument_id,
+            detector_version="quiet-sideways-v1",
+            start_session=start,
+            end_session=end,
+            duration_sessions=5,
+            approx_calendar_duration=(end - start).days + 1,
+            lower=95.0,
+            upper=105.0,
+            width_absolute=10.0,
+            width_pct=10.5,
+            median_atr14=2.0,
+            volume_context=VolumeContext(20, 2.0, 1000.0, 900.0, 0),
+            as_of=date(2026, 10, 23),
+            observable_history_start=history_index[0].date(),
+            start_boundary_truncated=False,
+            ongoing=False,
+            current_or_previous_session=False,
+        )
+
+    def consolidation(
+        instrument_id: str, interval_id: str, start: date, end: date
+    ) -> ConsolidationResult:
+        return ConsolidationResult(
+            instrument_id,
+            "quiet-sideways-v1",
+            date(2026, 10, 23),
+            "synthetic",
+            "sufficient",
+            (),
+            (interval(instrument_id, interval_id, start, end),),
+            date(2026, 10, 23),
+            10.0,
+            2.0,
+            1.0,
+            1.2,
+            1000.0,
+            False,
+        )
+
+    first = consolidation("instrument-aaa", "aaa-interval", date(2024, 1, 8), date(2024, 1, 12))
+    second = consolidation("instrument-bbb", "bbb-interval", date(2025, 6, 9), date(2025, 6, 13))
+
+    def app_script(first_evidence, second_evidence, sessions) -> None:
+        from datetime import date
+
+        import pandas as pd
+        import streamlit as st
+
+        from market_data.domain.stock_chart import build_stock_chart_evidence
+        from market_data.domain.stock_selection import MembershipEntry
+        from market_leadership.ui.components import stock_detail
+
+        recorded: dict[str, str | None] = {}
+        original_chart = stock_detail.st.altair_chart
+
+        def record_chart(*args, **kwargs):
+            recorded["key"] = kwargs.get("key")
+            return original_chart(*args, **kwargs)
+
+        stock_detail.st.altair_chart = record_chart
+        instrument_id = st.selectbox("Selected listing", ["instrument-aaa", "instrument-bbb"])
+        symbol = "AAA" if instrument_id.endswith("aaa") else "BBB"
+        evidence = first_evidence if instrument_id.endswith("aaa") else second_evidence
+        history = pd.DataFrame(
+            {"close": range(1, 801), "volume": [1000.0] * 800},
+            index=sessions,
+        )
+        member = MembershipEntry(
+            instrument_id,
+            f"company-{symbol.lower()}",
+            symbol,
+            f"Company {symbol}",
+            "NASDAQ",
+            "USD",
+            "sector",
+            "Sector",
+            "industry",
+            "Industry",
+            date(2020, 1, 1),
+            None,
+        )
+        stock_detail.render_stock_detail(
+            member,
+            build_stock_chart_evidence(
+                instrument_id,
+                history,
+                as_of=date(2026, 10, 23),
+                consolidation_result=evidence,
+            ),
+            scorecard=None,
+            score_state="not_loaded",
+            score_reason=None,
+            dark_mode=False,
+            on_return=lambda: None,
+            score_context_label=f"Industry: {symbol} cohort",
+            widget_key_prefix="test.stock_detail.",
+        )
+        st.session_state["recorded_chart_key"] = recorded.get("key")
+
+    app = AppTest.from_function(app_script, args=(first, second, history_index)).run()
+    assert not app.exception
+    assert not any("Industry: AAA cohort" in item.value for item in app.caption)
+    assert not any("2024-01-08" in item.value for item in app.caption)
+    assert not any(item.value.startswith("Peer comparison") for item in app.caption)
+    assert not any(item.value.startswith("Score context") for item in app.caption)
+    assert any("AAA · Chart period" in item.value for item in app.caption)
+    assert not any(
+        item.key is not None and "consolidation_interval" in item.key for item in app.selectbox
+    )
+    assert "instrument-aaa" in app.session_state["recorded_chart_key"]
+    assert "AAA" in app.session_state["recorded_chart_key"]
+
+    app = app.selectbox[0].select("instrument-bbb").run()
+    assert not app.exception
+    captions = [item.value for item in app.caption]
+    assert any("BBB · Chart period" in value for value in captions)
+    assert not any("Industry: BBB cohort" in value for value in captions)
+    assert not any("2025-06-09" in value for value in captions)
+    assert not any(value.startswith("Peer comparison") for value in captions)
+    assert not any(value.startswith("Score context") for value in captions)
+    assert not any(
+        "instrument-aaa" in value or "AAA · Chart period" in value for value in captions
+    )
+    assert not any(
+        item.key is not None and "consolidation_interval" in item.key for item in app.selectbox
+    )
+    chart_key = app.session_state["recorded_chart_key"]
+    assert "instrument-bbb" in chart_key
+    assert "BBB" in chart_key
+    assert "instrument-aaa" not in chart_key
+
+
+def test_consolidation_selection_defaults_to_latest_and_does_not_change_chart_period() -> None:
     from market_data.domain.consolidation import (
         ConsolidationInterval,
         ConsolidationResult,
@@ -407,25 +791,21 @@ def test_consolidation_selection_defaults_to_latest_and_does_not_change_chart_pe
 
     app = AppTest.from_function(app_script, args=(result,)).run()
     assert not app.exception
-    interval_picker = app.selectbox("test.stock_detail.consolidation_interval")
-    assert interval_picker.value == 0
-    assert len(interval_picker.options) == 2
-    assert interval_picker.options[0].startswith("Latest")
-    assert any(latest.start_session.isoformat() in item.value for item in app.caption)
-    chart_spec = json.loads(app.get("vega_lite_chart")[0].proto.spec)
-    assert any(
-        layer["mark"]["type"] == "rect" for layer in chart_spec["vconcat"][0]["layer"]
-    )
-
-    app = interval_picker.select(1).run()
-    assert not app.exception
+    assert not any("consolidation_interval" in item.key for item in app.selectbox)
+    assert [option for option in app.selectbox("test.stock_detail.chart_range").options] == [
+        "1m",
+        "3m",
+        "6m",
+        "12m",
+        "18m",
+        "24m",
+    ]
     assert app.selectbox("test.stock_detail.chart_range").value == "6m"
-    assert any("outside the visible chart period" in item.value for item in app.info)
-    chart_spec = json.loads(app.get("vega_lite_chart")[0].proto.spec)
-    assert not any(
-        layer["mark"]["type"] == "rect"
-        for layer in chart_spec["vconcat"][0].get("layer", [])
-    )
+    assert app.get("vega_lite_chart") or app.get("arrow_vega_lite_chart")
+    rendered = _rendered(app)
+    assert "none detected" not in rendered.lower()
+    assert "insufficient evidence" not in rendered.lower()
+    assert latest.start_session.isoformat() not in rendered
 
 
 @pytest.mark.parametrize(
@@ -506,11 +886,12 @@ def test_consolidation_distinguishes_no_interval_from_insufficient_evidence(
     app = AppTest.from_function(app_script, args=(detector_result,)).run()
 
     assert not app.exception
-    messages = app.info if message_kind == "info" else app.warning
-    assert any(message in item.value for item in messages)
-    assert not any(
-        item.key == "test.stock_detail.consolidation_interval" for item in app.selectbox
-    )
+    rendered = _rendered(app)
+    assert message_kind in {"info", "warning"}
+    assert message not in rendered
+    assert "none detected" not in rendered.lower()
+    assert not any(item.key == "test.stock_detail.consolidation_interval" for item in app.selectbox)
+    assert app.get("vega_lite_chart") or app.get("arrow_vega_lite_chart")
 
 
 def test_company_evidence_controls_render_research_provenance_independently() -> None:
@@ -570,11 +951,10 @@ def test_company_evidence_controls_render_research_provenance_independently() ->
 
     app = AppTest.from_function(app_script).run()
     assert not app.exception
-    assert any(button.label == "Load financial evidence" for button in app.button)
+    assert not any(button.label == "Load financial evidence" for button in app.button)
     assert any(button.label == "Load stored business and moat claims" for button in app.button)
     assert any(
-        "Synthetic management-reported subscription revenue" in item.value
-        for item in app.markdown
+        "Synthetic management-reported subscription revenue" in item.value for item in app.markdown
     )
     assert any("management_claim" in item.value for item in app.caption)
     assert any("Business / Revenue model" in item.value for item in app.caption)
@@ -768,6 +1148,7 @@ def test_financial_history_shows_verified_size_eight_quarters_and_data_states() 
             association.exchange,
             association.trading_currency,
         )
+
         render_stock_detail(
             selection,
             build_stock_chart_evidence(
@@ -781,11 +1162,11 @@ def test_financial_history_shows_verified_size_eight_quarters_and_data_states() 
             dark_mode=False,
             on_return=lambda: None,
             financial_evidence=result,
-            on_load_financial=lambda: None,
         )
 
     app = AppTest.from_function(app_script).run()
     assert not app.exception
+    assert not any(button.label == "Load financial evidence" for button in app.button)
     rendered = "\n".join(
         [item.value for item in app.markdown]
         + [item.value for item in app.caption]
@@ -808,9 +1189,12 @@ def test_member_detail_does_not_use_unfiltered_batch_history(
 ) -> None:
     class PartialProvider(DailyProvider):
         def fetch_daily_history(
-            self, symbols: tuple[str, ...], *, start: date, end: date, force: bool = False
+            self, symbols: tuple[str, ...], *, start: date, end: date, force: bool = False,
+            context: tuple[object, ...] = (), intent: str = "acquire",
         ) -> dict[str, pd.DataFrame]:
-            history = super().fetch_daily_history(symbols, start=start, end=end, force=force)
+            history = super().fetch_daily_history(
+                symbols, start=start, end=end, force=force, context=context, intent=intent
+            )
             for symbol in ("AAA", "BBB"):
                 if symbol in history:
                     history[symbol][missing] = float("nan")
@@ -829,10 +1213,1146 @@ def test_member_detail_does_not_use_unfiltered_batch_history(
     assert sum(item.value == f"{missing_label} unavailable" for item in app.caption) == 2
     app = _select_stock(app, "instrument-aaa")
     assert not app.exception
-    assert not app.get("vega_lite_chart")
-    assert not app.get("arrow_vega_lite_chart")
-    assert any(
-        button.label == "Load continuity-filtered history" for button in app.button
+    assert any(f"{missing_label}: Insufficient" in item.value for item in app.caption)
+    assert not any(
+        button.label
+        in {
+            "Load continuity-filtered history",
+            "Refresh continuity-filtered history",
+        }
+        for button in app.button
     )
-    assert any(item.value == "Price: Unavailable" for item in app.caption)
-    assert any(item.value == "Volume: Unavailable" for item in app.caption)
+
+
+def test_detail_shows_every_window_and_subtle_pillar_thresholds() -> None:
+    from market_data.domain.consolidation import ConsolidationResult, ConsolidationWindow
+
+    window = ConsolidationWindow(
+        "1.5y",
+        date(2025, 4, 23),
+        date(2026, 10, 23),
+        "does_not_qualify",
+        (),
+        range_pct=12.0,
+        drift_pct=9.0,
+        industry_median_range_pct=6.0,
+    )
+    short = ConsolidationWindow(
+        "3m",
+        date(2026, 7, 23),
+        date(2026, 10, 23),
+        "qualifies",
+        (),
+        range_pct=4.0,
+        drift_pct=1.0,
+        industry_median_range_pct=6.0,
+        lower=90.0,
+        upper=110.0,
+    )
+    missing = ConsolidationWindow(
+        "1w",
+        date(2026, 10, 16),
+        date(2026, 10, 23),
+        "insufficient",
+        ("history_too_short",),
+    )
+    result = ConsolidationResult(
+        "instrument",
+        "industry-range-windows-v1",
+        date(2026, 10, 23),
+        "fixture",
+        "sufficient",
+        (),
+        windows=(missing, short, window),
+        screening_state="none_detected",
+    )
+    from tests.company_evidence_helpers import verified_association
+
+    association = verified_association(
+        instrument_id="instrument",
+        provider_symbol="AAA",
+        exchange="NASDAQ",
+        trading_currency="USD",
+    )
+    evidence = _evidence_result(
+        association,
+        (
+            _observation(association, "gross_margin", date(2026, 3, 31), value=0.70),
+            _observation(association, "revenue", date(2026, 3, 31), value=12.0, unit="USD"),
+        ),
+        failures=("Quarterly statement failed",),
+        state="partial",
+    )
+    scorecard = _peer_scorecard("instrument")
+
+    def app_script(result, evidence, scorecard) -> None:
+        from datetime import date
+
+        import pandas as pd
+
+        from market_data.domain.stock_chart import build_stock_chart_evidence
+        from market_data.domain.stock_selection import MembershipEntry
+        from market_leadership.ui.components.stock_detail import render_stock_detail
+
+        history = pd.DataFrame(
+            {
+                "open": [100.0, 101.0],
+                "high": [102.0, 103.0],
+                "low": [99.0, 100.0],
+                "close": [101.0, 102.0],
+                "volume": [1000.0, 1000.0],
+            },
+            index=pd.bdate_range(end="2026-10-23", periods=2),
+        )
+        member = MembershipEntry(
+            "instrument",
+            "company",
+            "AAA",
+            "Alpha",
+            "NASDAQ",
+            "USD",
+            "sector",
+            "Sector",
+            "industry",
+            "Industry",
+            date(2020, 1, 1),
+            None,
+        )
+        render_stock_detail(
+            member,
+            build_stock_chart_evidence(
+                "instrument",
+                history,
+                as_of=date(2026, 10, 23),
+                consolidation_result=result,
+            ),
+            scorecard=scorecard,  # type: ignore[arg-type]
+            score_state="available",
+            score_reason=None,
+            dark_mode=False,
+            on_return=lambda: None,
+            financial_evidence=evidence,  # type: ignore[arg-type]
+            widget_key_prefix="test.stock_detail.",
+        )
+
+    app = AppTest.from_function(app_script, args=(result, evidence, scorecard)).run()
+    assert not app.exception
+    rendered = _rendered(app)
+    assert "does not qualify" not in rendered
+    assert "none detected" not in rendered.lower()
+    assert "insufficient evidence" not in rendered.lower()
+    headings = [item.value for item in app.subheader]
+    assert "Company score" in headings
+    assert "Fundamental pillars" not in headings
+    assert "Peer scorecard" not in headings
+    assert "Company profile" in headings
+    assert "Gross margin 70.0%" in rendered
+    assert "percent" in rendered
+    assert "2026-03-31" in rendered
+    assert "0% scores 0; 70% scores full points" in rendered
+    assert "1 of 4 facts" in rendered
+    assert "not a recommendation" in rendered
+    assert "Quarter ended 2026-03-31" in rendered
+    assert "Quarterly statement failed" in rendered
+    assert app.get("vega_lite_chart") or app.get("arrow_vega_lite_chart")
+    assert not any(item.key == "test.stock_detail.consolidation_interval" for item in app.selectbox)
+    assert "market regime" not in rendered.lower()
+    assert "trial" not in rendered.lower()
+
+
+def _rendered(app: AppTest) -> str:
+    return "\n".join(
+        [item.value for item in app.markdown]
+        + [item.value for item in app.caption]
+        + [item.value for item in app.warning]
+        + [item.value for item in app.info]
+    )
+
+
+def _observation(
+    association: object,
+    metric_key: str,
+    period: date,
+    *,
+    value: float | None,
+    origin: str = "derived",
+    basis: str = "quarterly",
+    state: str = "available",
+    unit: str = "ratio",
+    currency: str | None = None,
+    reason: str | None = None,
+) -> object:
+    from datetime import UTC, datetime
+    from hashlib import sha256
+
+    from market_data.domain.company_evidence import EvidenceProvenance, FinancialObservation
+
+    captured_at = datetime(2026, 4, 2, 12, tzinfo=UTC)
+    return FinancialObservation(
+        observation_id=f"{metric_key}:{period.isoformat()}:{state}",
+        association_id=association.association_id,  # type: ignore[attr-defined]
+        metric_key=metric_key,
+        value=value,
+        unit=unit,
+        currency=currency,
+        source_scale=1.0,
+        period_start=None,
+        period_end=period,
+        basis=basis,  # type: ignore[arg-type]
+        origin=origin,  # type: ignore[arg-type]
+        definition=f"Display fixture for {metric_key}",
+        derivation_input_ids=(),
+        provenance=EvidenceProvenance(
+            source_id="yfinance",
+            provider_id="yfinance",
+            assessment_fingerprint="a" * 64,
+            source_url=None,
+            locator=metric_key,
+            publication_date=None,
+            publication_precision="unknown",
+            observed_at=captured_at,
+            period_start=None,
+            period_end=period,
+            payload_sha256=sha256(metric_key.encode()).hexdigest(),
+            schema_revision="company-evidence-1",
+            limitations=(),
+        ),
+        state=state,  # type: ignore[arg-type]
+        reason=reason,
+    )
+
+
+def _evidence_result(
+    association: object,
+    observations: tuple[object, ...],
+    *,
+    failures: tuple[str, ...] = (),
+    state: str = "partial",
+    association_state: str = "verified",
+) -> object:
+    from datetime import UTC, datetime
+
+    from market_data.domain.company_evidence import CompanyEvidenceOutcome
+    from market_leadership.application.load_company_evidence import CompanyEvidenceLoadResult
+
+    captured_at = datetime(2026, 4, 2, 12, tzinfo=UTC)
+    verified = association if association_state == "verified" else None
+    outcome = CompanyEvidenceOutcome(
+        state=state,  # type: ignore[arg-type]
+        observations=observations,  # type: ignore[arg-type]
+        claims=(),
+        failures=failures,
+        started_at=captured_at,
+        captured_at=captured_at,
+        completed_at=captured_at,
+        association_state=association_state,  # type: ignore[arg-type]
+        association_reason=None,
+        verified_association=verified,  # type: ignore[arg-type]
+    )
+    return CompanyEvidenceLoadResult(association, outcome, None)  # type: ignore[arg-type]
+
+
+def _selection(association: object) -> object:
+    from market_data.domain.stock_selection import StockIdentitySelection
+
+    return StockIdentitySelection(
+        association.instrument_id,  # type: ignore[attr-defined]
+        association.company_id,  # type: ignore[attr-defined]
+        association.region_id,  # type: ignore[attr-defined]
+        "Synthetic issuer",
+        association.listing_id,  # type: ignore[attr-defined]
+        association.provider_symbol,  # type: ignore[attr-defined]
+        association.exchange,  # type: ignore[attr-defined]
+        association.trading_currency,  # type: ignore[attr-defined]
+    )
+
+
+def _detail_chart(instrument_id: str, *, empty: bool = False) -> object:
+    from market_data.domain.stock_chart import build_stock_chart_evidence
+
+    if empty:
+        history = pd.DataFrame(columns=["close", "volume"])
+    else:
+        history = pd.DataFrame(
+            {"close": [10.0, 11.0], "volume": [100.0, float("nan")]},
+            index=pd.date_range("2026-04-01", periods=2),
+        )
+    return build_stock_chart_evidence(instrument_id, history, as_of=date(2026, 4, 2))
+
+
+def _peer_scorecard(instrument_id: str) -> object:
+    from market_data.domain.peer_scores import BlockPeerScore, MetricPeerScore, PeerScorecard
+
+    metric = MetricPeerScore("metric", 1.0, 75.0, 5, "available")
+    block = BlockPeerScore("Quality", 75.0, "available", (metric,))
+    growth = BlockPeerScore("Growth", 61.0, "available", (metric,))
+    cash_flow = BlockPeerScore("Cash Flow", 42.0, "available", (metric,))
+    return PeerScorecard(instrument_id, block, growth, cash_flow)
+
+
+def test_chart_host_stays_inside_its_column_and_stacks_above_the_scorecard() -> None:
+    def app_script() -> None:
+        from market_leadership.ui.components.stock_detail import render_stock_detail
+        from tests.app.test_stock_detail import _detail_chart, _peer_scorecard, _selection
+        from tests.company_evidence_helpers import verified_association
+
+        association = verified_association()
+        render_stock_detail(
+            _selection(association),  # type: ignore[arg-type]
+            _detail_chart(association.instrument_id),  # type: ignore[arg-type]
+            scorecard=_peer_scorecard(association.instrument_id),  # type: ignore[arg-type]
+            score_state="available",
+            score_reason=None,
+            dark_mode=False,
+            on_return=lambda: None,
+        )
+
+    app = AppTest.from_function(app_script).run()
+    assert not app.exception
+    html = "\n".join(element.proto.body for element in app.get("html"))
+    host = ".st-key-market_leadership_stock_detail_price_chart_host"
+    row = ".st-key-market_leadership_stock_detail_chart_score_row"
+    assert host in html
+    host_rule = html[html.index(host) : html.index(host) + 180]
+    assert "max-width: 100%" in host_rule
+    assert "min-width: 0" in host_rule
+    assert "overflow: hidden" in host_rule
+    assert row in html
+    row_style = html[html.index(row) :]
+    assert "min-width: 0" in row_style
+    row_block = (
+        f'{row} > [data-testid="stLayoutWrapper"] > [data-testid="stHorizontalBlock"]'
+    )
+    outside_media = row_style[: row_style.index("@media (max-width: 640px)")]
+    assert row_block in outside_media
+    assert "gap: 16px" in outside_media
+    assert "max-width: 100%" in outside_media
+    assert '[data-testid="stVegaLiteChart"]' in html
+    assert ".vega-embed" in html
+    media_starts = []
+    cursor = 0
+    marker = "@media (max-width: 640px)"
+    while (found := html.find(marker, cursor)) != -1:
+        media_starts.append(found)
+        cursor = found + len(marker)
+    stacked = [
+        html[start : start + 1600]
+        for start in media_starts
+        if row in html[start : start + 1600]
+    ]
+    assert stacked
+    assert "grid-row: 1" in stacked[0]
+    assert "grid-row: 2" in stacked[0]
+    assert f'{row} > [data-testid="stLayoutWrapper"]' in stacked[0]
+    assert any(item.value == "Company score" for item in app.subheader)
+    assert any(item.value == "Price and volume" for item in app.subheader)
+
+
+def _block_text(node: object) -> str:
+    value = getattr(node, "value", None)
+    parts = [value] if isinstance(value, str) else []
+    children = getattr(node, "children", None)
+    if isinstance(children, dict):
+        parts.extend(_block_text(child) for child in children.values())
+    return "\n".join(part for part in parts if part)
+
+
+def test_financial_text_stays_outside_the_chart_host() -> None:
+    def app_script() -> None:
+        from datetime import date
+
+        from market_leadership.ui.components.stock_detail import render_stock_detail
+        from tests.app.test_stock_detail import (
+            _detail_chart,
+            _evidence_result,
+            _observation,
+            _selection,
+        )
+        from tests.company_evidence_helpers import verified_association
+
+        association = verified_association()
+        observations = (
+            _observation(
+                association,
+                "revenue",
+                date(2026, 3, 31),
+                value=100.0,
+                origin="source_supplied",
+                unit="currency",
+                currency="USD",
+            ),
+            _observation(
+                association,
+                "market_capitalization",
+                date(2026, 4, 2),
+                value=1_000_000_000.0,
+                origin="source_supplied",
+                basis="unknown",
+                unit="currency",
+                currency="USD",
+            ),
+        )
+        render_stock_detail(
+            _selection(association),  # type: ignore[arg-type]
+            _detail_chart(association.instrument_id, empty=True),  # type: ignore[arg-type]
+            scorecard=None,
+            score_state="error",
+            score_reason="Score acquisition failed.",
+            dark_mode=False,
+            on_return=lambda: None,
+            financial_evidence=_evidence_result(association, observations),  # type: ignore[arg-type]
+        )
+
+    app = AppTest.from_function(app_script).run()
+    assert not app.exception
+    rendered = _block_text(app.main)
+    assert rendered.index("Company score") < rendered.index("Company size")
+    assert rendered.index("Company size") < rendered.index(
+        "Quarterly fundamentals — latest eight periods"
+    )
+    host = next(
+        element
+        for element in app.get("container")
+        if getattr(element, "key", None) == "market_leadership_stock_detail_price_chart_host"
+    )
+    host_text = _block_text(host)
+    assert "Company size" not in host_text
+    assert "Quarterly fundamentals — latest eight periods" not in host_text
+    assert "Price: Unavailable" in rendered or "price: unavailable" in rendered.lower()
+    html = "\n".join(element.proto.body for element in app.get("html"))
+    assert "gap: 16px" in html
+    assert "Company size" in rendered
+    assert "Quarterly fundamentals — latest eight periods" in rendered
+
+
+@pytest.mark.parametrize(
+    ("state", "message"),
+    [
+        ("insufficient", "Consolidation evidence is insufficient"),
+        ("sufficient", "No qualifying consolidation interval was found"),
+    ],
+)
+def test_consolidation_text_stays_above_and_outside_the_chart_host(
+    state: Literal["sufficient", "insufficient"],
+    message: str,
+) -> None:
+    from market_data.domain.consolidation import ConsolidationResult
+
+    def app_script(result) -> None:
+        from datetime import date
+
+        import pandas as pd
+
+        from market_data.domain.stock_chart import build_stock_chart_evidence
+        from market_data.domain.stock_selection import MembershipEntry
+        from market_leadership.ui.components.stock_detail import render_stock_detail
+
+        history = pd.DataFrame(
+            {"close": [10.0, 11.0, 12.0], "volume": [100.0, 110.0, 120.0]},
+            index=pd.date_range("2026-10-21", periods=3),
+        )
+        member = MembershipEntry(
+            "instrument",
+            "company",
+            "AAA",
+            "Alpha",
+            "NASDAQ",
+            "USD",
+            "sector",
+            "Sector",
+            "industry",
+            "Industry",
+            date(2020, 1, 1),
+            None,
+        )
+        render_stock_detail(
+            member,
+            build_stock_chart_evidence(
+                "instrument",
+                history,
+                as_of=date(2026, 10, 23),
+                consolidation_result=result,
+            ),
+            scorecard=None,
+            score_state="not_loaded",
+            score_reason=None,
+            dark_mode=False,
+            on_return=lambda: None,
+            widget_key_prefix="test.stock_detail.",
+        )
+
+    result = ConsolidationResult(
+        "instrument",
+        "quiet-sideways-v1",
+        date(2026, 10, 23),
+        "synthetic",
+        state,
+        ("history_too_short",) if state == "insufficient" else (),
+        (),
+        date(2026, 10, 23),
+        None,
+        None,
+        None,
+        None,
+        None,
+        None,
+    )
+    app = AppTest.from_function(app_script, args=(result,)).run()
+    assert not app.exception
+    markers = _flow_markers(app.main)
+    assert "HOST" in markers
+    assert message not in "\n".join(markers)
+    assert "Consolidation detection" not in markers
+    host = next(
+        element
+        for element in app.get("container")
+        if getattr(element, "key", None) == "test_stock_detail_price_chart_host"
+    )
+    host_text = _block_text(host)
+    assert "Consolidation detection" not in host_text
+    assert message not in host_text
+    html = "\n".join(element.proto.body for element in app.get("html"))
+    assert "gap: 16px" in html
+
+
+def _flow_markers(node: object) -> list[str]:
+    markers: list[str] = []
+    key = getattr(node, "key", None)
+    if key == "test_stock_detail_price_chart_host":
+        markers.append("HOST")
+    value = getattr(node, "value", None)
+    if isinstance(value, str):
+        markers.append(value)
+    children = getattr(node, "children", None)
+    if isinstance(children, dict):
+        for child in children.values():
+            markers.extend(_flow_markers(child))
+    return markers
+
+
+def test_detail_open_shows_profile_size_and_eight_quarters_without_financial_action() -> None:
+    def app_script() -> None:
+        from datetime import date
+
+        from market_leadership.ui.components.stock_detail import render_stock_detail
+        from tests.app.test_stock_detail import (
+            _detail_chart,
+            _evidence_result,
+            _observation,
+            _selection,
+        )
+        from tests.company_evidence_helpers import verified_association
+
+        association = verified_association()
+        periods = (
+            date(2024, 3, 31),
+            date(2024, 6, 30),
+            date(2024, 9, 30),
+            date(2024, 12, 31),
+            date(2025, 3, 31),
+            date(2025, 6, 30),
+            date(2025, 9, 30),
+            date(2025, 12, 31),
+            date(2026, 3, 31),
+        )
+        observations = [
+            _observation(
+                association,
+                "revenue",
+                period,
+                value=100.0,
+                origin="source_supplied",
+                unit="currency",
+                currency="USD",
+            )
+            for period in periods
+        ]
+        observations.append(
+            _observation(
+                association,
+                "market_capitalization",
+                date(2026, 4, 2),
+                value=1_000_000_000.0,
+                origin="source_supplied",
+                basis="unknown",
+                unit="currency",
+                currency="USD",
+            )
+        )
+        render_stock_detail(
+            _selection(association),  # type: ignore[arg-type]
+            _detail_chart(association.instrument_id),  # type: ignore[arg-type]
+            scorecard=None,
+            score_state="unavailable",
+            score_reason="No controlled peer cohort.",
+            dark_mode=False,
+            on_return=lambda: None,
+            financial_evidence=_evidence_result(  # type: ignore[arg-type]
+                association, tuple(observations)
+            ),
+        )
+
+    app = AppTest.from_function(app_script).run()
+    assert not app.exception
+    rendered = _rendered(app)
+    assert not any(button.label == "Load financial evidence" for button in app.button)
+    assert any(item.value == "Company profile" for item in app.subheader)
+    assert "Listing identity SYNTHETIC · NASDAQ ·" in rendered
+    assert "Sector: Unavailable" in rendered
+    assert "Industry: Unavailable" in rendered
+    assert "Market capitalization: 1,000,000,000 USD · As of 2026-04-02" in rendered
+    assert "latest eight periods" in rendered
+    assert rendered.index("2026-03-31") < rendered.index("2025-12-31")
+    assert "2024-03-31" not in rendered
+    assert any(item.value == "Company score" for item in app.subheader)
+    assert "Company score is unavailable" in rendered
+    assert "Company score 0" not in rendered
+    assert app.get("vega_lite_chart") or app.get("arrow_vega_lite_chart")
+
+
+def test_profile_quarterly_chart_and_score_failures_stay_visible() -> None:
+    def app_script() -> None:
+        from datetime import date
+
+        from market_leadership.ui.components.stock_detail import render_stock_detail
+        from tests.app.test_stock_detail import (
+            _detail_chart,
+            _evidence_result,
+            _observation,
+            _selection,
+        )
+        from tests.company_evidence_helpers import verified_association
+
+        association = verified_association()
+        observations = (
+            _observation(
+                association,
+                "revenue",
+                date(2026, 3, 31),
+                value=250.0,
+                origin="source_supplied",
+                unit="currency",
+                currency="USD",
+            ),
+        )
+        render_stock_detail(
+            _selection(association),  # type: ignore[arg-type]
+            _detail_chart(association.instrument_id, empty=True),  # type: ignore[arg-type]
+            scorecard=None,
+            score_state="error",
+            score_reason="Score request failed.",
+            dark_mode=False,
+            on_return=lambda: None,
+            financial_evidence=_evidence_result(  # type: ignore[arg-type]
+                association,
+                observations,
+                failures=("Company profile evidence is unavailable",),
+            ),
+        )
+
+    app = AppTest.from_function(app_script).run()
+    assert not app.exception
+    rendered = _rendered(app)
+    assert "Listing identity SYNTHETIC · NASDAQ ·" in rendered
+    assert "Company profile evidence is unavailable" in rendered
+    assert "Revenue: 250" in rendered
+    assert "Score request failed." not in rendered
+    assert any(item.value == "Company score" for item in app.subheader)
+    assert "Company score is unavailable" in rendered
+    assert not (app.get("vega_lite_chart") or app.get("arrow_vega_lite_chart"))
+
+
+@pytest.mark.parametrize(
+    "failed_path",
+    ["chart", "score", "profile", "quarterly"],
+    ids=[
+        "chart_failure_does_not_hide",
+        "score_failure_does_not_hide",
+        "profile_failure_does_not_hide",
+        "quarterly_failure_does_not_hide",
+    ],
+)
+def test_one_path_failure_does_not_hide_the_other_three(failed_path: str) -> None:
+    def app_script(path: str) -> None:
+        from datetime import date
+
+        from market_leadership.ui.components.stock_detail import render_stock_detail
+        from tests.app.test_stock_detail import (
+            _detail_chart,
+            _evidence_result,
+            _observation,
+            _peer_scorecard,
+            _selection,
+        )
+        from tests.company_evidence_helpers import verified_association
+
+        association = verified_association()
+        observations = []
+        failures: list[str] = []
+        if path == "profile":
+            failures.append("Company profile evidence is unavailable")
+        else:
+            observations.append(
+                _observation(
+                    association,
+                    "market_capitalization",
+                    date(2026, 4, 2),
+                    value=1_000_000_000.0,
+                    origin="source_supplied",
+                    basis="unknown",
+                    unit="currency",
+                    currency="USD",
+                )
+            )
+        if path == "quarterly":
+            failures.append("Quarterly history could not be loaded")
+        else:
+            observations.append(
+                _observation(
+                    association,
+                    "revenue",
+                    date(2026, 3, 31),
+                    value=250.0,
+                    origin="source_supplied",
+                    unit="currency",
+                    currency="USD",
+                )
+            )
+        render_stock_detail(
+            _selection(association),  # type: ignore[arg-type]
+            _detail_chart(association.instrument_id, empty=path == "chart"),  # type: ignore[arg-type]
+            scorecard=None if path == "score" else _peer_scorecard(association.instrument_id),  # type: ignore[arg-type]
+            score_state="error" if path == "score" else "available",
+            score_reason="Score request failed." if path == "score" else None,
+            dark_mode=False,
+            on_return=lambda: None,
+            financial_evidence=_evidence_result(  # type: ignore[arg-type]
+                association,
+                tuple(observations),
+                failures=tuple(failures),
+            ),
+        )
+
+    app = AppTest.from_function(app_script, args=(failed_path,)).run()
+    assert not app.exception
+    rendered = _rendered(app)
+    charts = app.get("vega_lite_chart") or app.get("arrow_vega_lite_chart")
+    profile_failure = "Company profile evidence is unavailable"
+    quarterly_failure = "Quarterly history could not be loaded"
+    assert "Score request failed." not in rendered
+    assert "75.0" not in rendered
+    assert any(item.value == "Company score" for item in app.subheader)
+    if failed_path == "chart":
+        assert "Price: Unavailable" in rendered
+        assert not charts
+    else:
+        assert "Price: Unavailable" not in rendered
+        assert charts
+    if failed_path == "profile":
+        assert profile_failure in rendered
+    else:
+        assert profile_failure not in rendered
+        assert "Market capitalization:" in rendered
+    if failed_path == "quarterly":
+        assert quarterly_failure in rendered
+        assert "Revenue: 0" not in rendered
+        assert "Revenue: 250" not in rendered
+    else:
+        assert quarterly_failure not in rendered
+        assert "Revenue:" in rendered
+
+
+def test_other_issuer_facts_are_not_rendered_when_profile_is_unavailable() -> None:
+    def app_script() -> None:
+        from datetime import date
+
+        from market_leadership.ui.components.stock_detail import render_stock_detail
+        from tests.app.test_stock_detail import (
+            _detail_chart,
+            _evidence_result,
+            _observation,
+            _selection,
+        )
+        from tests.company_evidence_helpers import verified_association
+
+        selected = verified_association(
+            instrument_id="instrument-selected",
+            listing_id="listing-selected",
+        )
+        other = verified_association(instrument_id="instrument-other", listing_id="listing-other")
+        foreign_revenue = _observation(
+            other,
+            "revenue",
+            date(2026, 3, 31),
+            value=424242.0,
+            origin="source_supplied",
+            unit="currency",
+            currency="USD",
+        )
+        foreign_cap = _observation(
+            other,
+            "market_capitalization",
+            date(2026, 4, 2),
+            value=777_000_000.0,
+            origin="source_supplied",
+            basis="unknown",
+            unit="currency",
+            currency="USD",
+        )
+        render_stock_detail(
+            _selection(selected),  # type: ignore[arg-type]
+            _detail_chart(selected.instrument_id),  # type: ignore[arg-type]
+            scorecard=None,
+            score_state="unavailable",
+            score_reason=None,
+            dark_mode=False,
+            on_return=lambda: None,
+            financial_evidence=_evidence_result(  # type: ignore[arg-type]
+                other,
+                (foreign_revenue, foreign_cap),
+                state="complete",
+            ),
+        )
+
+    app = AppTest.from_function(app_script).run()
+    assert not app.exception
+    rendered = _rendered(app)
+    assert "Listing identity SYNTHETIC · NASDAQ · listing-selected" in rendered
+    assert "424,242" not in rendered
+    assert "777,000,000" not in rendered
+    assert "Market capitalization: Unavailable" in rendered
+    assert "does not match the selected listing" in rendered
+    assert app.get("vega_lite_chart") or app.get("arrow_vega_lite_chart")
+
+
+def test_reviewed_association_requests_eight_quarters_without_research_action(
+    tmp_path: Path,
+) -> None:
+    def app_script(evidence_root: str) -> None:
+        from datetime import date
+        from pathlib import Path
+
+        import streamlit as st
+
+        import market_leadership.bootstrap as bootstrap
+        from market_data.company_evidence import CompanyEvidenceFiles
+        from market_leadership.config import Settings
+        from market_leadership.ui.components.company_evidence import (
+            render_company_evidence_controls,
+        )
+        from tests.company_evidence_helpers import (
+            financial_assessment,
+            research_assessment,
+            verified_association,
+        )
+
+        recorded: list[tuple[str, int]] = []
+
+        def fake_load(request: object, _snapshot: object) -> None:
+            recorded.append((request.scope, request.history_window))  # type: ignore[attr-defined]
+            return None
+
+        bootstrap.load_selected_company_evidence = fake_load  # type: ignore[assignment]
+        root = Path(evidence_root)
+        association = verified_association()
+        store = CompanyEvidenceFiles(root)
+        store.save_association(association, expected_revision=None)
+        store.save_source_assessment(financial_assessment(), expected_revision=None)
+        store.save_source_assessment(research_assessment(), expected_revision=None)
+        settings = Settings(
+            default_provider="yfinance",
+            massive_available=False,
+            market_data_cache_path=str(root / "cache"),
+            source_cache_path=str(root / "source"),
+            provider_ids=("yfinance",),
+            provider_priorities=(),
+            retry_limit=2,
+            company_evidence_root=str(root),
+        )
+        render_company_evidence_controls(
+            None,  # type: ignore[arg-type]
+            settings,
+            instrument_id=association.instrument_id,
+            listing_id=association.listing_id,
+            region_id=association.region_id,
+            as_of=date(2026, 4, 2),
+            state_prefix="test.evidence.",
+        )
+        st.session_state["recorded_evidence_requests"] = recorded
+
+    app = AppTest.from_function(app_script, args=(str(tmp_path),)).run()
+    assert not app.exception, app.exception
+    assert app.session_state["recorded_evidence_requests"] == [("financial", 8)]
+    assert any(
+        button.label == "Load stored business and moat claims" for button in app.button
+    ) or any("Choose a reviewed disclosure source" in item.value for item in app.info)
+
+
+def test_derived_and_valuation_display_keeps_period_origin_and_snapshot_labels() -> None:
+    def app_script() -> None:
+        from datetime import date
+
+        from market_leadership.ui.components.stock_detail import render_stock_detail
+        from tests.app.test_stock_detail import (
+            _detail_chart,
+            _evidence_result,
+            _observation,
+            _peer_scorecard,
+            _selection,
+        )
+        from tests.company_evidence_helpers import verified_association
+
+        association = verified_association()
+        period = date(2026, 3, 31)
+        snapshot_date = date(2026, 4, 2)
+        derived = (
+            ("sales_yoy", 0.12, "available", None),
+            ("eps_yoy", None, "insufficient", "Prior diluted EPS is not positive"),
+            ("gross_margin", 0.4, "available", None),
+            ("operating_margin", 0.1, "available", None),
+            ("net_margin", 0.05, "available", None),
+            ("fcf_margin", 0.08, "available", None),
+            ("current_ratio", 1.5, "available", None),
+            ("debt_to_equity", 0.8, "available", None),
+            ("roce", 0.2, "available", None),
+            ("roe", None, "insufficient", "Opening equity is unavailable"),
+        )
+        observations = [
+            _observation(
+                association,
+                key,
+                period,
+                value=value,
+                state=state,
+                reason=reason,
+                unit="ratio",
+            )
+            for key, value, state, reason in derived
+        ]
+        observations.append(
+            _observation(
+                association,
+                "revenue",
+                period,
+                value=100.0,
+                origin="source_supplied",
+                unit="currency",
+                currency="USD",
+            )
+        )
+        valuations = (
+            ("price_to_earnings", 22.5, "available"),
+            ("price_to_sales", 4.0, "available"),
+            ("ev_ebitda", 11.0, "available"),
+            ("fcf_yield", 0.03, "available"),
+        )
+        for key, value, state in valuations:
+            observations.append(
+                _observation(
+                    association,
+                    key,
+                    snapshot_date,
+                    value=value,
+                    state=state,
+                    basis="unknown",
+                    unit="ratio",
+                )
+            )
+        observations.append(
+            _observation(
+                association,
+                "price_to_earnings",
+                period,
+                value=99.0,
+                basis="quarterly",
+                unit="ratio",
+            )
+        )
+        render_stock_detail(
+            _selection(association),  # type: ignore[arg-type]
+            _detail_chart(association.instrument_id),  # type: ignore[arg-type]
+            scorecard=_peer_scorecard(association.instrument_id),  # type: ignore[arg-type]
+            score_state="available",
+            score_reason=None,
+            dark_mode=False,
+            on_return=lambda: None,
+            financial_evidence=_evidence_result(  # type: ignore[arg-type]
+                association, tuple(observations), state="complete"
+            ),
+        )
+
+    app = AppTest.from_function(app_script).run()
+    assert not app.exception, app.exception
+    lines = [item.value for item in app.markdown]
+    rendered = _rendered(app)
+
+    def line_for(label: str) -> str:
+        matches = [item for item in lines if item.startswith(label)]
+        assert matches, f"{label} missing from {lines}"
+        return matches[0]
+
+    for label in (
+        "Revenue YoY",
+        "Gross margin",
+        "Operating margin",
+        "Net margin",
+        "FCF margin",
+        "Current ratio",
+        "Debt-to-equity",
+        "ROCE",
+    ):
+        line = line_for(f"{label}:")
+        assert "2026-03-31" in line
+        assert "Derived" in line
+    eps_line = line_for("Diluted EPS YoY:")
+    assert "Unavailable" in eps_line
+    assert "Insufficient evidence" in eps_line
+    assert "2026-03-31" in eps_line
+    roe_line = line_for("Return on equity:")
+    assert "Unavailable" in roe_line
+    assert "2026-03-31" in roe_line
+    quarter_lines = [
+        item for item in lines if item.startswith("Revenue:") or "Quarter ended" in item
+    ]
+    assert all("P/E" not in item and "EV/EBITDA" not in item for item in quarter_lines)
+    assert "99.00x" not in rendered and "99.0x" not in rendered
+    for label in ("P/E:", "P/S:", "EV/EBITDA:", "FCF yield:"):
+        line = line_for(label)
+        assert "dated snapshot 2026-04-02" in line
+        assert "Derived" in line
+    assert any(item.value == "Company score" for item in app.subheader)
+    assert "Peer scorecard" not in rendered
+    assert "75.0" not in rendered
+    assert app.get("vega_lite_chart") or app.get("arrow_vega_lite_chart")
+
+
+def test_company_score_reading_shows_components_and_does_not_copy_reference_site() -> None:
+    from tests.company_evidence_helpers import verified_association
+
+    association = verified_association(instrument_id="instrument", listing_id="listing")
+    evidence = _evidence_result(
+        association,
+        (
+            _observation(association, "gross_margin", date(2026, 3, 31), value=0.70),
+            _observation(association, "operating_margin", date(2026, 3, 31), value=0.10),
+        ),
+        state="complete",
+    )
+
+    def app_script(evidence) -> None:
+        from datetime import date
+
+        import pandas as pd
+
+        from market_data.domain.stock_chart import build_stock_chart_evidence
+        from market_data.domain.stock_selection import MembershipEntry
+        from market_leadership.ui.components.stock_detail import render_stock_detail
+
+        history = pd.DataFrame(
+            {"close": [10.0, 11.0], "volume": [100.0, 110.0]},
+            index=pd.date_range("2026-03-30", periods=2),
+        )
+        member = MembershipEntry(
+            "instrument",
+            "company",
+            "AAA",
+            "Alpha",
+            "NASDAQ",
+            "USD",
+            "sector",
+            "Sector",
+            "industry",
+            "Industry",
+            date(2020, 1, 1),
+            None,
+        )
+        render_stock_detail(
+            member,
+            build_stock_chart_evidence("instrument", history, as_of=date(2026, 4, 2)),
+            scorecard=None,
+            score_state="unavailable",
+            score_reason=None,
+            dark_mode=False,
+            on_return=lambda: None,
+            financial_evidence=evidence,
+        )
+
+    app = AppTest.from_function(app_script, args=(evidence,)).run()
+    assert not app.exception
+    rendered = _rendered(app)
+    assert (
+        "Gross margin 70.0% · percent · 2026-03-31 · 0% scores 0; 70% scores full points"
+        in rendered
+    )
+    assert (
+        "Operating margin 10.0% · percent · 2026-03-31 · 0% scores 0; 30% scores full points"
+        in rendered
+    )
+    assert "1 of 4 facts" in rendered or "2 of 4 facts" in rendered
+    assert "not a recommendation" in rendered
+    for forbidden in ("Simply Wall St", "Snowflake", "Start your free trial", "mascot"):
+        assert forbidden.lower() not in rendered.lower()
+
+
+def test_score_history_is_beside_the_score_and_not_on_the_price_chart() -> None:
+    from tests.company_evidence_helpers import verified_association
+
+    association = verified_association(instrument_id="instrument", listing_id="listing")
+    evidence = _evidence_result(
+        association,
+        (_observation(association, "gross_margin", date(2026, 3, 31), value=0.70),),
+        state="complete",
+    )
+
+    def app_script(evidence) -> None:
+        from datetime import date
+
+        import pandas as pd
+
+        from market_data.domain.stock_chart import build_stock_chart_evidence
+        from market_data.domain.stock_selection import MembershipEntry
+        from market_leadership.ui.components.stock_detail import render_stock_detail
+
+        history = pd.DataFrame(
+            {"close": [10.0, 11.0], "volume": [100.0, 110.0]},
+            index=pd.date_range("2026-03-30", periods=2),
+        )
+        member = MembershipEntry(
+            "instrument",
+            "company",
+            "AAA",
+            "Alpha",
+            "NASDAQ",
+            "USD",
+            "sector",
+            "Sector",
+            "industry",
+            "Industry",
+            date(2020, 1, 1),
+            None,
+        )
+        render_stock_detail(
+            member,
+            build_stock_chart_evidence("instrument", history, as_of=date(2026, 4, 2)),
+            scorecard=None,
+            score_state="unavailable",
+            score_reason=None,
+            dark_mode=False,
+            on_return=lambda: None,
+            financial_evidence=evidence,
+            widget_key_prefix="test.stock_detail.",
+        )
+
+    app = AppTest.from_function(app_script, args=(evidence,)).run()
+    assert not app.exception
+    rendered = _rendered(app)
+    assert "Score history" in rendered
+    assert "2026-03-31:" in rendered
+    assert "Change: unavailable" in rendered
+    host = next(
+        element
+        for element in app.get("container")
+        if getattr(element, "key", None) == "test_stock_detail_price_chart_host"
+    )
+    assert "Score history" not in _block_text(host)
+    assert "Change:" not in _block_text(host)

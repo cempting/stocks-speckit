@@ -1,19 +1,135 @@
+from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Protocol
 
 import pandas as pd
 
+from market_data.catalog import CatalogReader, CatalogSnapshot
+from market_data.domain.catalog import Listing
+from market_data.domain.company_evidence import EvidenceUse, SourceAssessment
 from market_leadership.application.market_sessions import latest_completed_us_session
 from market_leadership.application.ports import (
     DataPointRequest,
     MarketDataProvider,
     MarketDataProviderCatalog,
+    PriceRequestContext,
+    PriceRequestIntent,
     ProviderCandidate,
     SelectionReason,
     select_provider,
 )
 from market_leadership.infrastructure.market_data_cache import CachedMarketDataProvider
+
+
+class PriceAssessmentAuthority(Protocol):
+    def list_source_assessments(self) -> tuple[SourceAssessment, ...]: ...
+
+
+def _catalog_listings(snapshot: CatalogSnapshot) -> tuple[Listing, ...]:
+    return (
+        *snapshot.listings,
+        *snapshot.regional_listings,
+        *(row.listing for row in snapshot.stocks if row.listing is not None),
+        *(listing for member in snapshot.catalog_members for listing in member.listings),
+    )
+
+
+class PriceRequestAuthority:
+    def __init__(
+        self,
+        catalog_entry: str | Path,
+        assessments: PriceAssessmentAuthority,
+        *,
+        utcnow: Callable[[], datetime] = lambda: datetime.now(UTC),
+    ) -> None:
+        self._catalog_entry = Path(catalog_entry)
+        self._assessments = assessments
+        self._utcnow = utcnow
+        self._reader = CatalogReader()
+
+    def validate(
+        self,
+        *,
+        provider_id: str,
+        symbols: tuple[str, ...],
+        contexts: tuple[PriceRequestContext, ...],
+    ) -> None:
+        if (
+            not symbols
+            or any(not symbol or symbol != symbol.strip().upper() for symbol in symbols)
+            or len(set(symbols)) != len(symbols)
+            or len(contexts) != len(symbols)
+        ):
+            raise ValueError("Price requests require unique symbols and their listing contexts")
+        now = self._utcnow()
+        if now.tzinfo is None or now.utcoffset() != UTC.utcoffset(None):
+            raise ValueError("Current price authority time must be UTC-aware")
+        snapshot = self._reader.read(self._catalog_entry)
+        listings = _catalog_listings(snapshot)
+        current_assessments = tuple(
+            item
+            for item in self._assessments.list_source_assessments()
+            if item.source_id == provider_id and item.role == "price"
+        )
+        if len(current_assessments) != 1:
+            raise PermissionError("One current reviewed price-source assessment is required")
+        for symbol, context in zip(symbols, contexts, strict=True):
+            matches = {
+                item for item in listings if item.listing_id == context.listing.listing_id
+            }
+            if len(matches) != 1:
+                raise ValueError("Current catalog must contain exactly one verified listing")
+            context.validate_for(
+                provider_id=provider_id,
+                symbol=symbol,
+                as_of=now.date(),
+                current_assessment=current_assessments[0],
+                current_mapping_revision=snapshot.catalog_revision,
+                current_listing=next(iter(matches)),
+                required_uses=("collection", "normalized_retention"),
+            )
+
+    def contexts_for(
+        self,
+        snapshot: CatalogSnapshot,
+        *,
+        provider_id: str,
+        symbols: tuple[str, ...],
+        as_of: date,
+        intended_uses: tuple[EvidenceUse, ...] = (
+            "collection", "normalized_retention", "display", "derived_use"
+        ),
+    ) -> tuple[PriceRequestContext, ...]:
+        assessments = tuple(
+            item
+            for item in self._assessments.list_source_assessments()
+            if item.source_id == provider_id and item.role == "price"
+        )
+        if len(assessments) != 1:
+            raise PermissionError("One current reviewed price-source assessment is required")
+        listings = _catalog_listings(snapshot)
+        contexts: list[PriceRequestContext] = []
+        for symbol in symbols:
+            matches = {
+                listing
+                for listing in listings
+                if listing.provider_symbol == symbol and listing.active_on(as_of)
+            }
+            if len(matches) != 1:
+                raise ValueError(f"Exactly one active verified listing is required for {symbol}")
+            contexts.append(
+                PriceRequestContext(
+                    listing=next(iter(matches)),
+                    mapping_revision=snapshot.catalog_revision,
+                    assessment=assessments[0],
+                    intended_uses=intended_uses,
+                )
+            )
+        result = tuple(contexts)
+        self.validate(provider_id=provider_id, symbols=symbols, contexts=result)
+        return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,15 +145,27 @@ class RequestMarketData:
         self,
         catalog: MarketDataProviderCatalog,
         source_cache_path: str | Path,
+        *,
+        catalog_entry: str | Path | None = None,
+        source_assessments: PriceAssessmentAuthority | None = None,
+        utcnow: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._catalog = catalog
         self._source_cache_path = Path(source_cache_path)
+        self._authority = (
+            PriceRequestAuthority(catalog_entry, source_assessments, utcnow=utcnow)
+            if catalog_entry is not None and source_assessments is not None
+            else None
+        )
 
     def execute(
         self,
         request: DataPointRequest,
         *,
         force: bool = False,
+        context: tuple[PriceRequestContext, ...] = (),
+        intent: str = "acquire",
+        expected_provider_id: str | None = None,
     ) -> RequestedMarketData:
         if request.data_point != "daily_history" or request.frequency != "1d":
             raise ValueError(
@@ -50,17 +178,30 @@ class RequestMarketData:
             request = replace(request, end=required_session)
         candidates = self._catalog.discover(request)
         selection = select_provider(candidates)
+        if (
+            expected_provider_id is not None
+            and selection.selected.provider_id != expected_provider_id
+        ):
+            raise RuntimeError(
+                "selected provider does not match the configured daily-history provider"
+            )
+        PriceRequestIntent(intent)
+        if self._authority is None:
+            raise ValueError("Current price identity and permission authority is required")
         cached_provider = CachedMarketDataProvider(
             selection.selected.provider,
             self._source_cache_path,
             alternatives=tuple(candidate.provider_id for candidate in selection.alternatives),
             selection_reason=selection.reason.value,
+            authority=self._authority,
         )
         result = cached_provider.fetch_daily_history(
             request.identifiers,
             start=request.start,
             end=request.end,
             force=force,
+            context=context,
+            intent=intent,
         )
         return RequestedMarketData(
             data=result,
@@ -82,6 +223,8 @@ class RequestedDailyHistoryProvider(MarketDataProvider):
         start: date,
         end: date,
         force: bool = False,
+        context: tuple[PriceRequestContext, ...] = (),
+        intent: str = "acquire",
     ) -> dict[str, pd.DataFrame]:
         requested = self._request_market_data.execute(
             DataPointRequest(
@@ -95,9 +238,8 @@ class RequestedDailyHistoryProvider(MarketDataProvider):
                 return_basis="adjusted",
             ),
             force=force,
+            context=context,
+            intent=intent,
+            expected_provider_id=self.provider_id,
         )
-        if requested.selected.provider_id != self.provider_id:
-            raise RuntimeError(
-                "selected provider does not match the configured daily-history provider"
-            )
         return requested.data

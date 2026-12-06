@@ -58,13 +58,18 @@ to be reweighted.
 
 The context required to interpret and compare a score:
 
-- Region, classification scope, industry, and effective membership date.
+- Region, classification scope, comparison level (`industry` or explicitly permitted `sector`),
+  verified comparison node, and effective membership date.
 - Complete eligible cohort identity and cohort fingerprint.
 - Common information cutoff and financial observation basis.
 - Scoring rules revision and source/fact fingerprint where available.
 
-A value from a different cohort, cutoff, or incompatible rules revision is not silently reused
-or described as directly comparable.
+A value from a different comparison level/node, cohort, cutoff, evidence basis, or incompatible
+rules revision is not silently reused or described as directly comparable. Feature 017's verified
+sector fallback remains a distinct context and uses the existing scoring formulas and rules
+revision. The selected instrument/listing binding, complete eligible listing identities,
+comparison level/node, membership date, analysis cutoff, and evidence basis participate in the
+result/cache fingerprint.
 
 Existing orchestration boundary: `PeerComparisonContext` and `IndustryScoreResult` in
 [score_industry.py](../../src/market_leadership/application/score_industry.py).
@@ -127,6 +132,11 @@ Cash-flow facts ──> Cash-Flow Risk Signal (separate from percentile/aggregat
 Evaluation cases ──> Evaluation Findings ──> approved rules revision, if any
 ```
 
-For an explicit score request, results progress from not loaded to available, insufficient,
-unavailable, or error. A failed refresh remains an error with its observation context; an older
-result is not presented as newly assessed. Ordinary rendering does not start a financial request.
+For a score request, results progress from not loaded to available, insufficient, unavailable,
+or error. A fully available three-component scorecard is `available`; incomplete metric evidence
+is `insufficient`; unknown source/publication provenance is `unavailable`; and loader or
+processing failures remain `error`. A failed refresh remains an error with its observation
+context; an older result is not presented as newly assessed. Ordinary stock-list rendering does
+not start a financial request. Feature 017's verified detail-open flow may acquire only the peer
+facts needed for this score; company profile, quarterly financial history, and company research
+remain explicit loads.

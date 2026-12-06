@@ -1,0 +1,37 @@
+- generic [ref=f1e2]:
+  - link "Skip to main content" [ref=f1e3] [cursor=pointer]:
+    - /url: "#stMain"
+  - generic [ref=f1e4]:
+    - banner [ref=f1e7]:
+      - generic [ref=f1e10]:
+        - button "Deploy" [ref=f1e12] [cursor=pointer]
+        - button "Main menu" [ref=f1e16] [cursor=pointer]
+    - main [ref=f1e5]:
+      - generic [ref=f1e20]:
+        - heading "Fixture controls" [level=1] [ref=f1e25]:
+          - text: Fixture controls
+          - generic [ref=f1e26]:
+            - link "Link to heading":
+              - /url: "#fixture-controls"
+        - paragraph [ref=f1e31]: Open this controller in a separate tab from the workflow.
+        - generic [ref=f1e33]:
+          - paragraph [ref=f1e37]: Request type
+          - group [ref=f1e39]:
+            - combobox "Request type" [ref=f1e40]: catalog
+            - button "Open" [ref=f1e41] [cursor=pointer]
+        - generic [ref=f1e46]:
+          - paragraph [ref=f1e50]: Item
+          - textbox "Item" [ref=f1e53]:
+            - /placeholder: ""
+            - text: catalog
+        - button [active] [ref=f1e56] [cursor=pointer]:
+          - paragraph [ref=f1e61]: Hold item
+        - status [ref=f1e86]:
+          - paragraph [ref=f1e90]: Held catalog/catalog
+        - button [ref=f1e64] [cursor=pointer]:
+          - paragraph [ref=f1e69]: Release item
+        - button [ref=f1e72] [cursor=pointer]:
+          - paragraph [ref=f1e77]: Fail item
+        - paragraph [ref=f1e95]:
+          - text: "Held requests received:"
+          - code [ref=f1e96]: ()

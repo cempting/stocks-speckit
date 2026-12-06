@@ -5,12 +5,13 @@ from collections.abc import Callable
 from dataclasses import asdict
 from datetime import date, datetime, timedelta
 from hashlib import sha256
-from math import isfinite
+from math import ceil, isfinite
 from typing import cast
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
 
 from market_data.catalog import CatalogSnapshot
 from market_data.domain.catalog import CatalogError, Scope, StockRow
@@ -26,7 +27,7 @@ from market_data.domain.sector_performance import (
 )
 from market_data.domain.stock_chart import (
     build_stock_chart_evidence,
-    stock_chart_lookback_days,
+    stock_detail_history_lookback_days,
 )
 from market_leadership.application.discover_sectors import (
     DiscoveryResult,
@@ -38,12 +39,17 @@ from market_leadership.application.discover_sectors import (
 from market_leadership.application.industry_representations import snapshot_representation_worklist
 from market_leadership.application.load_stock_history import (
     StockHistoryBatch,
+    StockHistorySeries,
 )
 from market_leadership.application.market_sessions import (
     daily_session_interval,
     latest_completed_us_session,
 )
-from market_leadership.application.score_industry import IndustryScoreResult
+from market_leadership.application.score_industry import (
+    PEER_OBSERVATION_BASIS,
+    PEER_SCORE_RULES_REVISION,
+    IndustryScoreResult,
+)
 from market_leadership.config import Settings, load_settings
 from market_leadership.infrastructure.stock_membership import (
     load_region_membership,
@@ -53,6 +59,11 @@ from market_leadership.infrastructure.stock_membership import (
 from market_leadership.ui.cache import load_catalog_snapshot, load_member_history
 from market_leadership.ui.catalog_labels import industry_path_label
 from market_leadership.ui.components.company_evidence import render_company_evidence_controls
+from market_leadership.ui.components.loading_placeholders import (
+    entity_loading_rows,
+    render_loading_rows,
+    stock_loading_rows,
+)
 from market_leadership.ui.components.progressive_tape import (
     StockTapeRow,
     attach_chart_series,
@@ -78,12 +89,16 @@ _PERFORMANCE_BASIS_STATE_KEY = _PREFIX + "performance_basis_state"
 _MEMBER_HISTORY_KEY = _PREFIX + "member_history"
 _MEMBER_HISTORY_CONTEXT_KEY = _PREFIX + "member_history_context"
 _MEMBER_HISTORY_LOOKBACK_KEY = _PREFIX + "member_history_lookback"
+_MEMBER_HISTORY_RESULT_KEY = _PREFIX + "member_history_result"
+_MEMBER_HISTORY_ERROR_KEY = _PREFIX + "member_history_error"
 _EVIDENCE_FINANCIAL_CONTEXT_KEY = _PREFIX + "evidence_financial_context"
 _EVIDENCE_FINANCIAL_GENERATION_KEY = _PREFIX + "evidence_financial_generation"
 _EVIDENCE_FINANCIAL_PROCESSED_KEY = _PREFIX + "evidence_financial_processed"
 _EVIDENCE_RESEARCH_CONTEXT_KEY = _PREFIX + "evidence_research_context"
 _EVIDENCE_RESEARCH_GENERATION_KEY = _PREFIX + "evidence_research_generation"
 _SCORES_KEY = _PREFIX + "scores"
+_LISTING_HISTORY_KEY = _PREFIX + "verified_listing_history"
+_ROW_MA_WARMUP_DAYS = ceil(150 * 365.25 / 252)
 
 _DISCOVERY_HEADER_STYLE = """
 <style>
@@ -216,6 +231,9 @@ def _clear_stock_selection() -> None:
     st.session_state.pop(_STOCK_PICKER_KEY, None)
     st.session_state.pop(_MEMBER_HISTORY_KEY, None)
     st.session_state.pop(_MEMBER_HISTORY_CONTEXT_KEY, None)
+    st.session_state.pop(_MEMBER_HISTORY_LOOKBACK_KEY, None)
+    st.session_state.pop(_MEMBER_HISTORY_RESULT_KEY, None)
+    st.session_state.pop(_MEMBER_HISTORY_ERROR_KEY, None)
 
 
 def _clear_industry_descendants() -> None:
@@ -231,6 +249,8 @@ def _clear_member_context() -> None:
 def _clear_region_descendants() -> None:
     st.session_state.pop(_SECTOR_KEY, None)
     _clear_industry_descendants()
+    _clear_stock_selection()
+    st.session_state.pop(_SCORES_KEY, None)
 
 
 def _select_sector_from_tape(sector_id: str) -> None:
@@ -362,8 +382,9 @@ def load_discovery(
     representation_symbols: tuple[str, ...] = (),
     force_refresh: bool,
     retry_limit: int,
+    settings: Settings | None = None,
 ) -> tuple[DiscoveryResult, dict[str, pd.DataFrame]]:
-    from market_leadership.bootstrap import build_request_provider
+    from market_leadership.bootstrap import build_request_provider, resolve_price_contexts
 
     symbols = tuple(
         sorted(
@@ -376,9 +397,18 @@ def load_discovery(
         )
     )
     provider = (
-        build_request_provider("yfinance", source_cache_path, retry_limit=retry_limit)
+        build_request_provider(
+            "yfinance", source_cache_path, retry_limit=retry_limit, settings=settings
+        )
         if symbols
         else None
+    )
+    contexts = (
+        resolve_price_contexts(
+            settings or load_settings(), snapshot, symbols, provider_id="yfinance", as_of=as_of
+        )
+        if symbols
+        else ()
     )
     history = (
         provider.fetch_daily_history(
@@ -386,6 +416,7 @@ def load_discovery(
             start=as_of - timedelta(days=550),
             end=as_of,
             force=force_refresh,
+            context=contexts,
         )
         if provider is not None
         else {}
@@ -404,6 +435,237 @@ def load_discovery(
     ), history
 
 
+def _history_provider(settings: Settings):
+    from market_leadership.bootstrap import build_request_provider
+
+    return build_request_provider(
+        "yfinance",
+        settings.source_cache_path,
+        retry_limit=settings.retry_limit,
+        settings=settings,
+    )
+
+
+def _listing_history_cache() -> dict[tuple[object, ...], tuple[date, date, StockHistoryBatch]]:
+    raw = st.session_state.get(_LISTING_HISTORY_KEY)
+    if isinstance(raw, dict):
+        return cast(dict[tuple[object, ...], tuple[date, date, StockHistoryBatch]], raw)
+    cache: dict[tuple[object, ...], tuple[date, date, StockHistoryBatch]] = {}
+    st.session_state[_LISTING_HISTORY_KEY] = cache
+    return cache
+
+
+def _combine_listing_history(
+    existing: StockHistoryBatch,
+    added: StockHistoryBatch,
+) -> StockHistoryBatch:
+    if not existing.series:
+        return added
+    if not added.series:
+        return existing
+    left = added.series[0]
+    right = existing.series[0]
+    frames = [
+        frame
+        for frame in (left.history, right.history)
+        if not frame.empty
+    ]
+    if frames:
+        history = pd.concat(frames)
+        history = history[~history.index.duplicated(keep="last")].sort_index()
+    else:
+        history = pd.DataFrame(columns=["close", "volume"])
+    observed = [
+        item for item in (left.observed_on, right.observed_on) if item is not None
+    ]
+    series = StockHistorySeries(
+        right.symbol or left.symbol,
+        history,
+        max(observed) if observed else None,
+        "available" if "available" in {left.state, right.state} else right.state,
+        reason=right.reason or left.reason,
+        price_state=(
+            "available"
+            if "available" in {left.price_state, right.price_state}
+            else right.price_state
+        ),
+        volume_state=(
+            "available"
+            if "available" in {left.volume_state, right.volume_state}
+            else right.volume_state
+        ),
+        unverifiable_intervals=left.unverifiable_intervals + right.unverifiable_intervals,
+    )
+    return StockHistoryBatch(
+        existing.provider_id or added.provider_id,
+        existing.requested_as_of,
+        (series,),
+    )
+
+
+def _industry_medians(
+    snapshot: CatalogSnapshot,
+    scope: Scope,
+    *,
+    instrument_id: str,
+    as_of: date,
+    settings: Settings,
+    force_refresh: bool,
+) -> dict[str, float | None] | None:
+    from market_leadership.bootstrap import load_authorized_industry_medians
+
+    try:
+        return load_authorized_industry_medians(
+            settings,
+            snapshot,
+            scope=scope,
+            instrument_id=instrument_id,
+            as_of=as_of,
+            force_refresh=force_refresh,
+        )
+    except (OSError, RuntimeError, ValueError, CatalogError) as error:
+        st.warning(f"Industry range data is unavailable: {error}")
+        return None
+
+
+def _load_verified_window(
+    settings: Settings,
+    *,
+    snapshot: CatalogSnapshot,
+    instrument_id: str,
+    listing_id: str,
+    symbol: str,
+    as_of: date,
+    start: date,
+    end: date,
+    force: bool = False,
+) -> StockHistoryBatch:
+    from market_leadership.application.load_stock_history import load_verified_listing_history
+    from market_leadership.bootstrap import resolve_price_contexts
+
+    contexts = resolve_price_contexts(
+        settings, snapshot, (symbol,), provider_id="yfinance", as_of=as_of
+    )
+    if contexts[0].listing.listing_id != listing_id:
+        raise ValueError("Price listing does not match the selected listing")
+    key = (instrument_id, listing_id, symbol, as_of, contexts[0])
+    cache = _listing_history_cache()
+    cached = cache.get(key)
+    provider = _history_provider(settings)
+    if force or cached is None or cached[1] < end:
+        batch = load_verified_listing_history(
+            provider,
+            instrument_id=instrument_id,
+            listing_id=listing_id,
+            symbol=symbol,
+            as_of=as_of,
+            start=start,
+            end=end,
+            force=force,
+            context=contexts,
+        )
+        cache[key] = (start, end, batch)
+        return batch
+    covered_start, covered_end, covered = cached
+    if covered_start <= start and covered_end >= end:
+        return covered
+    gap_end = covered_start - timedelta(days=1)
+    gap = load_verified_listing_history(
+        provider,
+        instrument_id=instrument_id,
+        listing_id=listing_id,
+        symbol=symbol,
+        as_of=as_of,
+        start=start,
+        end=gap_end,
+        force=False,
+        context=contexts,
+    )
+    merged = _combine_listing_history(covered, gap)
+    cache[key] = (start, max(end, covered_end), merged)
+    return merged
+
+
+def _contained_score_key(
+    *,
+    region_id: str,
+    scope: Scope,
+    membership_revision: str,
+    industry_id: str,
+    fingerprint: str,
+    as_of: date,
+) -> tuple[object, ...]:
+    return (
+        region_id,
+        scope,
+        membership_revision,
+        "industry",
+        industry_id,
+        fingerprint,
+        as_of,
+        PEER_SCORE_RULES_REVISION,
+        PEER_OBSERVATION_BASIS,
+    )
+
+
+def _load_contained_score(
+    snapshot: CatalogSnapshot,
+    *,
+    scope: Scope,
+    region_id: str,
+    industry_id: str,
+    membership_revision: str,
+    as_of: date,
+    instrument_id: str,
+    listing_id: str,
+    refresh: bool,
+) -> tuple[IndustryScoreResult | None, str | None]:
+    from market_leadership.application.score_industry import score_contained_list
+
+    fingerprint = snapshot.cohort_fingerprint(scope, industry_id, as_of)
+    key = _contained_score_key(
+        region_id=region_id,
+        scope=scope,
+        membership_revision=membership_revision,
+        industry_id=industry_id,
+        fingerprint=fingerprint,
+        as_of=as_of,
+    )
+    saved = st.session_state.get(_SCORES_KEY)
+    results: dict[object, object] = {}
+    if isinstance(saved, dict):
+        results.update(cast(dict[object, object], saved))
+    if not refresh and key in results:
+        cached = results[key]
+        if isinstance(cached, IndustryScoreResult):
+            return cached, None
+        if isinstance(cached, tuple):
+            error_cache = cast(tuple[object, ...], cached)
+            if (
+                len(error_cache) == 2
+                and error_cache[0] == "error"
+                and isinstance(error_cache[1], str)
+            ):
+                return None, error_cache[1]
+    try:
+        result = score_contained_list(
+            snapshot,
+            scope=scope,
+            instrument_id=instrument_id,
+            listing_id=listing_id,
+            as_of=as_of,
+            industry_id=industry_id,
+            refresh=refresh,
+        )
+    except (OSError, RuntimeError, ValueError) as error:
+        results[key] = ("error", str(error))
+        st.session_state[_SCORES_KEY] = results
+        return None, str(error)
+    results[key] = result
+    st.session_state[_SCORES_KEY] = results
+    return result, None
+
+
 def _stock_label(member: StockRow, as_of: date) -> str:
     symbol = member.provider_symbol_on(as_of)
     return f"{symbol} · {member.name}" if symbol else f"Unresolved · {member.name}"
@@ -420,6 +682,7 @@ def _render_member_tape(
     industry_id: str,
     force_refresh: bool,
     preview_start: date,
+    loading_host: DeltaGenerator,
 ) -> None:
     membership_result = load_region_membership(
         snapshot,
@@ -430,9 +693,19 @@ def _render_member_tape(
     members = membership_result.members
 
     if membership_result.state == "empty_membership":
+        loading_host.empty()
         _clear_stock_selection()
         st.info("This reviewed industry has no active stock memberships for the selected date.")
         return
+
+    with loading_host.container():
+        if st.session_state.get(_STOCK_KEY) is None:
+            render_loading_rows(
+                stock_loading_rows(members, as_of=requested_as_of),
+                label="stock charts and scores",
+            )
+        else:
+            st.info("Loading the selected stock's market data and evidence.")
 
     active_nodes = snapshot.active_nodes(scope, requested_as_of)
     selected_node = next(
@@ -454,62 +727,84 @@ def _render_member_tape(
                 requested_as_of,
                 retry_limit=settings.retry_limit,
                 force_refresh=force_refresh,
+                snapshot=snapshot,
+                settings=settings,
             )
             history_by_symbol = {item.symbol: item for item in history_batch.series}
         except (OSError, RuntimeError, ValueError) as error:
             st.error(f"Member price history could not be loaded: {error}")
-    if history_batch is not None:
-        observed_dates = tuple(
-            item.observed_on for item in history_batch.series if item.observed_on is not None
-        )
-        observed_range = (
-            f"{min(observed_dates).isoformat()} to {max(observed_dates).isoformat()}"
-            if observed_dates
-            else "unavailable"
-        )
-        if st.session_state.get(_STOCK_KEY) is not None:
-            st.caption(
-                f"Price source {history_batch.provider_id.upper()} · requested "
-                f"{history_batch.requested_as_of.isoformat()} · observed {observed_range}"
-            )
-
     membership_revision = membership_result.revision or revision
-    score_context = (
-        region_id,
-        scope,
-        industry_id,
-        membership_revision,
-        requested_as_of,
+    score_anchor = next(
+        (
+            (member.instrument_id, member.listing.listing_id)
+            for member in members
+            if member.listing is not None and member.provider_symbol_on(requested_as_of)
+        ),
+        None,
     )
-    saved_results = st.session_state.get(_SCORES_KEY)
-    score_results: dict[object, object] = {}
-    if isinstance(saved_results, dict):
-        score_results.update(cast(dict[object, object], saved_results))
-    saved_score = score_results.get(score_context)
-    score_result = saved_score if isinstance(saved_score, IndustryScoreResult) else None
-    if score_result is not None and score_result.context is not None:
-        context = score_result.context
-        st.caption(
-            f"Peer comparison {comparison_label} · "
-            f"{context.scope.region_id}/{context.scope.classification_id}"
-            f"@{context.scope.classification_version} · "
-            f"membership as of {context.membership_as_of.isoformat()} · "
-            f"{len(context.eligible_instrument_ids)} eligible instruments · "
-            f"rules {context.rules_revision} · {context.observation_basis}"
+    score_result: IndustryScoreResult | None = None
+    score_error: str | None = None
+    if score_anchor is not None:
+        score_result, score_error = _load_contained_score(
+            snapshot,
+            scope=scope,
+            region_id=region_id,
+            industry_id=industry_id,
+            membership_revision=membership_revision,
+            as_of=requested_as_of,
+            instrument_id=score_anchor[0],
+            listing_id=score_anchor[1],
+            refresh=force_refresh,
         )
+    if st.session_state.get(_STOCK_KEY) is None:
+        if score_result is not None and score_result.context is not None:
+            context = score_result.context
+            st.caption(
+                f"Peer comparison {context.comparison_level.title()}: {context.comparison_name} · "
+                f"{context.scope.region_id}/{context.scope.classification_id}"
+                f"@{context.scope.classification_version} · "
+                f"membership as of {context.membership_as_of.isoformat()} · "
+                f"{len(context.eligible_instrument_ids)} eligible instruments · "
+                f"rules {context.rules_revision} · {context.observation_basis}"
+            )
+        elif score_error:
+            st.caption(score_error)
 
     scores_by_id = (
         {item.instrument_id: item for item in score_result.stocks}
         if score_result is not None
         else {}
     )
+    row_start = preview_start - timedelta(days=_ROW_MA_WARMUP_DAYS)
+    verified_by_symbol: dict[str, StockHistorySeries] = {}
+    for member in members:
+        symbol = member.provider_symbol_on(requested_as_of)
+        listing = member.listing
+        if not symbol or listing is None:
+            continue
+        try:
+            batch = _load_verified_window(
+                settings,
+                snapshot=snapshot,
+                instrument_id=member.instrument_id,
+                listing_id=listing.listing_id,
+                symbol=symbol,
+                as_of=requested_as_of,
+                start=row_start,
+                end=requested_as_of,
+                force=force_refresh,
+            )
+        except (OSError, RuntimeError, ValueError):
+            continue
+        if batch.series:
+            verified_by_symbol[symbol] = batch.series[0]
     rows: list[StockTapeRow] = []
     symbol_by_id: dict[str, str] = {}
     for member in members:
         symbol = member.provider_symbol_on(requested_as_of) or ""
         if symbol:
             symbol_by_id[member.instrument_id] = symbol
-        evidence = history_by_symbol.get(symbol)
+        evidence = verified_by_symbol.get(symbol) or history_by_symbol.get(symbol)
         history = getattr(evidence, "history", pd.DataFrame(columns=["close", "volume"]))
         state = (
             getattr(evidence, "price_state", "unavailable")
@@ -519,6 +814,18 @@ def _render_member_tape(
             else "unavailable"
         )
         score = scores_by_id.get(member.instrument_id)
+        if score_error:
+            row_score_state = "error"
+            row_score_reason = score_error
+        elif member.resolution_state == "placeholder":
+            row_score_state = "placeholder"
+            row_score_reason = None
+        elif score is not None:
+            row_score_state = score.state
+            row_score_reason = score.reason
+        else:
+            row_score_state = "unavailable"
+            row_score_reason = "Peer score is unavailable for this listing."
         rows.append(
             StockTapeRow(
                 instrument_id=member.instrument_id,
@@ -528,12 +835,10 @@ def _render_member_tape(
                 price_state=state,
                 observed_on=getattr(evidence, "observed_on", None),
                 price_reason=getattr(evidence, "reason", None),
-                scorecard=score.scorecard if score else None,
-                score_state=score.state
-                if score
-                else ("placeholder" if member.resolution_state == "placeholder" else "not_loaded"),
-                score_reason=score.reason if score else None,
-                market_cap=score.market_cap if score else None,
+                scorecard=score.scorecard if score and not score_error else None,
+                score_state=row_score_state,
+                score_reason=row_score_reason,
+                market_cap=score.market_cap if score and not score_error else None,
                 resolution_state=member.resolution_state,
             )
         )
@@ -548,6 +853,7 @@ def _render_member_tape(
     if selected_stock_id is not None:
         member = stock_by_id[selected_stock_id]
         if member.provider_symbol_on(requested_as_of) is None:
+            loading_host.empty()
             st.title(f"Unresolved · {member.name}")
             st.caption(f"Instrument {member.instrument_id} · Industry {member.industry_id}")
             st.info("This stock has no verified listing; live market data was not requested.")
@@ -562,10 +868,12 @@ def _render_member_tape(
             selected_node_id=industry_id,
         )
         if entry is None:
+            loading_host.empty()
             st.error("This security has no eligible verified primary listing.")
             return
         selected_listing = member.listing
         if selected_listing is None:
+            loading_host.empty()
             st.error("This security has no retained listing for the selected date.")
             return
         symbol = symbol_by_id.get(member.instrument_id, entry.symbol)
@@ -578,52 +886,53 @@ def _render_member_tape(
         if st.session_state.get(_MEMBER_HISTORY_CONTEXT_KEY) != member_history_context:
             st.session_state.pop(_MEMBER_HISTORY_KEY, None)
             st.session_state.pop(_MEMBER_HISTORY_LOOKBACK_KEY, None)
+            st.session_state.pop(_MEMBER_HISTORY_RESULT_KEY, None)
+            st.session_state.pop(_MEMBER_HISTORY_ERROR_KEY, None)
             st.session_state.pop(_DETAIL_WIDGET_PREFIX + "chart_range", None)
             st.session_state.pop(_DETAIL_WIDGET_PREFIX + "chart_range_context", None)
             st.session_state[_MEMBER_HISTORY_CONTEXT_KEY] = member_history_context
-        history_requested = st.session_state.get(_MEMBER_HISTORY_KEY) == member_history_context
-        load_selected_history = st.button(
-            "Load continuity-filtered history",
-            key=_PREFIX + "load_member_detail_history",
+        chart_range = st.session_state.get(_DETAIL_WIDGET_PREFIX + "chart_range", "6m")
+        detail_start = requested_as_of - timedelta(
+            days=stock_detail_history_lookback_days(requested_as_of, chart_range)
         )
-        refresh_selected_history = st.button(
-            "Refresh continuity-filtered history",
-            key=_PREFIX + "refresh_member_detail_history",
-        )
-        if load_selected_history or refresh_selected_history:
-            st.session_state[_MEMBER_HISTORY_KEY] = member_history_context
-            history_requested = True
+        raw_error = st.session_state.get(_MEMBER_HISTORY_ERROR_KEY)
+        error_parts = cast(tuple[object, ...], raw_error) if isinstance(raw_error, tuple) else None
+        history_error: str | None = None
+        if (
+            error_parts is not None
+            and len(error_parts) == 3
+            and error_parts[0] == member_history_context
+            and error_parts[1] == detail_start
+            and isinstance(error_parts[2], str)
+            and not force_refresh
+        ):
+            history_error = error_parts[2]
         selected_history: StockHistoryBatch | None = None
-        if history_requested:
+        if history_error is None:
             try:
-                from market_leadership.bootstrap import load_selected_stock_history
-
-                chart_range = st.session_state.get(
-                    _DETAIL_WIDGET_PREFIX + "chart_range", "6m"
-                )
-                requested_lookback_days = stock_chart_lookback_days(
-                    requested_as_of, chart_range
-                )
-                if refresh_selected_history:
-                    lookback_days = requested_lookback_days
-                else:
-                    lookback_days = max(
-                        requested_lookback_days,
-                        st.session_state.get(_MEMBER_HISTORY_LOOKBACK_KEY, 0),
-                    )
-                st.session_state[_MEMBER_HISTORY_LOOKBACK_KEY] = lookback_days
-                selected_history = load_selected_stock_history(
-                    snapshot,
-                    region_id=scope.region_id,
+                selected_history = _load_verified_window(
+                    settings,
+                    snapshot=snapshot,
                     instrument_id=entry.instrument_id,
                     listing_id=selected_listing.listing_id,
+                    symbol=symbol,
                     as_of=requested_as_of,
-                    require_primary=True,
-                    lookback_days=lookback_days,
-                    refresh=refresh_selected_history,
+                    start=detail_start,
+                    end=requested_as_of,
+                    force=force_refresh,
                 )
+                st.session_state[_MEMBER_HISTORY_RESULT_KEY] = selected_history
+                st.session_state[_MEMBER_HISTORY_KEY] = member_history_context
+                st.session_state.pop(_MEMBER_HISTORY_ERROR_KEY, None)
             except (OSError, RuntimeError, ValueError) as error:
-                st.error(f"Continuity-filtered member history could not be loaded: {error}")
+                history_error = str(error)
+                st.session_state[_MEMBER_HISTORY_ERROR_KEY] = (
+                    member_history_context,
+                    detail_start,
+                    history_error,
+                )
+        if history_error:
+            st.error(f"Selected listing history could not be loaded: {history_error}")
         history_series = (
             selected_history.series[0] if selected_history and selected_history.series else None
         )
@@ -633,24 +942,24 @@ def _render_member_tape(
             else pd.DataFrame(columns=["close", "volume"])
         )
         if history_series is not None:
-            st.caption(f"Selected listing history: {history_series.state}")
-            if history_series.reason:
-                st.info(history_series.reason)
             for start, end in history_series.unverifiable_intervals:
                 st.warning(
                     f"History continuity unavailable from {start.isoformat()} through "
                     f"{end.isoformat()}."
                 )
-        else:
-            st.caption(
-                "The detail chart uses no history until continuity-filtered history is loaded."
-            )
         chart = build_stock_chart_evidence(
             member.instrument_id,
             chart_history,
             as_of=requested_as_of,
+            industry_median_range_pct=_industry_medians(
+                snapshot,
+                scope,
+                instrument_id=member.instrument_id,
+                as_of=requested_as_of,
+                settings=settings,
+                force_refresh=force_refresh,
+            ),
         )
-        score = scores_by_id.get(member.instrument_id)
         evidence_controls = render_company_evidence_controls(
             snapshot,
             settings,
@@ -663,9 +972,9 @@ def _render_member_tape(
         render_stock_detail(
             entry,
             chart,
-            scorecard=score.scorecard if score else None,
-            score_state=score.state if score else "not_loaded",
-            score_reason=score.reason if score else None,
+            scorecard=None,
+            score_state="unavailable",
+            score_reason=None,
             dark_mode=bool(st.session_state.get("dark_mode", False)),
             on_return=_clear_stock_selection,
             financial_evidence=evidence_controls[0],
@@ -681,11 +990,13 @@ def _render_member_tape(
             ),
             widget_key_prefix=_DETAIL_WIDGET_PREFIX,
         )
+        loading_host.empty()
         return
 
     selected_rows = render_selectable_stock_tape(
         stock_frame, key=_PREFIX + "stock_tape", show_volume_legend=False
     )
+    loading_host.empty()
     if selected_rows:
         st.session_state[_STOCK_KEY] = members[selected_rows[0]].instrument_id
         st.rerun()
@@ -867,12 +1178,16 @@ def render_discovery(
 
     settings = settings or load_settings()
     if snapshot is None:
+        catalog_loading = st.empty()
+        catalog_loading.info("Loading reviewed catalog...")
         try:
             snapshot = load_catalog_snapshot(settings.catalog_manifest_path)
         except (CatalogError, OSError, ValueError) as error:
             clear_catalog_selections()
             st.error(f"Active catalog is unavailable or invalid: {error}")
             return
+        finally:
+            catalog_loading.empty()
     regions = tuple(region for region in snapshot.release.regions if region.status == "active")
     if not regions:
         _clear_region_descendants()
@@ -1029,6 +1344,20 @@ def render_discovery(
             snapshot.benchmark(selected_region_id, purpose, requested_as_of)
         except CatalogError as error:
             st.warning(f"Missing catalog benchmark for {purpose}: {error}")
+    loading_host = st.empty()
+    with loading_host.container():
+        if selected_industry_id is None:
+            render_loading_rows(
+                entity_loading_rows(
+                    selected_entities,
+                    reviewed_by_id,
+                    label="Sector" if selected_sector_id is None else "Industry",
+                ),
+                label="ETF and representation data",
+            )
+        else:
+            st.info("Loading market context for the selected industry.")
+    discovery_loaded = False
     try:
         with st.spinner("Loading yfinance market data..."):
             discovery, history = load_discovery(
@@ -1042,14 +1371,27 @@ def render_discovery(
                 representation_symbols=representation_symbols,
                 force_refresh=force_refresh,
                 retry_limit=settings.retry_limit,
+                settings=settings,
             )
+        discovery_loaded = True
+    except PermissionError as error:
+        st.error(f"Market data access was denied: {error}")
+        st.info(
+            "Check COMPANY_EVIDENCE_ROOT and file permissions. The evidence store must contain "
+            "a current, reviewed yfinance price-source assessment permitting collection, "
+            "normalized retention, display, and derived use. A trusted operator can record "
+            "reviewed permissions with company-evidence-admin review-source."
+        )
+        return
     except (OSError, RuntimeError, ValueError) as error:
         st.error("Live yfinance market data could not be loaded; no fallback data is displayed.")
         st.exception(error)
         return
-
+    finally:
+        if not discovery_loaded:
+            loading_host.empty()
     observed = discovery.benchmark_as_of
-    if selected_industry_id is None or st.session_state.get(_STOCK_KEY) is not None:
+    if selected_industry_id is None:
         st.caption(
             f"SOURCE YFINANCE · REQUESTED {requested_as_of.isoformat()} · "
             f"OBSERVED {observed.isoformat() if observed else 'UNAVAILABLE'} · ADJUSTED DAILY BARS"
@@ -1073,48 +1415,53 @@ def render_discovery(
         st.session_state[_PERFORMANCE_BASIS_STATE_KEY] = st.session_state[
             _PERFORMANCE_BASIS_KEY
         ]
-    if is_entity_tape:
-        st.html(_ENTITY_PERFORMANCE_CONTROL_STYLE)
-        controls_key = "entity_performance_controls"
-    else:
-        st.html(_CONTAINED_STOCKS_CONTROL_STYLE)
-        controls_key = "contained_stocks_controls"
-    with st.container(key=controls_key):
-        basis_column = None
+    thumbnail_periods = ("1w", "1m", "3m", "6m", "1y")
+    thumbnail_period = st.session_state.get(_PREFIX + "thumbnail_period", "3m")
+    if thumbnail_period not in thumbnail_periods:
+        thumbnail_period = "3m"
+    if stock_label is None:
         if is_entity_tape:
-            title_column, period_column, basis_column = st.columns((2, 2, 2))
+            st.html(_ENTITY_PERFORMANCE_CONTROL_STYLE)
+            controls_key = "entity_performance_controls"
         else:
-            title_column, period_column = st.columns((2, 2))
-        with title_column:
-            st.subheader(
-                "Sector performance"
-                if selected_sector_id is None
-                else "Industry momentum"
-                if is_entity_tape
-                else "Contained stocks"
-            )
-            if selected_industry_id is not None:
-                st.caption(industry_names[selected_industry_id])
-        with period_column:
-            thumbnail_period = st.segmented_control(
-                "Thumbnail period",
-                options=["1w", "1m", "3m", "6m", "1y"],
-                default="3m",
-                selection_mode="single",
-                key=_PREFIX + "thumbnail_period",
-            )
-        if basis_column is not None:
-            with basis_column:
-                performance_mode = st.segmented_control(
-                    "Performance basis",
-                    options=["Absolute", "vs S&P 500"],
-                    default="Absolute",
+            st.html(_CONTAINED_STOCKS_CONTROL_STYLE)
+            controls_key = "contained_stocks_controls"
+        with st.container(key=controls_key):
+            basis_column = None
+            if is_entity_tape:
+                title_column, period_column, basis_column = st.columns((2, 2, 2))
+            else:
+                title_column, period_column = st.columns((2, 2))
+            with title_column:
+                st.subheader(
+                    "Sector performance"
+                    if selected_sector_id is None
+                    else "Industry momentum"
+                    if is_entity_tape
+                    else "Contained stocks"
+                )
+                if selected_industry_id is not None:
+                    st.caption(industry_names[selected_industry_id])
+            with period_column:
+                thumbnail_period = st.segmented_control(
+                    "Thumbnail period",
+                    options=list(thumbnail_periods),
+                    default="3m",
                     selection_mode="single",
-                    key=_PERFORMANCE_BASIS_KEY,
+                    key=_PREFIX + "thumbnail_period",
                 )
-                st.session_state[_PERFORMANCE_BASIS_STATE_KEY] = (
-                    performance_mode or "Absolute"
-                )
+            if basis_column is not None:
+                with basis_column:
+                    performance_mode = st.segmented_control(
+                        "Performance basis",
+                        options=["Absolute", "vs S&P 500"],
+                        default="Absolute",
+                        selection_mode="single",
+                        key=_PERFORMANCE_BASIS_KEY,
+                    )
+                    st.session_state[_PERFORMANCE_BASIS_STATE_KEY] = (
+                        performance_mode or "Absolute"
+                    )
     period_offsets = {
         "1w": pd.DateOffset(weeks=1),
         "1m": pd.DateOffset(months=1),
@@ -1126,57 +1473,69 @@ def render_discovery(
         pd.Timestamp(requested_as_of) - period_offsets[thumbnail_period or "3m"]
     ).date()
     if selected_sector_id is None:
-        benchmark_history = history.get(
-            discovery.comparison_symbol or "", pd.DataFrame(columns=["close"])
-        )
-        frame = _build_entity_tape(
-            entity_rows=selected_entities,
-            label="Sector",
-            representation_by_id=representation_by_id,
-            history=history,
-            benchmark=benchmark_history.get("close", pd.Series(dtype="float64")),
-            requested_as_of=requested_as_of,
-            observed_as_of=observed,
-            performance_mode=performance_mode or "Absolute",
-            preview_start=preview_start,
-            reviewed_by_id=reviewed_by_id,
-        )
-        render_chart_tape(frame, key=_PREFIX + "sector_tape", on_select=_select_sector_from_tape)
+        try:
+            benchmark_history = history.get(
+                discovery.comparison_symbol or "", pd.DataFrame(columns=["close"])
+            )
+            frame = _build_entity_tape(
+                entity_rows=selected_entities,
+                label="Sector",
+                representation_by_id=representation_by_id,
+                history=history,
+                benchmark=benchmark_history.get("close", pd.Series(dtype="float64")),
+                requested_as_of=requested_as_of,
+                observed_as_of=observed,
+                performance_mode=performance_mode or "Absolute",
+                preview_start=preview_start,
+                reviewed_by_id=reviewed_by_id,
+            )
+            render_chart_tape(
+                frame, key=_PREFIX + "sector_tape", on_select=_select_sector_from_tape
+            )
+        finally:
+            loading_host.empty()
     elif selected_industry_id is None:
         st.caption(
             "Basket returns are weighted constituent returns. Basket price and volume charts "
             "are unavailable because a basket is not a traded ETF."
         )
-        benchmark_history = history.get(
-            discovery.comparison_symbol or "", pd.DataFrame(columns=["close"])
-        )
-        frame = _build_entity_tape(
-            entity_rows=selected_entities,
-            label="Industry",
-            representation_by_id=representation_by_id,
-            history=history,
-            benchmark=benchmark_history.get("close", pd.Series(dtype="float64")),
-            requested_as_of=requested_as_of,
-            observed_as_of=observed,
-            performance_mode=performance_mode or "Absolute",
-            preview_start=preview_start,
-            reviewed_by_id=reviewed_by_id,
-        )
-        render_chart_tape(
-            frame, key=_PREFIX + "industry_tape", on_select=_select_industry_from_tape
-        )
+        try:
+            benchmark_history = history.get(
+                discovery.comparison_symbol or "", pd.DataFrame(columns=["close"])
+            )
+            frame = _build_entity_tape(
+                entity_rows=selected_entities,
+                label="Industry",
+                representation_by_id=representation_by_id,
+                history=history,
+                benchmark=benchmark_history.get("close", pd.Series(dtype="float64")),
+                requested_as_of=requested_as_of,
+                observed_as_of=observed,
+                performance_mode=performance_mode or "Absolute",
+                preview_start=preview_start,
+                reviewed_by_id=reviewed_by_id,
+            )
+            render_chart_tape(
+                frame, key=_PREFIX + "industry_tape", on_select=_select_industry_from_tape
+            )
+        finally:
+            loading_host.empty()
     else:
-        _render_member_tape(
-            snapshot=snapshot,
-            scope=scope,
-            settings=settings,
-            region_id=selected_region_id,
-            revision=snapshot.catalog_revision,
-            requested_as_of=requested_as_of,
-            industry_id=selected_industry_id,
-            force_refresh=force_refresh,
-            preview_start=preview_start,
-        )
+        try:
+            _render_member_tape(
+                snapshot=snapshot,
+                scope=scope,
+                settings=settings,
+                region_id=selected_region_id,
+                revision=snapshot.catalog_revision,
+                requested_as_of=requested_as_of,
+                industry_id=selected_industry_id,
+                force_refresh=force_refresh,
+                preview_start=preview_start,
+                loading_host=loading_host,
+            )
+        finally:
+            loading_host.empty()
 
 
 if __name__ == "__main__":

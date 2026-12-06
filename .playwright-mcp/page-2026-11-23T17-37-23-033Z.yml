@@ -1,0 +1,62 @@
+- generic:
+  - generic [ref=e568]:
+    - log [ref=e569]:
+      - generic [ref=e570]: 1 option available.
+    - log
+  - generic [ref=e2]:
+    - link [aria-hidden] [ref=e571] [cursor=pointer]:
+      - /url: "#stMain"
+      - text: Skip to main content
+    - generic [ref=e4]:
+      - banner [aria-hidden] [ref=e7]:
+        - generic [ref=e10]:
+          - button [ref=e572] [cursor=pointer]:
+            - generic [ref=e22]: Deploy
+          - button [ref=e573] [cursor=pointer]
+      - main [ref=e5]:
+        - generic [ref=e29]:
+          - generic [ref=e31]:
+            - paragraph [ref=e35]: Workflow
+            - radiogroup [ref=e574]:
+              - generic [ref=e38] [cursor=pointer]:
+                - radio [ref=e575]
+                - paragraph [ref=e45]: Discovery
+              - generic [ref=e47] [cursor=pointer]:
+                - radio [checked] [ref=e576]
+                - paragraph [ref=e53]: Find a stock
+          - heading [level=1] [ref=e577]:
+            - text: Find a stock
+            - generic [ref=e504]:
+              - link:
+                - /url: "#find-a-stock"
+          - generic [ref=e506]:
+            - paragraph [ref=e510]: Region
+            - group [ref=e512]:
+              - combobox [ref=e578]: Test-only region
+              - button [ref=e579] [cursor=pointer]
+          - generic [ref=e519]:
+            - paragraph [ref=e523]: As of
+            - generic [ref=e525]:
+              - generic [ref=e527]:
+                - group [ref=e580]:
+                  - spinbutton [ref=e581]: "2026"
+                  - generic [aria-hidden] [ref=e531]: /
+                  - spinbutton [ref=e582]: "11"
+                  - generic [aria-hidden] [ref=e533]: /
+                  - spinbutton [ref=e583]: "23"
+                - textbox [ref=e536]: 2026-11-23
+              - generic [ref=e537]:
+                - button [ref=e584] [cursor=pointer]
+                - button [ref=e585] [cursor=pointer]
+          - generic [ref=e547]:
+            - paragraph [ref=e551]: Search retained stock identities
+            - textbox [ref=e586]: TEST_STOCK_1
+          - generic [ref=e556]:
+            - paragraph [ref=e560]: Matching stock identities
+            - group [ref=e562]:
+              - combobox "Matching stock identities" [expanded] [active] [ref=e563]
+              - button [expanded] [aria-hidden] [ref=e587] [cursor=pointer]
+  - generic [ref=e589]:
+    - listbox "Matching stock identities Open" [ref=e590]:
+      - option "Test stock 1 · test-stock-1 · 1 listing(s)" [ref=e591] [cursor=pointer]
+    - button "Dismiss" [ref=e594] [cursor=pointer]

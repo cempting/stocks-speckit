@@ -34,9 +34,9 @@ def load_settings() -> Settings:
     try:
         retry_limit = int(os.getenv("MARKET_DATA_RETRY_LIMIT", "2"))
     except ValueError as error:
-        raise ValueError("MARKET_DATA_RETRY_LIMIT must be a non-negative integer") from error
-    if retry_limit < 0:
-        raise ValueError("MARKET_DATA_RETRY_LIMIT must be a non-negative integer")
+        raise ValueError("MARKET_DATA_RETRY_LIMIT must be an integer from 0 to 2") from error
+    if not 0 <= retry_limit <= 2:
+        raise ValueError("MARKET_DATA_RETRY_LIMIT must be an integer from 0 to 2")
     return Settings(
         default_provider="yfinance",
         massive_available=False,

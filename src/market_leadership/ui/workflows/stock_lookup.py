@@ -1,18 +1,20 @@
 """Dedicated retained-stock lookup workflow."""
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from typing import cast
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 import streamlit as st
 
 from market_data.catalog import CatalogSnapshot
-from market_data.domain.catalog import CatalogMember, Listing
+from market_data.domain.catalog import CatalogError, CatalogMember, Listing
 from market_data.domain.stock_chart import (
     build_stock_chart_evidence,
-    stock_chart_lookback_days,
+    stock_detail_history_lookback_days,
 )
 from market_data.domain.stock_selection import StockIdentitySelection
+from market_leadership.application.load_stock_history import StockHistoryBatch
 from market_leadership.config import Settings, load_settings
 from market_leadership.ui.cache import load_catalog_snapshot
 from market_leadership.ui.components.company_evidence import render_company_evidence_controls
@@ -31,6 +33,8 @@ _CONTEXT_KEY = _PREFIX + "lookup_context"
 _HISTORY_KEY = _PREFIX + "lookup_history"
 _HISTORY_CONTEXT_KEY = _PREFIX + "lookup_history_context"
 _HISTORY_LOOKBACK_KEY = _PREFIX + "lookup_history_lookback"
+_HISTORY_RESULT_KEY = _PREFIX + "lookup_history_result"
+_HISTORY_ERROR_KEY = _PREFIX + "lookup_history_error"
 _DETAIL_WIDGET_PREFIX = _PREFIX + "detail."
 
 
@@ -42,6 +46,9 @@ def _clear_lookup_selection() -> None:
         _CONTEXT_KEY,
         _HISTORY_KEY,
         _HISTORY_CONTEXT_KEY,
+        _HISTORY_RESULT_KEY,
+        _HISTORY_ERROR_KEY,
+        _HISTORY_LOOKBACK_KEY,
     ):
         st.session_state.pop(key, None)
 
@@ -126,6 +133,8 @@ def _render_lookup(
         st.session_state.pop(_HISTORY_KEY, None)
         st.session_state.pop(_HISTORY_CONTEXT_KEY, None)
         st.session_state.pop(_HISTORY_LOOKBACK_KEY, None)
+        st.session_state.pop(_HISTORY_RESULT_KEY, None)
+        st.session_state.pop(_HISTORY_ERROR_KEY, None)
         st.session_state.pop(_DETAIL_WIDGET_PREFIX + "chart_range", None)
         st.session_state.pop(_DETAIL_WIDGET_PREFIX + "chart_range_context", None)
         st.session_state[_CONTEXT_KEY] = detail_context
@@ -148,57 +157,126 @@ def _render_lookup(
         exchange=listing.exchange if listing else None,
         currency=listing.currency if listing else None,
     )
-    history_context = (detail_context, listing.listing_id if listing else None)
+    price_context = ()
+    authority_error: str | None = None
+    if listing is not None and listing.provider_symbol:
+        from market_leadership.bootstrap import resolve_price_contexts
+
+        try:
+            price_context = resolve_price_contexts(
+                settings, snapshot, (listing.provider_symbol,), provider_id="yfinance", as_of=as_of
+            )
+            if price_context[0].listing.listing_id != listing.listing_id:
+                raise ValueError("Price listing does not match the selected listing")
+        except (OSError, RuntimeError, ValueError) as error:
+            authority_error = str(error)
+    history_context = (detail_context, listing.listing_id if listing else None, price_context)
     if st.session_state.get(_HISTORY_CONTEXT_KEY) != history_context:
         st.session_state.pop(_HISTORY_KEY, None)
         st.session_state.pop(_HISTORY_LOOKBACK_KEY, None)
+        st.session_state.pop(_HISTORY_RESULT_KEY, None)
+        st.session_state.pop(_HISTORY_ERROR_KEY, None)
         st.session_state[_HISTORY_CONTEXT_KEY] = history_context
-    history_requested = st.session_state.get(_HISTORY_KEY) == history_context
-    load_history = listing is not None and st.button(
-        "Load selected history", key=_PREFIX + "load_lookup_history"
-    )
     refresh_history = listing is not None and st.button(
         "Refresh selected history", key=_PREFIX + "refresh_lookup_history"
     )
-    if listing is not None and (load_history or refresh_history):
-        st.session_state[_HISTORY_KEY] = history_context
-        history_requested = True
-
-    history_result = None
-    if listing is not None and history_requested:
+    chart_range = st.session_state.get(_DETAIL_WIDGET_PREFIX + "chart_range", "6m")
+    requested_lookback_days = (
+        stock_detail_history_lookback_days(as_of, chart_range) if listing is not None else 0
+    )
+    cached_history = cast(
+        StockHistoryBatch | None,
+        st.session_state.get(_HISTORY_RESULT_KEY),
+    )
+    raw_lookback = st.session_state.get(_HISTORY_LOOKBACK_KEY, 0)
+    cached_lookback = raw_lookback if isinstance(raw_lookback, int) else 0
+    raw_error = st.session_state.get(_HISTORY_ERROR_KEY)
+    error_parts = cast(tuple[object, ...], raw_error) if isinstance(raw_error, tuple) else None
+    cached_error = (
+        error_parts if error_parts is not None and len(error_parts) == 3 else None
+    )
+    history_error: str | None = authority_error
+    if (
+        history_error is None
+        and cached_error is not None
+        and cached_error[0] == history_context
+        and cached_error[1] == requested_lookback_days
+        and isinstance(cached_error[2], str)
+    ):
+        history_error = cached_error[2]
+    should_load_history = listing is not None and history_error is None and (
+        bool(refresh_history)
+        or (
+            (cached_history is None or requested_lookback_days > cached_lookback)
+            and history_error is None
+        )
+    )
+    history_result = cached_history if authority_error is None else None
+    if should_load_history and listing is not None:
         try:
-            from market_leadership.bootstrap import load_selected_stock_history
-
-            chart_range = st.session_state.get(
-                _DETAIL_WIDGET_PREFIX + "chart_range", "6m"
+            from market_leadership.application.load_stock_history import (
+                load_verified_listing_history,
             )
-            requested_lookback_days = stock_chart_lookback_days(as_of, chart_range)
+            from market_leadership.bootstrap import build_request_provider
+
             if refresh_history:
                 lookback_days = requested_lookback_days
             else:
                 lookback_days = max(
                     requested_lookback_days,
-                    st.session_state.get(_HISTORY_LOOKBACK_KEY, 0),
+                    cached_lookback,
                 )
-            st.session_state[_HISTORY_LOOKBACK_KEY] = lookback_days
-            history_result = load_selected_stock_history(
-                snapshot,
-                region_id=region_id,
+            symbol = listing.provider_symbol
+            if not symbol:
+                raise ValueError("Selected listing has no provider symbol")
+            history_result = load_verified_listing_history(
+                build_request_provider(
+                    "yfinance",
+                    settings.source_cache_path,
+                    retry_limit=settings.retry_limit,
+                    settings=settings,
+                ),
                 instrument_id=selection.instrument_id,
                 listing_id=listing.listing_id,
+                symbol=symbol,
                 as_of=as_of,
-                require_primary=False,
-                lookback_days=lookback_days,
-                refresh=refresh_history,
+                start=as_of - timedelta(days=lookback_days),
+                end=as_of,
+                force=bool(refresh_history),
+                context=price_context,
             )
+            st.session_state[_HISTORY_RESULT_KEY] = history_result
+            st.session_state[_HISTORY_LOOKBACK_KEY] = lookback_days
+            st.session_state[_HISTORY_KEY] = history_context
+            st.session_state.pop(_HISTORY_ERROR_KEY, None)
         except (OSError, RuntimeError, ValueError) as error:
-            st.error(f"Selected listing history could not be loaded: {error}")
+            history_result = None
+            history_error = str(error)
+            st.session_state[_HISTORY_ERROR_KEY] = (
+                history_context,
+                requested_lookback_days,
+                history_error,
+            )
+    if history_error:
+        st.error(f"Selected listing history could not be loaded: {history_error}")
     history = (
         history_result.series[0].history
         if history_result is not None and history_result.series
         else pd.DataFrame(columns=["close", "volume"])
     )
-    chart = build_stock_chart_evidence(selection.instrument_id, history, as_of=as_of)
+    chart = build_stock_chart_evidence(
+        selection.instrument_id,
+        history,
+        as_of=as_of,
+        industry_median_range_pct=_lookup_industry_medians(
+            snapshot,
+            region_id=region_id,
+            instrument_id=selection.instrument_id,
+            as_of=as_of,
+            settings=settings,
+            force_refresh=bool(refresh_history),
+        ),
+    )
     if history_result is not None and history_result.series:
         item = history_result.series[0]
         st.caption(f"Selected listing history: {item.state}")
@@ -209,8 +287,8 @@ def _render_lookup(
                 f"History continuity unavailable from {start.isoformat()} through "
                 f"{end.isoformat()}."
             )
-    elif listing is not None:
-        st.caption("No price request has been made; use Load selected history to continue.")
+    elif listing is not None and history_result is None and not history_error:
+        st.caption("Selected listing history is being prepared.")
 
     if listing is not None:
         (
@@ -237,8 +315,8 @@ def _render_lookup(
         selection,
         chart,
         scorecard=None,
-        score_state="not_loaded",
-        score_reason="Peer scores require a reviewed industry membership.",
+        score_state="unavailable",
+        score_reason=None,
         dark_mode=bool(st.session_state.get("dark_mode", False)),
         on_return=_clear_lookup_selection,
         financial_evidence=financial_evidence,
@@ -248,6 +326,32 @@ def _render_lookup(
         widget_key_prefix=_DETAIL_WIDGET_PREFIX,
         back_button_label="Back to Find a stock",
     )
+
+
+def _lookup_industry_medians(
+    snapshot: CatalogSnapshot,
+    *,
+    region_id: str,
+    instrument_id: str,
+    as_of: date,
+    settings: Settings,
+    force_refresh: bool,
+) -> dict[str, float | None] | None:
+    from market_leadership.bootstrap import load_authorized_industry_medians
+
+    try:
+        scope = snapshot.scope_on(region_id, as_of)
+        return load_authorized_industry_medians(
+            settings,
+            snapshot,
+            scope=scope,
+            instrument_id=instrument_id,
+            as_of=as_of,
+            force_refresh=force_refresh,
+        )
+    except (OSError, RuntimeError, ValueError, CatalogError) as error:
+        st.warning(f"Industry range data is unavailable: {error}")
+        return None
 
 
 def render_stock_lookup(

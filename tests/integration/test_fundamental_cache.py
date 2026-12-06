@@ -162,14 +162,19 @@ def test_company_financial_cache_reuses_only_explicitly_loaded_a_b_a_peer_reques
     def compare(members, industry_id):
         ids = tuple(item.instrument_id for item in members)
         context = PeerComparisonContext(
-            Scope("US", "CUSTOM", "v2"),
-            industry_id,
-            cutoff,
-            ids,
-            tuple((item.instrument_id, f"listing-{item.instrument_id}") for item in members),
-            f"cohort-{industry_id}",
-            PEER_SCORE_RULES_REVISION,
-            PEER_OBSERVATION_BASIS,
+            scope=Scope("US", "CUSTOM", "v2"),
+            comparison_level="industry",
+            comparison_node_id=industry_id,
+            comparison_name=industry_id,
+            membership_as_of=cutoff,
+            analysis_cutoff=cutoff,
+            eligible_instrument_ids=ids,
+            eligible_listing_ids=tuple(
+                (item.instrument_id, f"listing-{item.instrument_id}") for item in members
+            ),
+            cohort_fingerprint=f"cohort-{industry_id}",
+            rules_revision=PEER_SCORE_RULES_REVISION,
+            observation_basis=PEER_OBSERVATION_BASIS,
         )
         return score_industry(
             members,

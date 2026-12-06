@@ -27,6 +27,7 @@ from market_data.domain.relative_strength import (
 from market_leadership.application.market_sessions import latest_completed_us_session
 from market_leadership.application.ports import (
     DataPointRequest,
+    PriceRequestContext,
     SnapshotReference,
     SnapshotRepository,
     WeeklyInputProvider,
@@ -40,7 +41,14 @@ from market_leadership.infrastructure.snapshot_errors import SnapshotNotFound
 
 
 class DailyHistoryRequest(Protocol):
-    def execute(self, request: DataPointRequest, *, force: bool = False) -> RequestedMarketData: ...
+    def execute(
+        self,
+        request: DataPointRequest,
+        *,
+        force: bool = False,
+        context: tuple[PriceRequestContext, ...] = (),
+        intent: str = "acquire",
+    ) -> RequestedMarketData: ...
 
 
 def build_daily_history_snapshot(
@@ -52,6 +60,7 @@ def build_daily_history_snapshot(
     symbols: tuple[str, ...],
     start: date,
     force_refresh: bool = False,
+    context: tuple[PriceRequestContext, ...] = (),
 ) -> SnapshotReference:
     if not symbols or len(set(symbols)) != len(symbols):
         raise ValueError("snapshot symbols must be nonempty and unique")
@@ -68,7 +77,12 @@ def build_daily_history_snapshot(
         currency="USD",
         return_basis="adjusted",
     )
-    result = request_service.execute(request, force=force_refresh)
+    result = request_service.execute(
+        request,
+        force=force_refresh,
+        context=context,
+        intent="refresh" if force_refresh else "acquire",
+    )
     if set(result.data) != set(symbols):
         raise ValueError("provider response must include every requested symbol")
     canonical = canonicalize_daily_history(
@@ -79,33 +93,46 @@ def build_daily_history_snapshot(
         source_id=result.selected.provider_id,
     )
     frames: list[pd.DataFrame] = []
+    acquisition_times: dict[str, datetime] = {}
     for symbol in symbols:
         history = canonical[symbol]
         if history.empty or cast(pd.Timestamp, history.index[-1]).date() != required_session:
             raise ValueError(f"daily history for {symbol} does not cover the required session")
+        retrieved_at = result.data[symbol].attrs.get("retrieved_at")
+        if (
+            not isinstance(retrieved_at, datetime)
+            or retrieved_at.tzinfo is None
+            or retrieved_at.utcoffset() != UTC.utcoffset(None)
+        ):
+            raise ValueError(f"daily history for {symbol} lacks a valid UTC retrieval time")
+        acquisition_times[symbol] = retrieved_at
         records = history.reset_index()
         records["date"] = records["date"].dt.date
         records.insert(0, "symbol", symbol)
+        records.attrs.clear()
         frames.append(records.loc[:, ["symbol", "date", "close", "volume"]])
     prices = pd.concat(frames, ignore_index=True)
+    prices.attrs.clear()
     buffer = io.BytesIO()
     prices.to_parquet(buffer, index=False)
+    checksum = hashlib.sha256(buffer.getvalue()).hexdigest()
     return repository.publish(
         snapshot_id=snapshot_id,
         as_of=required_session,
         markets=("US",),
         ruleset_version="daily-history-1",
         tables={"prices": prices},
-        sources=(
+        sources=tuple(
             {
                 "source_id": result.selected.provider_id,
                 "name": result.selected.provider_id,
-                "dataset": "daily_history",
+                "dataset": f"daily_history:{symbol}",
                 "version": "1",
-                "retrieved_at": datetime.now(UTC).isoformat(),
-                "checksum": hashlib.sha256(buffer.getvalue()).hexdigest(),
+                "retrieved_at": acquisition_times[symbol].isoformat(),
+                "checksum": checksum,
                 "license_label": None,
-            },
+            }
+            for symbol in symbols
         ),
     )
 
@@ -385,18 +412,29 @@ def main() -> None:
 
     from dataclasses import replace
 
-    from market_leadership.bootstrap import build_market_data_request
+    from market_data.catalog import CatalogReader
+    from market_leadership.bootstrap import build_market_data_request, resolve_price_contexts
     from market_leadership.config import load_settings
 
     settings = replace(load_settings(), provider_ids=(args.provider,))
+    snapshot = CatalogReader().read(Path(settings.catalog_manifest_path))
+    symbols = tuple(args.symbols)
+    context = resolve_price_contexts(
+        settings,
+        snapshot,
+        symbols,
+        provider_id=args.provider,
+        as_of=latest_completed_us_session(args.as_of),
+    )
     reference = build_daily_history_snapshot(
         build_market_data_request(settings),
         ParquetSnapshotRepository(args.output),
         snapshot_id=args.snapshot_id,
         as_of=args.as_of,
-        symbols=tuple(args.symbols),
+        symbols=symbols,
         start=args.start,
         force_refresh=args.force_refresh,
+        context=context,
     )
     print(reference.snapshot_id)
 

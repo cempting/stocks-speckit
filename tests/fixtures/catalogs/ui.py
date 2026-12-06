@@ -122,9 +122,10 @@ class DailyProvider:
         self.calls = calls
 
     def fetch_daily_history(
-        self, symbols: tuple[str, ...], *, start: date, end: date, force: bool = False
+        self, symbols: tuple[str, ...], *, start: date, end: date, force: bool = False,
+        context: tuple[object, ...] = (), intent: str = "acquire",
     ) -> dict[str, pd.DataFrame]:
-        del start, force
+        del start, force, context, intent
         self.calls.append(symbols)
         return {
             symbol: pd.DataFrame(
@@ -136,12 +137,34 @@ class DailyProvider:
 
 
 def configure_ui(monkeypatch: pytest.MonkeyPatch, manifest: Path) -> list[tuple[str, ...]]:
+    from market_data.company_evidence import CompanyEvidenceFiles
+    from market_leadership.infrastructure.provider_errors import ProviderRequestError
+    from tests.company_evidence_helpers import price_assessment
+
+    def unavailable_fundamentals(*_args, **_kwargs):
+        raise ProviderRequestError("fixture", "fundamentals", retryable=False)
+
+    def reject_live_ticker(*_args, **_kwargs):
+        raise AssertionError("UI fixtures must not access the live yfinance ticker")
+
     calls: list[tuple[str, ...]] = []
     monkeypatch.setenv("MARKET_CATALOG_MANIFEST_PATH", str(publish_entry(manifest)))
     monkeypatch.setenv("MARKET_UNIVERSE_DATABASE_PATH", str(manifest.parent / "unused.sqlite"))
     monkeypatch.setenv("MARKET_DATA_SOURCE_CACHE_PATH", str(manifest.parent / "price-cache"))
+    evidence_root = manifest.parent / "synthetic-company-evidence"
+    monkeypatch.setenv("COMPANY_EVIDENCE_ROOT", str(evidence_root))
+    store = CompanyEvidenceFiles(evidence_root)
+    if not any(item.role == "price" for item in store.list_source_assessments()):
+        store.save_source_assessment(price_assessment(), expected_revision=None)
     monkeypatch.setattr(
         "market_leadership.bootstrap.build_request_provider",
         lambda *args, **kwargs: DailyProvider(calls),
     )
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.load_fundamental_bundle", unavailable_fundamentals
+    )
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.refresh_fundamental_bundle", unavailable_fundamentals
+    )
+    monkeypatch.setattr("yfinance.Ticker", reject_live_ticker)
     return calls

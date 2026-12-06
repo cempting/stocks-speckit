@@ -11,10 +11,13 @@ from market_data.domain.company_evidence import (
     CompanyEvidenceRequest,
     company_association_fingerprint,
 )
+from market_data.domain.fundamentals import FinancialQuarter, FundamentalBundle
 from market_leadership.application.load_company_evidence import (
+    load_company_evidence,
     project_stored_issuer_observations,
 )
 from market_leadership.bootstrap import load_selected_company_evidence
+from market_leadership.infrastructure.yfinance_fundamentals import FundamentalAcquisitionError
 from market_leadership.ui.cache import clear_company_evidence_caches
 from tests.company_evidence_helpers import (
     financial_assessment,
@@ -312,3 +315,262 @@ def test_production_composition_finds_stored_research_from_verified_sibling_clas
     )
     assert blocked.outcome.state == "blocked"
     assert not blocked.outcome.claims
+
+
+def _current_financial_request(catalog, association, assessment):
+    return CompanyEvidenceRequest(
+        association=association,
+        scope="financial",
+        mode="current",
+        as_of=date(2026, 1, 2),
+        provider_id="yfinance",
+        source_ids=("yfinance",),
+        binding_fingerprint=company_association_fingerprint(association, "financial"),
+        assessment_fingerprint=assessment.fingerprint,
+        history_window=4,
+        normalization_revision="normalization-1",
+        schema_revision="evidence-1",
+        refresh=False,
+    )
+
+
+def test_production_composition_leaves_unreviewed_profile_and_quarters_unavailable(
+    catalog_release: Path,
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    clear_company_evidence_caches()
+    manifest = build_v2_release(
+        catalog_release,
+        tmp_path / "catalog-v2",
+        membership_fixture(deep_levels=4),
+    )
+    catalog = load_release(manifest)
+    association = verified_association(
+        instrument_id="share-class-a",
+        listing_id="listing-a-primary",
+        provider_symbol="FIXTURE",
+        exchange="FIXTUREEX",
+        catalog_revision=catalog.catalog_revision,
+        issuer_domain="issuer.example",
+        research_binding=False,
+    )
+    association = replace(
+        association,
+        state="unresolved",
+        identity_evidence=None,
+        binding_reference=None,
+        reason="No reviewed issuer association",
+    )
+    assessment = financial_assessment()
+    root = tmp_path / "company-evidence"
+    monkeypatch.setenv("COMPANY_EVIDENCE_ROOT", str(root))
+    store = CompanyEvidenceFiles(root)
+    store.save_association(association, expected_revision=None)
+    store.save_source_assessment(assessment, expected_revision=None)
+    calls: list[str] = []
+
+    def factory(symbol: str) -> IssuerTicker:
+        calls.append(symbol)
+        return IssuerTicker()
+
+    result = load_selected_company_evidence(
+        _current_financial_request(catalog, association, assessment),
+        catalog,
+        clock=lambda: datetime(2026, 1, 2, 12, tzinfo=UTC),
+        _factory=factory,
+    )
+    failure_text = " ".join(result.outcome.failures).lower()
+
+    assert calls == []
+    assert result.outcome.state == "blocked"
+    assert result.outcome.observations == ()
+    assert result.snapshot is None
+    assert "profile" in failure_text and "unavailable" in failure_text
+    assert "quarterly" in failure_text and "unavailable" in failure_text
+    clear_company_evidence_caches()
+
+
+def test_production_composition_isolates_profile_and_quarterly_failures(
+    catalog_release: Path,
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    clear_company_evidence_caches()
+    manifest = build_v2_release(
+        catalog_release,
+        tmp_path / "catalog-v2",
+        membership_fixture(deep_levels=4),
+    )
+    catalog = load_release(manifest)
+    association = verified_association(
+        instrument_id="share-class-a",
+        listing_id="listing-a-primary",
+        provider_symbol="FIXTURE",
+        exchange="FIXTUREEX",
+        catalog_revision=catalog.catalog_revision,
+        issuer_domain="issuer.example",
+        research_binding=False,
+    )
+    association = replace(
+        association,
+        state="unresolved",
+        identity_evidence=None,
+        reason="Awaiting the selected provider profile",
+    )
+    assessment = financial_assessment()
+    root = tmp_path / "company-evidence"
+    monkeypatch.setenv("COMPANY_EVIDENCE_ROOT", str(root))
+    store = CompanyEvidenceFiles(root)
+    store.save_association(association, expected_revision=None)
+    store.save_source_assessment(assessment, expected_revision=None)
+    request = _current_financial_request(catalog, association, assessment)
+
+    class MismatchedIssuer(IssuerTicker):
+        info = {
+            **IssuerTicker.info,
+            "website": "https://successor.example",
+            "marketCap": 99,
+        }
+
+    class ProfileFieldFailure(IssuerTicker):
+        info = {
+            "symbol": "FIXTURE",
+            "financialCurrency": "USD",
+            "currency": "USD",
+            "website": "https://issuer.example",
+            "uuid": "provider-issuer-uuid",
+            "marketCap": "not-a-cap",
+        }
+
+    class QuarterlyFailure(IssuerTicker):
+        info = {**IssuerTicker.info, "marketCap": 2_500_000_000}
+
+        @property
+        def quarterly_financials(self):
+            raise RuntimeError("quarterly statement unavailable")
+
+        @property
+        def quarterly_cashflow(self):
+            raise RuntimeError("quarterly statement unavailable")
+
+        @property
+        def quarterly_balance_sheet(self):
+            raise RuntimeError("quarterly statement unavailable")
+
+    def run(factory):
+        clear_company_evidence_caches()
+        return load_selected_company_evidence(
+            request,
+            catalog,
+            clock=lambda: datetime(2026, 1, 2, 12, tzinfo=UTC),
+            _factory=factory,
+        )
+
+    mismatched = run(lambda _symbol: MismatchedIssuer())
+    assert mismatched.outcome.state == "blocked"
+    assert mismatched.outcome.association_state == "mismatch"
+    assert mismatched.outcome.observations == ()
+    assert not any(item.value == 99 for item in mismatched.outcome.observations)
+
+    profile_failure = run(lambda _symbol: ProfileFieldFailure())
+    assert profile_failure.outcome.association_state == "verified"
+    assert profile_failure.outcome.state in ("partial", "complete")
+    assert any(
+        item.metric_key == "revenue" and item.value == 100 and item.state == "available"
+        for item in profile_failure.outcome.observations
+    )
+    assert not any(
+        item.metric_key == "market_capitalization" and item.state == "available"
+        for item in profile_failure.outcome.observations
+    )
+    assert not any(
+        item.metric_key == "total_debt" for item in profile_failure.outcome.observations
+    )
+
+    quarterly_failure = run(lambda _symbol: QuarterlyFailure())
+    assert quarterly_failure.outcome.association_state == "verified"
+    assert quarterly_failure.outcome.state == "partial"
+    assert any(
+        item.metric_key == "market_capitalization"
+        and item.state == "available"
+        and item.value == 2_500_000_000
+        for item in quarterly_failure.outcome.observations
+    )
+    assert not any(
+        item.basis == "quarterly" and item.origin == "source_supplied"
+        for item in quarterly_failure.outcome.observations
+    )
+    assert any("quarterly" in failure.lower() for failure in quarterly_failure.outcome.failures)
+    clear_company_evidence_caches()
+
+
+def test_composition_loader_keeps_quarters_when_profile_field_fails(
+    catalog_release: Path, tmp_path: Path
+) -> None:
+    manifest = build_v2_release(
+        catalog_release,
+        tmp_path / "catalog-v2",
+        membership_fixture(deep_levels=4),
+    )
+    catalog = load_release(manifest)
+    association = verified_association(
+        instrument_id="share-class-a",
+        listing_id="listing-a-primary",
+        provider_symbol="FIXTURE",
+        exchange="FIXTUREEX",
+        catalog_revision=catalog.catalog_revision,
+        issuer_domain="issuer.example",
+        research_binding=False,
+    )
+    association = replace(
+        association,
+        state="unresolved",
+        identity_evidence=None,
+        reason="Awaiting the selected provider profile",
+    )
+    assessment = financial_assessment()
+    request = _current_financial_request(catalog, association, assessment)
+    period = date(2025, 12, 31)
+    bundle = FundamentalBundle(
+        symbol="FIXTURE",
+        provider_id="yfinance",
+        fetched_at=datetime(2026, 1, 2, 12, tzinfo=UTC),
+        currency="USD",
+        income=(FinancialQuarter(period, (("revenue", 100.0), ("net_income", 10.0))),),
+        cash=(),
+        balance=(),
+        issuer_discriminator="provider-issuer-uuid",
+        profile_state="failed",
+        profile_failure="Market capitalization unavailable",
+        profile_domain="issuer.example",
+        trading_currency="USD",
+        market_cap=None,
+        market_cap_as_of=None,
+    )
+
+    def loader(_request):
+        raise FundamentalAcquisitionError(("info: acquisition failed",), bundle)
+
+    result = load_company_evidence(
+        request,
+        catalog=catalog,
+        assessments=(assessment,),
+        store=CompanyEvidenceFiles(tmp_path / "evidence"),
+        clock=lambda: datetime(2026, 1, 2, 12, tzinfo=UTC),
+        financial_loader=loader,
+    )
+
+    assert result.outcome.association_state == "verified"
+    assert any(
+        item.metric_key == "revenue" and item.value == 100
+        for item in result.outcome.observations
+    )
+    assert not any(
+        item.metric_key == "market_capitalization" and item.state == "available"
+        for item in result.outcome.observations
+    )
+    assert not any(
+        item.basis == "quarterly" and item.period_end != period and item.origin == "source_supplied"
+        for item in result.outcome.observations
+    )

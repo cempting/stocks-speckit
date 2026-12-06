@@ -1,0 +1,69 @@
+- generic:
+  - generic [ref=e568]:
+    - log [ref=e569]:
+      - generic [ref=e639]: 1 option available.
+      - generic [ref=e668]: TEST_STOCK_1 · TESTEX · USD · test-listing-1, selected
+      - generic [ref=e669]: TEST_STOCK_1 · TESTEX · USD · test-listing-1, selected
+    - log
+  - generic [ref=e2]:
+    - link "Skip to main content" [ref=e670] [cursor=pointer]:
+      - /url: "#stMain"
+    - generic [ref=e4]:
+      - banner [ref=e7]:
+        - generic [ref=e10]:
+          - button "Deploy" [ref=e671] [cursor=pointer]
+          - button "Main menu" [ref=e672] [cursor=pointer]
+      - main [ref=e5]:
+        - generic [ref=e29]:
+          - generic [ref=e31]:
+            - paragraph [ref=e35]: Workflow
+            - radiogroup "Workflow" [ref=e673]:
+              - generic [ref=e38] [cursor=pointer]:
+                - radio "Discovery" [ref=e674]
+                - paragraph [ref=e45]: Discovery
+              - generic [ref=e47] [cursor=pointer]:
+                - radio "Find a stock" [checked] [ref=e675]
+                - paragraph [ref=e53]: Find a stock
+          - heading "Find a stock" [level=1] [ref=e676]:
+            - text: Find a stock
+            - generic [ref=e504]:
+              - link "Link to heading":
+                - /url: "#find-a-stock"
+          - generic [ref=e506]:
+            - paragraph [ref=e510]: Region
+            - group [ref=e512]:
+              - combobox "Region" [ref=e677]: Test-only region
+              - button "Open" [ref=e678] [cursor=pointer]
+          - generic [ref=e519]:
+            - paragraph [ref=e523]: As of
+            - generic [ref=e525]:
+              - generic [ref=e527]:
+                - group "As of" [ref=e679]:
+                  - spinbutton "year, As of" [ref=e680]: "2026"
+                  - generic [aria-hidden] [ref=e531]: /
+                  - spinbutton "month, As of" [ref=e681]: "11"
+                  - generic [aria-hidden] [ref=e533]: /
+                  - spinbutton "day, As of" [ref=e682]: "23"
+                - textbox [ref=e536]: 2026-11-23
+              - generic [ref=e537]:
+                - button "Clear date" [ref=e683] [cursor=pointer]
+                - button "Choose date" [ref=e684] [cursor=pointer]
+          - generic [ref=e547]:
+            - paragraph [ref=e551]: Search retained stock identities
+            - textbox "Search retained stock identities" [ref=e685]:
+              - /placeholder: ""
+              - text: TEST_STOCK_1
+          - generic [ref=e556]:
+            - paragraph [ref=e560]: Matching stock identities
+            - group [ref=e562]:
+              - combobox "Matching stock identities" [ref=e686]: Test stock 1 · test-stock-1 · 1 listing(s)
+              - button "Clear value" [ref=e687] [cursor=pointer]
+              - button "Open" [ref=e688] [cursor=pointer]
+          - generic [ref=e619]:
+            - paragraph [ref=e623]: Active verified listing
+            - group [ref=e625]:
+              - combobox "Active verified listing" [active] [ref=e626]: TEST_STOCK_1 · TESTEX · USD · test-listing-1
+              - button "Clear value" [ref=e689] [cursor=pointer]
+              - button "Open" [ref=e693] [cursor=pointer]
+          - button [ref=e694] [cursor=pointer]:
+            - paragraph [ref=e638]: Open stock detail

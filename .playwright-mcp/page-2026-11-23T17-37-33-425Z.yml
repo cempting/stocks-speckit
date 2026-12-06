@@ -1,0 +1,72 @@
+- generic:
+  - generic [ref=e568]:
+    - log [ref=e569]:
+      - generic [ref=e595]: Test stock 1 · test-stock-1 · 1 listing(s), selected
+      - generic [ref=e596]: Test stock 1 · test-stock-1 · 1 listing(s), selected
+      - generic [ref=e639]: 1 option available.
+    - log
+  - generic [ref=e2]:
+    - link [aria-hidden] [ref=e640] [cursor=pointer]:
+      - /url: "#stMain"
+      - text: Skip to main content
+    - generic [ref=e4]:
+      - banner [aria-hidden] [ref=e7]:
+        - generic [ref=e10]:
+          - button [ref=e641] [cursor=pointer]:
+            - generic [ref=e22]: Deploy
+          - button [ref=e642] [cursor=pointer]
+      - main [ref=e5]:
+        - generic [ref=e29]:
+          - generic [ref=e31]:
+            - paragraph [ref=e35]: Workflow
+            - radiogroup [ref=e643]:
+              - generic [ref=e38] [cursor=pointer]:
+                - radio [ref=e644]
+                - paragraph [ref=e45]: Discovery
+              - generic [ref=e47] [cursor=pointer]:
+                - radio [checked] [ref=e645]
+                - paragraph [ref=e53]: Find a stock
+          - heading [level=1] [ref=e646]:
+            - text: Find a stock
+            - generic [ref=e504]:
+              - link:
+                - /url: "#find-a-stock"
+          - generic [ref=e506]:
+            - paragraph [ref=e510]: Region
+            - group [ref=e512]:
+              - combobox [ref=e647]: Test-only region
+              - button [ref=e648] [cursor=pointer]
+          - generic [ref=e519]:
+            - paragraph [ref=e523]: As of
+            - generic [ref=e525]:
+              - generic [ref=e527]:
+                - group [ref=e649]:
+                  - spinbutton [ref=e650]: "2026"
+                  - generic [aria-hidden] [ref=e531]: /
+                  - spinbutton [ref=e651]: "11"
+                  - generic [aria-hidden] [ref=e533]: /
+                  - spinbutton [ref=e652]: "23"
+                - textbox [ref=e536]: 2026-11-23
+              - generic [ref=e537]:
+                - button [ref=e653] [cursor=pointer]
+                - button [ref=e654] [cursor=pointer]
+          - generic [ref=e547]:
+            - paragraph [ref=e551]: Search retained stock identities
+            - textbox [ref=e655]: TEST_STOCK_1
+          - generic [ref=e556]:
+            - paragraph [ref=e560]: Matching stock identities
+            - group [ref=e562]:
+              - combobox [ref=e656]: Test stock 1 · test-stock-1 · 1 listing(s)
+              - button [ref=e657] [cursor=pointer]
+              - button [ref=e658] [cursor=pointer]
+          - generic [ref=e619]:
+            - paragraph [ref=e623]: Active verified listing
+            - group [ref=e625]:
+              - combobox "Active verified listing" [expanded] [active] [ref=e626]
+              - button [expanded] [aria-hidden] [ref=e659] [cursor=pointer]
+          - button [ref=e660] [cursor=pointer]:
+            - paragraph [ref=e638]: Open stock detail
+  - generic [ref=e662]:
+    - listbox "Active verified listing Open" [ref=e663]:
+      - option "TEST_STOCK_1 · TESTEX · USD · test-listing-1" [ref=e664] [cursor=pointer]
+    - button "Dismiss" [ref=e667] [cursor=pointer]

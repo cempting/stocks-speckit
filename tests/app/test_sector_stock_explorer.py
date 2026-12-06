@@ -1,6 +1,7 @@
 import json
 from datetime import date
 from pathlib import Path
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -16,6 +17,17 @@ PREFIX = "market_leadership.progressive_discovery."
 
 def _run(monkeypatch, catalog_release):
     configure_ui(monkeypatch, catalog_release)
+    monkeypatch.setattr(
+        "market_leadership.application.score_industry.score_selected_stock",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            score=None,
+            context=None,
+            state="unavailable",
+            reason="No controlled peer cohort.",
+            comparison_label=None,
+            fallback_reason=None,
+        ),
+    )
     return AppTest.from_file(PAGE).run(timeout=20)
 
 
@@ -66,7 +78,7 @@ def test_clickable_sector_and_industry_names_open_their_child_tapes(
         assert any("no active stock memberships" in item.value for item in app.info)
     else:
         assert any(item.label == "**TEST\\_STOCK\\_1**  \nTest stock 1" for item in app.button)
-        assert any(item.value == "Not loaded" for item in app.markdown)
+        assert any(item.value in {"Error", "Unavailable", "Insufficient"} for item in app.markdown)
     assert app.segmented_control(PREFIX + "thumbnail_period").value == "1w"
     assert not any(widget.label == "Performance basis" for widget in app.segmented_control)
     assert app.session_state[PREFIX + "performance_basis_state"] == "vs S&P 500"
@@ -178,7 +190,7 @@ def test_sector_and_industry_selection_replaces_tape_and_shows_all_members(
         item.value in {"Quality", "Growth", "Cash Flow", "Score status", "Observed", "Chart status"}
         for item in app.caption
     )
-    assert any(item.value == "Not loaded" for item in app.markdown)
+    assert any(item.value in {"Error", "Unavailable", "Insufficient"} for item in app.markdown)
 
 
 def test_industry_selector_is_not_rendered_in_discovery(monkeypatch, catalog_release):
@@ -584,6 +596,17 @@ def test_daily_representation_is_validated_at_requested_not_observed_date(label)
 
 def test_stock_views_do_not_request_hidden_industry_proxy(monkeypatch, catalog_release):
     calls = configure_ui(monkeypatch, catalog_release)
+    monkeypatch.setattr(
+        "market_leadership.application.score_industry.score_selected_stock",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            score=None,
+            context=None,
+            state="unavailable",
+            reason="No controlled peer cohort.",
+            comparison_label=None,
+            fallback_reason=None,
+        ),
+    )
     app = AppTest.from_file(PAGE).run(timeout=20)
     app.button(PREFIX + "sector_tape_select_test-sector").click().run()
     assert set(calls[-1]) == {"TEST_ETF", "TEST_INVENTORY"}
@@ -595,7 +618,7 @@ def test_stock_views_do_not_request_hidden_industry_proxy(monkeypatch, catalog_r
     calls.clear()
     app.button(PREFIX + "stock_tape_select_test-stock-1").click().run()
     assert not app.exception
-    assert all(symbols == ("TEST_ETF",) for symbols in calls)
+    assert all(set(symbols) <= {"TEST_ETF", "TEST_STOCK_1"} for symbols in calls)
     next(item for item in app.button if item.label == "Back to Discovery").click().run()
     assert not app.exception
     assert any(item.value == "Contained stocks" for item in app.subheader)
@@ -817,11 +840,15 @@ def test_reviewed_subindustry_remains_a_gap_row_with_exact_members(monkeypatch, 
     app = _run(monkeypatch, catalog_release)
     app.button(PREFIX + "sector_tape_select_test-sector").click().run()
     assert not any(widget.key == PREFIX + "industry" for widget in app.selectbox)
-    specialist_label = app.button(PREFIX + "industry_tape_select_test-specialist").label
+    specialist = app.button(PREFIX + "industry_tape_select_test-specialist")
+    specialist_label = specialist.label
     assert specialist_label.startswith("**No ticker**  \n")
-    assert specialist_label.endswith(r"\[test\-specialist\]")
-    assert r"test\-cloud" in specialist_label
-    assert "Not covered" in app.button(PREFIX + "industry_tape_select_test-specialist").help
+    assert specialist_label.endswith(r"test\-specialist")
+    assert r"\[test\-specialist\]" not in specialist_label
+    assert r"test\-cloud" not in specialist_label
+    assert "test-cloud" in specialist.help
+    assert "[test-specialist]" in specialist.help
+    assert "Not covered" in specialist.help
     _select_industry(app, PREFIX, "test-specialist").run()
     assert not app.exception
     assert any(item.label == "**TEST\\_STOCK\\_1**  \nTest stock 1" for item in app.button)

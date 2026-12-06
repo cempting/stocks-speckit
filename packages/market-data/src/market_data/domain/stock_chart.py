@@ -7,11 +7,12 @@ from math import ceil, isfinite
 import pandas as pd
 
 from market_data.domain.consolidation import (
-    CONSOLIDATION_HISTORY_WARMUP_SESSIONS,
     ConsolidationResult,
+    consolidation_window_start,
     detect_consolidation,
 )
 
+MOVING_AVERAGE_WARMUP_SESSIONS = 150
 STOCK_CHART_PERIODS = ("1m", "3m", "6m", "12m", "18m", "24m")
 _CHART_PERIOD_MONTHS = {period: int(period[:-1]) for period in STOCK_CHART_PERIODS}
 
@@ -36,13 +37,19 @@ def build_stock_chart_evidence(
     as_of: date,
     visible_range: str | None = None,
     consolidation_result: ConsolidationResult | None = None,
+    industry_median_range_pct: dict[str, float | None] | None = None,
 ) -> StockChartEvidence:
     if not instrument_id.strip():
         raise ValueError("Stock chart evidence requires a stable instrument ID")
     if visible_range is not None and visible_range not in _CHART_PERIOD_MONTHS:
         raise ValueError(f"Unsupported stock chart range: {visible_range}")
     consolidation = (
-        detect_consolidation(instrument_id, history, as_of=as_of)
+        detect_consolidation(
+            instrument_id,
+            history,
+            as_of=as_of,
+            industry_median_range_pct=industry_median_range_pct,
+        )
         if consolidation_result is None
         else consolidation_result
     )
@@ -122,11 +129,19 @@ def stock_chart_visible_start(as_of: date, visible_range: str) -> date:
     return (pd.Timestamp(as_of) - pd.DateOffset(months=months)).date()
 
 
+def stock_detail_history_lookback_days(as_of: date, visible_range: str) -> int:
+    """Cover the selected chart warm-up and the longest consolidation window."""
+
+    chart_days = stock_chart_lookback_days(as_of, visible_range)
+    window_days = (as_of - consolidation_window_start(as_of, "1.5y")).days
+    return max(chart_days, window_days)
+
+
 def stock_chart_lookback_days(
     as_of: date,
     visible_range: str,
     *,
-    warmup_sessions: int = CONSOLIDATION_HISTORY_WARMUP_SESSIONS,
+    warmup_sessions: int = MOVING_AVERAGE_WARMUP_SESSIONS,
 ) -> int:
     if warmup_sessions < 1:
         raise ValueError("Stock chart warm-up must include at least one session")

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from market_data.domain.stock_chart import stock_chart_lookback_days
+from market_data.domain.stock_chart import stock_detail_history_lookback_days
 from tests.fixtures.catalogs.ui import configure_ui, edit_csv, publish_entry
 from tests.membership_helpers import build_v2_release, membership_fixture
 
@@ -40,12 +40,23 @@ def _run_lookup(
         return SimpleNamespace(series=())
 
     monkeypatch.setattr(
-        "market_leadership.bootstrap.load_selected_stock_history",
+        "market_leadership.application.load_stock_history.load_verified_listing_history",
         load_selected_history,
     )
     monkeypatch.setattr(
         "market_leadership.bootstrap.load_selected_company_evidence",
         lambda *_args, **_kwargs: evidence_calls.append("company evidence"),
+    )
+    monkeypatch.setattr(
+        "market_leadership.application.score_industry.score_selected_stock",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            score=None,
+            context=None,
+            state="unavailable",
+            reason="No controlled peer cohort.",
+            comparison_label=None,
+            fallback_reason=None,
+        ),
     )
     return (
         AppTest.from_file(
@@ -99,7 +110,7 @@ def _add_canada_region(manifest: Path) -> None:
     publish_entry(manifest)
 
 
-def test_lookup_requires_explicit_identity_and_listing_for_ambiguous_results(
+def test_lookup_requires_explicit_identity_and_listing_before_automatic_loading(
     monkeypatch: pytest.MonkeyPatch,
     catalog_release: Path,
     tmp_path: Path,
@@ -128,18 +139,37 @@ def test_lookup_requires_explicit_identity_and_listing_for_ambiguous_results(
 
     assert not app.exception
     assert any("share-class-b" in item.value for item in app.caption)
-    assert provider_calls == []
-    assert history_calls == []
+    assert history_calls == ["selected history"]
+    assert provider_calls
+    assert all(call and all(isinstance(symbol, str) for symbol in call) for call in provider_calls)
     assert evidence_calls == []
 
 
-def test_history_is_requested_only_after_explicit_load(
+def test_detail_open_automatically_loads_history_and_peer_score_once(
     monkeypatch: pytest.MonkeyPatch,
     catalog_release: Path,
     tmp_path: Path,
 ) -> None:
-    app, _provider_calls, history_calls, _evidence_calls = _run_lookup(
+    app, _provider_calls, history_calls, evidence_calls = _run_lookup(
         monkeypatch, catalog_release, tmp_path
+    )
+    score_calls: list[tuple[str, date]] = []
+
+    def score_selected_stock(_snapshot, *, instrument_id, as_of, **_kwargs):
+        score_calls.append((instrument_id, as_of))
+        return SimpleNamespace(
+            score=None,
+            context=None,
+            state="unavailable",
+            reason="Controlled test score evidence.",
+            comparison_label=None,
+            fallback_reason=None,
+        )
+
+    monkeypatch.setattr(
+        "market_leadership.application.score_industry.score_selected_stock",
+        score_selected_stock,
+        raising=False,
     )
     app.text_input(LOOKUP_PREFIX + "lookup_query").set_value("share-class").run(timeout=20)
     instrument_picker = app.selectbox(LOOKUP_PREFIX + "lookup_instrument")
@@ -151,14 +181,107 @@ def test_history_is_requested_only_after_explicit_load(
     listing_picker.select(listing_picker.options[0]).run(timeout=20)
     app.button(LOOKUP_PREFIX + "open_lookup").click().run(timeout=20)
 
-    assert history_calls == []
-    app.button(LOOKUP_PREFIX + "load_lookup_history").click().run(timeout=20)
+    assert not app.exception
+    assert history_calls == ["selected history"]
+    assert score_calls == []
+    assert any(item.value == "Company score" for item in app.subheader)
+    assert evidence_calls == []
+    assert not any(button.key == LOOKUP_PREFIX + "load_lookup_history" for button in app.button)
+
+    app.run(timeout=20)
 
     assert not app.exception
     assert history_calls == ["selected history"]
+    assert score_calls == []
+    assert evidence_calls == []
 
 
-def test_selected_chart_range_requests_and_reuses_required_history_coverage(
+def test_lookup_history_failure_does_not_skip_peer_score_request(
+    monkeypatch: pytest.MonkeyPatch,
+    catalog_release: Path,
+    tmp_path: Path,
+) -> None:
+    app, _provider_calls, _history_calls, _evidence_calls = _run_lookup(
+        monkeypatch, catalog_release, tmp_path
+    )
+    score_calls: list[tuple[str, date]] = []
+
+    def fail_history(*_args, **_kwargs):
+        raise ValueError("controlled history failure")
+
+    def score_selected_stock(_snapshot, *, instrument_id, as_of, **_kwargs):
+        score_calls.append((instrument_id, as_of))
+        raise AssertionError("Find a stock must not call score_selected_stock")
+
+    def find_association(_self, **kwargs):
+        from tests.company_evidence_helpers import verified_association
+
+        return verified_association(
+            instrument_id=kwargs["instrument_id"],
+            listing_id=kwargs["listing_id"],
+        )
+
+    def load_evidence(request, _snapshot):
+        from tests.app.test_stock_detail import _evidence_result, _observation
+
+        association = request.association
+        return _evidence_result(
+            association,
+            (
+                _observation(
+                    association,
+                    "gross_margin",
+                    date(2026, 3, 31),
+                    value=0.70,
+                ),
+            ),
+            state="complete",
+        )
+
+    monkeypatch.setattr(
+        "market_leadership.application.load_stock_history.load_verified_listing_history",
+        fail_history,
+    )
+    monkeypatch.setattr(
+        "market_leadership.application.score_industry.score_selected_stock",
+        score_selected_stock,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        "market_data.company_evidence.CompanyEvidenceFiles.find_active_association",
+        find_association,
+    )
+    from tests.company_evidence_helpers import financial_assessment, price_assessment
+
+    monkeypatch.setattr(
+        "market_data.company_evidence.CompanyEvidenceFiles.list_source_assessments",
+        lambda _self: (financial_assessment(), price_assessment()),
+    )
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.load_selected_company_evidence",
+        load_evidence,
+    )
+    app.text_input(LOOKUP_PREFIX + "lookup_query").set_value("share-class").run(timeout=20)
+    instrument_picker = app.selectbox(LOOKUP_PREFIX + "lookup_instrument")
+    selected_option = next(
+        option for option in instrument_picker.options if "share-class-b" in option
+    )
+    instrument_picker.select(selected_option).run(timeout=20)
+    listing_picker = app.selectbox(LOOKUP_PREFIX + "lookup_listing")
+    listing_picker.select(listing_picker.options[0]).run(timeout=20)
+    app.button(LOOKUP_PREFIX + "open_lookup").click().run(timeout=20)
+
+    assert not app.exception
+    assert any("controlled history failure" in item.value for item in app.error)
+    assert score_calls == []
+    rendered = "\n".join(item.value for item in (*app.markdown, *app.caption))
+    assert "Company score" in rendered or any(
+        item.value == "Company score" for item in app.subheader
+    )
+    assert "Gross margin 70.0%" in rendered
+
+
+def test_selected_chart_range_automatically_expands_and_reuses_history_coverage(
     monkeypatch: pytest.MonkeyPatch,
     catalog_release: Path,
     tmp_path: Path,
@@ -169,10 +292,13 @@ def test_selected_chart_range_requests_and_reuses_required_history_coverage(
     lookbacks: list[int] = []
 
     def load_history(*_args, **kwargs):
-        lookbacks.append(kwargs["lookback_days"])
+        lookbacks.append((kwargs["as_of"] - kwargs["start"]).days)
         return SimpleNamespace(series=())
 
-    monkeypatch.setattr("market_leadership.bootstrap.load_selected_stock_history", load_history)
+    monkeypatch.setattr(
+        "market_leadership.application.load_stock_history.load_verified_listing_history",
+        load_history,
+    )
     app.text_input(LOOKUP_PREFIX + "lookup_query").set_value("share-class").run(timeout=20)
     instrument_picker = app.selectbox(LOOKUP_PREFIX + "lookup_instrument")
     selected_option = next(
@@ -183,20 +309,20 @@ def test_selected_chart_range_requests_and_reuses_required_history_coverage(
     listing_picker.select(listing_picker.options[0]).run(timeout=20)
     app.button(LOOKUP_PREFIX + "open_lookup").click().run(timeout=20)
 
-    expected_lookback = stock_chart_lookback_days(
-        app.date_input(LOOKUP_PREFIX + "as_of").value,
-        "24m",
-    )
+    as_of = app.date_input(LOOKUP_PREFIX + "as_of").value
+    expected_default_lookback = stock_detail_history_lookback_days(as_of, "6m")
+    expected_lookback = stock_detail_history_lookback_days(as_of, "24m")
+    assert lookbacks == [expected_default_lookback]
+
     range_key = LOOKUP_PREFIX + "detail.chart_range"
     app.selectbox(range_key).select("24m").run(timeout=20)
-    app.button(LOOKUP_PREFIX + "load_lookup_history").click().run(timeout=20)
 
     assert not app.exception
-    assert lookbacks == [expected_lookback]
+    assert lookbacks == [expected_default_lookback, expected_lookback]
 
     app.selectbox(range_key).select("1m").run(timeout=20)
     assert not app.exception
-    assert lookbacks == [expected_lookback, expected_lookback]
+    assert lookbacks == [expected_default_lookback, expected_lookback]
 
 
 def test_changing_as_of_date_clears_selected_lookup_context(
@@ -243,7 +369,6 @@ def test_changing_region_clears_selected_lookup_and_history_state(
     listing_picker = app.selectbox(LOOKUP_PREFIX + "lookup_listing")
     listing_picker.select(listing_picker.options[0]).run(timeout=20)
     app.button(LOOKUP_PREFIX + "open_lookup").click().run(timeout=20)
-    app.button(LOOKUP_PREFIX + "load_lookup_history").click().run(timeout=20)
     assert history_calls == ["selected history"]
 
     app.selectbox(LOOKUP_PREFIX + "region").select("Test Canada").run(timeout=20)
@@ -272,7 +397,6 @@ def test_catalog_revision_change_clears_selected_lookup_and_history_state(
     listing_picker = app.selectbox(LOOKUP_PREFIX + "lookup_listing")
     listing_picker.select(listing_picker.options[0]).run(timeout=20)
     app.button(LOOKUP_PREFIX + "open_lookup").click().run(timeout=20)
-    app.button(LOOKUP_PREFIX + "load_lookup_history").click().run(timeout=20)
     assert history_calls == ["selected history"]
 
     manifest = tmp_path / "catalog-v2" / "manifest.json"

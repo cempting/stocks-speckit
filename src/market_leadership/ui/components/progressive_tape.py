@@ -13,6 +13,7 @@ import streamlit as st
 
 from market_data.domain.peer_scores import BlockPeerScore, PeerScorecard
 from market_data.domain.stock_chart import build_discovery_chart_preview
+from market_leadership.ui.catalog_labels import industry_ticker_box_label
 from market_leadership.ui.dataframe import render_dataframe
 from market_leadership.ui.performance_table import (
     PERFORMANCE_STYLE_COLUMNS,
@@ -108,7 +109,8 @@ _ENTITY_BUTTON_STYLE = f"""
     overflow-wrap: anywhere;
     text-overflow: clip;
 }}
-[class*="st-key-tape_entity_"] button p strong {{
+[class*="st-key-tape_entity_"] button p strong,
+.tape-cap-label {{
     font-size: 1.5rem;
     line-height: 1.2;
 }}
@@ -220,11 +222,13 @@ def _cap_type_text(market_cap: float | None, *, state: str, resolution_state: st
         return "Unavailable"
     if market_cap is None or not isfinite(market_cap) or market_cap <= 0:
         return "Unavailable"
+    if market_cap >= 50_000_000_000:
+        return "XL"
     if market_cap >= 10_000_000_000:
-        return "Large"
+        return "L"
     if market_cap >= 2_000_000_000:
-        return "Mid"
-    return "Small"
+        return "M"
+    return "S"
 
 
 def build_stock_tape_frame(
@@ -393,6 +397,11 @@ def _render_visual_tape(
         return ()
     if selectable or on_entity_select is not None:
         st.html(_ENTITY_BUTTON_STYLE)
+    if selectable and "CAP Type" in frame.columns:
+        st.caption(
+            "CAP Type (USD): S under 2 billion; M 2 to under 10 billion; "
+            "L 10 to under 50 billion; XL 50 billion or more."
+        )
     if show_volume_legend:
         st.caption(str(frame.attrs.get("volume_legend", "")))
     hidden_columns = ("Instrument ID", "Resolution", "Node ID")
@@ -480,13 +489,16 @@ def _render_visual_tape(
                     ):
                         ticker = "No ticker"
                     help_text = f"{ticker}\n{value}\n\n{help_text}"
+                    button_name = str(value)
+                    if column == "Industry":
+                        button_name = industry_ticker_box_label(button_name)
                     if context := frame.attrs.get("evidence_context"):
                         help_text += f"\n\n{context}"
                     entity_details = (ticker, help_text)
                     button_key = f"{key}_select_{row['Node ID']}"
                     with st.container(key=f"tape_entity_fixed_{button_key}"):
                         st.button(
-                            _entity_button_label(ticker, str(value)),
+                            _entity_button_label(ticker, button_name),
                             key=button_key,
                             help=help_text,
                             on_click=on_entity_select,
@@ -502,6 +514,8 @@ def _render_visual_tape(
                             use_container_width=True,
                         ):
                             selected_rows.append(row_index)
+                elif selectable and column == "CAP Type" and value in ("S", "M", "L", "XL"):
+                    st.html(f'<span class="tape-cap-label">{value}</span>')
                 elif column in performance_styles:
                     text = f"{float(value):.2f}%" if pd.notna(value) else "Unavailable"
                     style = performance_styles[column][row_index]
