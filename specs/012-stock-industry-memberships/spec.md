@@ -1,5 +1,16 @@
 # Feature Specification: Stock Identity and Industry Membership Revision
 
+> **021 reset precedence:** References to financial-score cohorts are superseded by
+> [021](../021-company-evidence-reset/spec.md); reviewed issuer and listing identity,
+> membership, hierarchy and migration requirements remain in force.
+
+**Responsive acceptance**: Membership navigation and affected stock-detail surfaces must
+reflow without page-wide horizontal scrolling, permit discoverable table-local scrolling,
+keep controls touch-operable and provide essential evidence without hover. Validate these
+flows and their selection/limitation states in a real browser at 1440px and 390px, following
+[016](../016-add-daily-performance/contracts/daily-performance-ui.md) and
+[021](../021-company-evidence-reset/contracts/company-evidence-ui.md).
+
 **Feature Branch**: `main` (unchanged; no feature branch created)
 
 **Feature Directory**: `specs/012-stock-industry-memberships`
@@ -48,14 +59,15 @@ The merged owners are [004](../004-sector-stock-explorer/spec.md) for Discovery/
 (including former 003), [006](../006-stock-table-columns/spec.md) for the five-column stock
 comparison/Total Score (including former 005), and
 [008](../008-industry-representation-tools/spec.md) for exact ETF/basket representation
-(including former 007). [001](../001-market-leadership-screener/spec.md) retains component-score
-formulas, [002](../002-fundamental-grading-layout/spec.md) the raw financial matrix,
-[009](../009-local-etf-discovery/spec.md) candidate collection, and
-[011](../011-company-risk-evidence/spec.md) company-risk/evidence safeguards.
+(including former 007). [001](../001-market-leadership-screener/spec.md) retains technical
+screening, [009](../009-local-etf-discovery/spec.md) candidate collection, and
+[021](../021-company-evidence-reset/spec.md) company evidence and retained issuer safeguards.
 None of those dependencies broadens this revision or makes its migration complete.
 See the [authority map](../README.md).
 
 ## Clarifications
+
+Historical decisions about financial peer scores and company source-rights gates are superseded by 021. The [pre-reset specification](https://github.com/cempting/stocks-speckit/blob/f535385a1cfa28aa19937600f187a5e721aac161/specs/012-stock-industry-memberships/spec.md) retains their original context.
 
 ### Session 2026-11-01
 
@@ -64,13 +76,8 @@ See the [authority map](../README.md).
 
 ### Session 2026-11-02
 
-- Acquisition accounting is per unchanged, still-valid issuer/evidence request, not
-  a ban on explicitly loading previously unrequested peers in a different cohort.
-  Whole-universe prefetch is not an acceptable way to satisfy reuse.
-- Stored business-model and moat evidence must be reusable across independently
-  verified share classes with separate research permissions, provenance and
-  historical cutoffs. Financial approval grants no research access; new collectors
-  remain out of scope.
+- Financial peer-cohort loading and company financial/research permission decisions from
+  this session are superseded by 021. Whole-universe company prefetch remains out of scope.
 - Permissible price/volume observation periods follow reviewed listing and issuer
   continuity, not industry membership. Exclude predecessor observations after ticker
   reuse and explain unverifiable periods; separate request identities alone do not
@@ -90,20 +97,15 @@ facts or overlapping classifications can be trusted.
 **Independent Test**: Open stock details for two share classes with a reviewed
 common issuer, an instrument with two listings, and a stock with an unresolved
 company identifier. Verify ownership, evidence attribution, and explicit missing
-states without requiring any hierarchy changes. Include permitted stored business/
-moat claims, denied/revoked research access, historical cutoffs and returned price/
-volume observations spanning a reused ticker's issuer transition.
+states without requiring any hierarchy changes. Include selected-company evidence states
+under 021 and returned price/volume observations spanning a reused ticker's issuer transition.
 
 **Acceptance Scenarios**:
 
 1. **Given** two distinct share-class instruments with independently verified
-   associations to a reviewed common issuer and eligible stored business-model and
-   moat claims, **When** I explicitly load their evidence, **Then** they reuse
-   eligible company financial and stored qualitative evidence with original
-   provenance, while retaining distinct instrument identities. Research access
-   requires its own valid permissions; financial approval alone, denied/revoked
-   research access or a capture after the requested historical day's end must not
-   authorize the affected claims.
+   associations to a reviewed common issuer, **When** I open each detail, **Then**
+   selected-company evidence follows 021 with original provenance and distinct listing
+   identities. Do not infer cross-listing reuse, issuer identity or unsupported claims.
 2. **Given** one instrument with two independently reviewed exchange listings,
    **When** I view a selected listing, **Then** its symbol, exchange, trading
    currency, price history, and trading volume belong to that listing and are not
@@ -160,48 +162,9 @@ relationships. Verify valid assignments and explicit rejection of invalid ones.
 
 ---
 
-### User Story 3 - Browse deduplicated stocks and contextual peer evidence (Priority: P2)
+### User Story 3 - Browse deduplicated stocks (Priority: P2)
 
-As a stock researcher, I want an industry's descendants and a sector's industries
-to roll up into consistent stock lists, while keeping comparative results specific
-to the industry I selected.
-
-**Why this priority**: Overlap is useful only if it does not duplicate stocks,
-inflate cohorts, or make a score's comparison group ambiguous.
-
-**Independent Test**: Browse a controlled hierarchy with direct and descendant
-memberships, a stock in two sibling industries, multiple listings, and two share
-classes of one company. Compare exact stock sets and peer-context labels.
-
-**Acceptance Scenarios**:
-
-1. **Given** an industry with a direct member and members in a child and grandchild,
-   **When** I open its stock list, **Then** the list includes the union of all three
-   sets and each instrument appears once.
-2. **Given** one stock assigned to two sibling industries,
-   **When** I open their common parent or sector, **Then** the stock appears once;
-   opening either sibling still includes it.
-3. **Given** two listings of one instrument and two instruments of one company,
-   **When** I open a rollup, **Then** the first instrument appears once and the two
-   distinct share classes remain two stocks; listing count is not stock count.
-4. **Given** a stock belonging to industries with different eligible peers,
-   **When** I change the selected industry, **Then** comparative results identify
-   the selected industry, classification version, effective date, and eligible
-   cohort; neither result overwrites or averages the other.
-5. **Given** overlapping but different industry cohorts and already acquired
-   company evidence that remains eligible, **When** I move from industry A to B
-   and back to A, **Then** each unchanged issuer/evidence request is reused with
-   zero repeat acquisition and comparative results retain the appropriate context.
-   Previously unrequested peers may load only through explicit loading for the
-   active view; switching context alone does not collect their evidence. No
-   whole-universe prefetch is performed to manufacture the reuse result.
-6. **Given** a sector rollup without one selected industry comparison context,
-   **When** I inspect a stock's comparative evidence, **Then** no arbitrary
-   industry score is selected; the missing comparison context is explained.
-7. **Given** unchanged source evidence, instrument membership set, listing, and
-   comparison rules, **When** only the catalog representation is migrated,
-   **Then** metric and aggregate results, mandatory stock-table columns, root
-   workflows, and listing charts match the prior baseline.
+For a reviewed parent or sector, show the union of effective direct and descendant memberships, with each instrument once. A stock in two siblings appears once in their parent and in each applicable sibling. Two listings of one instrument count once; distinct share classes remain separate. Preserve full paths, selection and independent chart/company evidence without assigning arbitrary memberships. The former financial peer-score scenarios are superseded by [021](../021-company-evidence-reset/spec.md).
 
 ---
 
@@ -268,14 +231,10 @@ restore the prior release. Check stock identity, history, and selection outcomes
   eligibility or separate request identities alone do not validate earlier dates.
 - A stock's membership starts after its reviewed listing history or expires before
   it: do not trim otherwise eligible history to the membership interval.
-- Stored business/moat claims have valid financial approval but missing, denied,
-  expired or revoked research permission: block affected claim attachment, including
-  previously loaded claims, without suppressing independently eligible financials.
-- A historical qualitative capture is later than the requested UTC day's end:
-  exclude it rather than treating currently known claims as historical evidence.
-- Industry B contains uncached peers not present in A: require explicit loading
-  before acquisition, while reusing valid requests shared by A and B. Returning to
-  A does not repeat still-valid requests or trigger unrelated prefetch.
+- Missing or unverified issuer evidence must not authorize attachment or silently reuse
+  a legacy claim. Company-evidence states and reuse follow 021.
+- Changing industry context does not trigger a company-evidence peer-cohort load or
+  unrelated prefetch; preserve independently valid technical and listing context.
 - Company identifiers are blank across many stock records: do not collapse companies
   by blank values, similar names, or matching tickers.
 - A stock has no effective verified primary listing: retain its classification
@@ -294,16 +253,7 @@ restore the prior release. Check stock identity, history, and selection outcomes
   business-model, and moat evidence belong to the company; memberships belong to
   the instrument; tradable symbols, trading currencies, and price/volume histories
   belong to the listing.
-- **FR-002**: Company evidence MUST be reused across instruments only through an
-  eligible, independently reviewed, dated issuer association. Existing attribution,
-  units, reporting basis, freshness, permission, and missing-evidence rules remain
-  applicable. Ticker, exchange, or name matching alone MUST NOT establish ownership.
-  Stored business-model and moat claims MUST support reuse across independently
-  verified share classes with original provenance and separately authorized research
-  access. Financial approval MUST NOT authorize research. Current permissions,
-  including denial/revocation, MUST be checked on reuse; historical claims MUST be
-  captured no later than the requested UTC day's end. This does not require new
-  qualitative collectors.
+- **FR-002**: Company evidence requires an eligible independently reviewed, dated issuer association; ticker, exchange or name alone cannot establish ownership. Acquisition, source attribution, period continuity, reuse and explicit limitations follow [021](../021-company-evidence-reset/contracts/company-evidence-acquisition.md). Do not require company-source financial or research permissions or silently reuse legacy claims.
 - **FR-003**: Stable company, instrument, listing, and membership identities MUST
   remain distinct. Nullable company and listing identifiers MUST remain nullable
   unless supported by reviewed identity evidence; blank identifiers MUST NOT be
@@ -346,7 +296,7 @@ restore the prior release. Check stock identity, history, and selection outcomes
 - **FR-011**: An industry's stock list MUST be the union of its direct effective
   members and all effective descendant members. A sector's list MUST be the union
   of the effective members of all its industries at every depth.
-- **FR-012**: Each such list and peer cohort MUST contain an eligible instrument at
+- **FR-012**: Each such list and technical screening cohort MUST contain an eligible instrument at
   most once, regardless of memberships, assertion provenance, descendant paths, or
   listing rows. Distinct share classes MUST remain distinct instruments. This
   revision MUST NOT introduce company-level stock-count aggregation.
@@ -354,31 +304,15 @@ restore the prior release. Check stock identity, history, and selection outcomes
   and their ancestor/sector paths in the selected scope and date, distinguishing
   approved direct membership from inherited rollup inclusion. Custom classification
   meaning and coverage limitations MUST be visible.
-- **FR-014**: Comparative peer results MUST retain the instrument, exact selected
-  industry, regional classification/version, membership date, financial observation
-  basis, and eligible cohort identity. Cohorts MUST follow the same descendant and
-  instrument-deduplication rules while preserving existing peer eligibility rules.
-- **FR-015**: Raw eligible company facts MUST be reusable across industry contexts;
-  peer scores MUST be separately contextualized. Membership overlap MUST NOT average
-  scores across industries, arbitrarily choose a score for a sector, or change
-  existing metric formulas, component requirements, or aggregate weighting.
-  Context-only switches MUST NOT repeat unchanged, still-valid issuer/evidence
-  requests. Acquisition for previously unrequested peers MUST require explicit
-  loading for the active view. Whole-universe prefetch MUST NOT be used to satisfy
-  the reuse requirement.
-- **FR-016**: Missing membership or industry comparison context MUST make the
-  affected membership/peer evidence explicitly unavailable without suppressing
-  independently eligible listing history or company evidence. An insufficient
-  eligible cohort, unresolved listing, or unavailable historical evidence MUST
-  produce an explicit unavailable state for the affected evidence rather than an
-  inferred classification, invented score, fabricated history, or successful-looking
-  fallback.
+- **FR-014**: Financial peer-score contexts are superseded by 021. Preserve exact selected classification/version, effective date and deduplicated membership for technical screening and navigation.
+- **FR-015**: Former peer-score and financial-cohort acquisition/reuse requirements are superseded by 021. Reuse selected-company evidence only under its exact verified issuer and request context, without whole-universe prefetch.
+- **FR-016**: Missing membership or industry context must be explicit without suppressing independently eligible listing history or selected-company evidence. Unresolved listing or unavailable historical membership must not produce inferred classification or fabricated history.
 - **FR-017**: Company enrichment MUST NOT create, remove, approve, redate, or reparent
   memberships or industries, nor select a different classification version.
   Classification changes MUST require their own review provenance.
 - **FR-018**: Adoption MUST use a reviewed candidate and an explicitly versioned
   compatibility boundary. Migration guidance MUST identify affected membership,
-  hierarchy, filtering, peer-context, and navigation contracts and distinguish
+  hierarchy, filtering, technical-screening, and navigation contracts and distinguish
   changed behavior from unchanged listing and company-evidence behavior.
 - **FR-019**: Migration reconciliation MUST account for every original record as
   preserved, explicitly transformed, retained historical, or unresolved with a
@@ -417,7 +351,7 @@ restore the prior release. Check stock identity, history, and selection outcomes
 - **FR-024**: The revision MUST preserve existing root workflows, mandatory stock
   table columns, market-data source choices, chart behavior, and approved calculation
   rules except for the explicitly specified membership, hierarchy, rollup,
-  peer-context changes and the relocation of stock lookup to the dedicated tab in
+  technical-screening context changes and the relocation of stock lookup to the dedicated tab in
   feature 015.
 
 ### Key Entities *(include if feature involves data)*
@@ -442,9 +376,7 @@ restore the prior release. Check stock identity, history, and selection outcomes
   nesting depth or establish an official external classification rank.
 - **Industry Membership**: Explicit reviewed association between one instrument and
   one industry in one scope and period, with logical membership identity and provenance.
-- **Peer Comparison Context**: Selected industry and its eligible deduplicated
-  instrument cohort, classification/version, effective date, observation basis,
-  and applicable unchanged comparison rules.
+- **Technical Screening Context**: Selected scope, effective date and deduplicated membership used by applicable technical calculations.
 - **Catalog Release and Migration Reconciliation**: Retained approved snapshot and
   reviewed accounting of how original records relate to a candidate revised release.
 
@@ -452,15 +384,7 @@ restore the prior release. Check stock identity, history, and selection outcomes
 
 ### Measurable Outcomes
 
-- **SC-001**: In the controlled identity cases, 100% of company evidence is attached
-  only through eligible reviewed issuer associations; zero identifiers are guessed,
-  and zero listing histories are combined across listings or successor issuers.
-  Both independently verified share classes reuse eligible stored business-model
-  and moat claims with original provenance; 100% of financial-only permission,
-  denied/revoked research and post-cutoff capture cases block the affected claims.
-  Zero returned predecessor observations appear in successor charts or calculations;
-  unverifiable periods are explicitly unavailable and membership-only date changes
-  do not remove otherwise eligible history.
+- **SC-001**: In controlled identity cases, company evidence attaches only through eligible reviewed issuer associations, identifiers are never guessed, and listing histories are not combined across listings or successor issuers. Predecessor observations do not appear in successor charts; unverifiable periods are explicitly unavailable and membership-only date changes do not remove otherwise eligible history. Company evidence follows 021.
 - **SC-002**: A stock with at least two simultaneous reviewed memberships in one
   custom scope appears in both industry lists, including a cross-sector case.
   All tested dates return exactly the applicable reviewed associations.
@@ -471,10 +395,7 @@ restore the prior release. Check stock identity, history, and selection outcomes
   stock set exactly equals the expected effective descendant union, with zero
   duplicate instruments. Two listings count as one stock; two share classes count
   as two stocks.
-- **SC-005**: In 100% of the two-industry and historical comparison cases, users can
-  identify the industry, classification version, effective date, and eligible cohort
-  for each peer result; zero results are pooled across industries or shown with an
-  arbitrary industry context.
+- **SC-005**: Former financial peer-result criteria are superseded by 021. Technical screening and membership displays preserve the exact selected scope and date.
 - **SC-006**: Migration reconciliation accounts for 100% of original records and
   preserves traceability to every original membership and approval. Rejected
   candidates leave the selected release unchanged in all failure cases.
@@ -487,15 +408,7 @@ restore the prior release. Check stock identity, history, and selection outcomes
 - **SC-008**: Retained historical releases reproduce the expected membership and
   hierarchy sets in 100% of reassignment, reparenting, and explicit-restoration cases.
   Enrichment-only refreshes cause zero classification or approval changes.
-- **SC-009**: In A-to-B-to-A cases with overlapping but different cohorts, each
-  unchanged, still-valid issuer/evidence request incurs zero repeat acquisitions
-  while the appropriate peer context is re-evaluated. Validity includes the reviewed
-  issuer association, requested evidence, applicable date, source permissions and
-  freshness. Previously unrequested peers incur zero acquisitions before explicit
-  loading for the active view; after that action, necessary new requests are allowed
-  and counted separately from repeat requests. Zero unrelated whole-universe
-  prefetch acquisitions are used to satisfy this criterion.
-
+- **SC-009**: Selected-company requests reuse unchanged valid exact-context evidence under 021; navigation must not cause unrelated whole-universe prefetch.
 ## Assumptions
 
 - The stock instrument is the foundational classification and navigation identity;
@@ -510,19 +423,16 @@ restore the prior release. Check stock identity, history, and selection outcomes
 - Date intervals retain the current inclusive-date convention. Current and historical
   views require an explicitly resolved scope/date; unavailable historical coverage
   is not filled from current data.
-- Company facts are not issuer-deduplicated stock cohorts. The selected industry's
-  eligible instrument cohort remains the comparison unit, using existing eligibility
-  and financial comparison rules.
+- Technical screening uses the selected scope and eligible deduplicated instruments;
+  financial peer scoring is superseded by 021.
 - Existing source permissions, reviewed listing gates, publication safeguards,
   and file-backed catalog authority from
   [feature 010](../010-manifest-csv-catalogs/spec.md) remain applicable except where
   this specification explicitly changes membership cardinality and hierarchy.
 - Company evidence depends on the separately specified identity, acquisition,
   attribution, and reuse safeguards in
-  [feature 011](../011-company-risk-evidence/spec.md). This revision does not claim
-  that feature 011 is implemented or use enrichment work as a migration mechanism.
-  Stored qualitative reuse requires the shared reviewed-claim types, permission
-  checks and historical selection boundary, not new disclosure acquisition.
+  [feature 021](../021-company-evidence-reset/spec.md). This revision does not claim
+  that 021 is implemented or use enrichment work as a migration mechanism.
 - Listing-history continuity uses reviewed dated listing/issuer identity evidence;
   it neither requires a financial load nor grants financial/research access.
   Industry membership is not proof of listing inception or issuer continuity.

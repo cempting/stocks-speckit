@@ -158,8 +158,8 @@ Unavailable or incomplete member histories remain retryable. Successful members 
 independently, and Refresh replaces only the matching symbols/date/request cache entries.
 Independently usable price or volume stays visible when its sibling series is insufficient;
 short price histories explicitly disclose an insufficient 50-session SMA in that chart cell.
-The stock tape/detail does not request hidden industry proxies or load financial scores
-without the explicit score-load action.
+The stock tape/detail does not request hidden industry proxies or financial-score cohorts.
+Opening stock detail starts selected-company evidence under 021.
 
 ## Focused automated validation
 
@@ -167,7 +167,6 @@ Run the new feature tests after their implementation tasks are complete:
 
 ```bash
 uv run pytest \
-  tests/unit/domain/test_peer_scores.py \
   tests/unit/domain/test_stock_chart.py \
   tests/unit/ui/test_progressive_tape.py \
   tests/unit/ui/test_sector_chart.py \
@@ -185,13 +184,13 @@ Expected outcomes:
 - Database and import cases prove that a rejected input leaves the last valid database unchanged,
   active members are returned exactly once, multiple listings remain attached to one security,
   and unresolved placeholders make no market-data requests.
-- Domain cases match the 001 block-score formulas, peer-count thresholds, tie rules, missing
-  evidence, and analysis cutoff.
+- Retained technical domain cases cover applicable calculations and insufficient evidence;
+  financial score formulas are superseded by 021.
 - Tape cases prove that only the correct hierarchy stage is visible and all active members are
   accounted for; each has a row-specific price thumbnail with a 50-session average and an
   adjacent volume thumbnail using green/up, red/down, and neutral/unchanged-or-unknown bars.
-- Provider tests prove that stock requests are limited to the selected industry's members and
-  financial loads occur only after explicit intent.
+- Provider tests prove that price requests are limited to the active view and that table
+  rendering does not start a financial cohort load. Selected-stock company evidence follows 021.
 - App cases prove row-specific chart previews, stable stock detail identity, error/insufficiency
   disclosures, and return to the prior valid selection context.
 
@@ -216,32 +215,31 @@ Start the app:
 uv run streamlit run streamlit_app.py
 ```
 
-Using a validated local import and deterministic market-data/fundamental fixtures:
+For the target design, use a validated reviewed catalog and deterministic market/company
+fixtures. The database commands earlier in this pre-cutover guide remain historical.
 
-1. Initialize the SQLite database and import a reviewed US file. Confirm an invalid import is
-   rejected without changing the last valid database contents.
+1. Validate a reviewed catalog candidate. Confirm an invalid candidate cannot replace the last
+   valid release; do not activate or modify user-owned data for this check.
 2. Open Discovery with no sector selected. Confirm the US sector tape is the only tape and that
    each row has adjacent price and volume thumbnails.
 3. Select a sector. Confirm it is replaced by only that sector's industry tape; verify its chart
    thumbnails match each row's own history.
-4. Select an industry. Confirm the stock tape contains every active database member exactly once,
+4. Select an industry. Confirm the stock tape contains every active catalog member exactly once,
    including unresolved placeholders and explicit unavailable states for members without valid
    history.
 5. In all three tapes, verify price thumbnails include the 50-session average when sufficient
    history exists, volume thumbnails are immediately adjacent, and volume bars are green for
    higher closes, red for lower closes, and neutral for unchanged/unknown direction. Verify the
    legend does not imply verified buyer/seller activity.
-6. Confirm the stock rows show ticker/listing, name, latest price, and three peer score cells.
-   Before an explicit load, score cells must not cause financial provider calls. After requesting
-   scores, compare them to the controlled cohort and verify insufficient inputs are not shown as
-   zero.
+6. Confirm the five-column stock tape includes ticker/name, CAP Type and Total Score, with
+   Total Score unavailable and no financial-score acquisition from table rendering.
 7. Open a stock detail view. Confirm its identity, price/volume chart, 50- and 150-session
-   averages or explicit insufficiency, and matching peer scores.
+   averages or explicit insufficiency, and independently loaded company evidence under 021.
 8. Return to Discovery. Confirm the region, sector, and industry selections remain. Change the sector and
-   confirm no stale industry, stock, chart, or score evidence is shown.
-9. Exercise an uninitialized database, stale membership, empty industry, unresolved placeholder,
+   confirm no stale industry, stock, chart, or company evidence is shown.
+9. Exercise missing catalog authority, stale membership, empty industry, unresolved placeholder,
    invalid import, live-source classification conflict, per-stock history failure, and partial
-   financial acquisition. Confirm each failure is visible and independent valid rows remain usable.
+   company-evidence acquisition. Confirm each failure is visible and independent valid rows remain usable.
 10. Confirm live membership refresh stays blocked with an explicit explanation until a source has
     passed coverage, terms, taxonomy, and display-rights review.
 

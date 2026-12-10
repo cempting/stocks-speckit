@@ -172,8 +172,8 @@ representation has an explicit reason and no success-shaped fallback.
 - **FR-013**: Catalog-backed workflows that resolve a classification from a region and date MUST
   retain current behavior when exactly one classification is active and MUST require an explicit
   classification when more than one is active; they MUST NOT select one by release or file order.
-- **FR-014**: Individual-stock detail data loading and presentation, including its chart,
-  fundamentals, and scoring, MUST remain governed by feature 017; this feature MUST NOT add or
+- **FR-014**: Individual-stock detail chart and technical behavior remain governed by 017;
+  company evidence and financial-score retirement follow 021. This feature MUST NOT add or
   redefine that workflow.
 
 ### Key Entities

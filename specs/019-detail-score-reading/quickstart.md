@@ -3,6 +3,8 @@
 **Status**: The original offline selectors passed on 2026-11-18. The 2026-11-23 fetching
 amendment is not yet implemented or validated. This guide does not authorize live-provider tests
 or public data publication. Browser and usability gates remain open.
+[021](../021-company-evidence-reset/quickstart.md) replaces the score-specific validation;
+historical results below do not validate the reset.
 
 See the [implementation plan](plan.md), [data model](data-model.md),
 [company score contract](contracts/company-score.md), and
@@ -19,8 +21,9 @@ See the [implementation plan](plan.md), [data model](data-model.md),
 
 ## Focused Automated Checks
 
-Run these selectors after the domain and detail slices. They are the default offline proof for
-this feature.
+The following selectors and the result recorded below are historical evidence for the
+original scoring slice, not current acceptance for 021. Run current reset selectors from
+the 021 task list; retain applicable price, chart, screening and quarantine checks below.
 
 ```bash
 uv run pytest -m "not live" -q \
@@ -32,27 +35,17 @@ uv run pytest -m "not live" -q \
   tests/app/test_discovery.py
 ```
 
-Then run Ruff and Pyright on the touched domain, detail, lookup, and test files. Run the relevant
-unit and integration suites, followed by the full test suite when practical. Record the outcome
-or, if a full run is impractical, the reason it was not run.
+For current work, run the focused retained suites and the validation required by 021.
 
 ## Expected Outcomes
 
-- The company-score fixture tests prove nominal budgets, equal sharing of a counted pillar,
-  exclusion of missing facts, not-meaningful P/E, dividends uncounted when zero yield is the
-  only dividend fact, half-up
-  rounding, labels from exact shares, and five-quarter history without later valuation.
-- A fixture with no counted pillar returns an unavailable reading and does not emit score 0.
-- Detail AppTests show "Company score" and do not show "Peer scorecard", "Fundamental pillars",
-  or a consolidation interval control.
+- Company evidence and its independently visible failure states follow 021. Financial scores,
+  score history and peer-cohort loading are retired.
 - The detail chart still shows price, both moving averages when the fixture has history, aligned
   volume, and the six ranges. No consolidation shade is passed to the chart.
-- Discovery AppTests still show each contained-stock row's peer Total Score from one cohort.
-  Opening a row and returning leaves that list result in place. The list does not show the
-  company score.
-- Find a stock AppTests open a detail without calling the peer-score function for that detail.
+- Discovery keeps Total Score unavailable; neither entry point requests a financial peer score.
 - Screening consolidation unit tests still pass without a detail-chart annotation assertion.
-- Chart, score, profile, and quarterly fixture failures remain independently visible.
+- Chart, cash-flow and profile failures remain independently visible.
 
 ## Selector Result
 
@@ -77,11 +70,7 @@ error outcome in `src/market_leadership/ui/components/company_evidence.py` so th
 
 ## Release Gates Not Proved by the Selectors
 
-- T048: SC-001 and SC-002 review of 10 verified details with mixed complete and missing facts;
-  record identification times and scoring correctness. For SC-006, check all sampled history
-  points for absence of later valuation and each sample with five scoreable quarters for the
-  change; if history or a qualifying five-quarter sample is unavailable, leave that check open.
-- T049: SC-003 task with 10 investors unfamiliar with the detail; record correct responses.
+- T048 and T049: superseded, not completed; current company-evidence acceptance follows 021.
 - T050: SC-004 check of 10 qualifying stocks at all six chart ranges.
 - T051: SC-005 check of 10 sampled details at both 1440px and 390px, including touch,
   no-hover readability and page-wide scrolling.
@@ -502,27 +491,23 @@ uv run pytest -m "not live" -q \
   tests/unit/infrastructure/test_market_data_providers.py \
   tests/unit/infrastructure/test_market_data_cache.py \
   tests/contract/test_runtime_market_data_providers.py \
-  tests/integration/test_yfinance_fundamentals.py \
-  tests/integration/test_fundamental_cache.py \
-  tests/integration/test_company_evidence.py \
   tests/unit/test_load_stock_history.py \
   tests/app/test_discovery.py \
   tests/app/test_stock_lookup.py
 ```
 
-Fixtures must verify all available/missing financial mappings and units, mixed stock/ETF
-single- and multi-symbol responses, ambiguous empty results, partial batch failure, bounded
+Fixtures must verify mixed stock/ETF single- and multi-symbol responses, ambiguous empty results, partial batch failure, bounded
 retries, independent requests and failures, cache identity, targeted refresh, and permission
-changes. Inject a clock for the 24-hour stale boundary: show an eligible exact-match last
+changes for applicable price uses. Inject a clock for the 24-hour retained-price boundary: show an eligible exact-match last
 success with stale label, retrieval time and failure at the boundary, but never for older,
-unmatched or unauthorized data. Verify that stale results are not silently used as fresh
-scoring or screening inputs and that current snapshots cannot prove past availability.
+unmatched or unauthorized price data. Verify that stale prices are not silently used as fresh
+screening inputs. Company-evidence tests and freshness follow 021.
 Run Ruff and Pyright on all changed Python files. Browser-check changed workflows at 1440px
 and 390px; record results separately. Default validation remains offline.
 
 ## Out of Scope for This Check
 
-- Changing feature 014 peer formulas or feature 017 list-cohort fallback.
+- Restoring financial scores or the former list-cohort fallback.
 - Adding an insider transaction ledger, ETF metadata workflow, or second provider.
 - Live yfinance requests.
 
@@ -553,16 +538,14 @@ plus focused unit and AppTests for the new CAP, diagnostic, quarantine and opera
 Use synthetic provider responses and an isolated temporary database. Verify:
 
 1. CAP values immediately below and exactly at $2B, $10B and $50B map to S/M/L/XL;
-   absent, invalid and ineligible evidence stays unavailable and the peer list score is intact
-   where its underlying uses remain permitted.
+   absent, invalid and ineligible evidence stays unavailable and Total Score remains unavailable.
    Verify direct USD designation and documented source-rule cases, missing, unknown and non-USD
    denomination, unsupported currency assumptions, and missing, mismatched or unverified
-   listing binding. Use synthetic evidence and verify no currency conversion or extra CAP fetch;
-   synthetic source rules do not establish actual provider behavior. Test CAP-display denial
-   separately from denial or revocation affecting peer-score inputs: block affected acquisition,
-   cache reuse and scoring, expose non-score states when required inputs are not permitted, and
-   reject cached or session-held scores dependent on a revoked cohort input. Retain independently
-   permitted scores and unrelated row actions.
+   listing binding. Use synthetic evidence and verify no currency conversion or additional
+   CAP fetch under current FR-026; synthetic source rules do not establish actual provider
+   behavior. The CAP acquisition path after score retirement is unresolved; changing the
+   no-fetch requirement requires explicit revision. Preserve applicable price authorization
+   and unrelated row actions.
 2. Mixed batches retain valid symbols. Empty data remains ambiguous; injected typed timezone
    and no-price errors are distinguished from other errors without private global state. An
    individual diagnostic is deliberate and bounded; verify provider parameters and failure

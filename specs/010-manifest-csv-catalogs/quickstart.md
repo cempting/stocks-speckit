@@ -126,16 +126,17 @@ activate-catalog --manifest .data/catalog-validation/CURRENT.json \
   --release-manifest SECOND_CONTROLLED_MANIFEST --expected-release FIRST_RELEASE_ID
 ```
 
-Verify changed requests/stock sets, unchanged unrelated selections, exact peer cohorts before
-display filters, reused valid raw financial/price evidence, and no hidden data loading.
-Both root tabs must use one release snapshot per rerun while preserving their existing date contexts.
+Verify changed requests/stock sets, unchanged unrelated selections, deduplicated membership
+and technical contexts, eligible price reuse and selected-company evidence under 021, without
+hidden cohort loading. Root workflows use one release snapshot per rerun while preserving
+their existing date contexts.
 With injected test providers, check:
 
-- Exactly Discovery and Industry Deep-Dive; no fixture/provider/new root-tab controls.
+- The approved root tabs remain available; no fixture/provider controls.
 - One progressive tape; original heading/period/basis controls, five thumbnail windows, 84-pixel
   chart geometry, gain/loss palettes and two-decimal return display.
-- Six stock columns, unchanged CAP Type thresholds, complete three-component Total Score, and
-  explicit score load/missing/placeholder states.
+- Five stock columns, 019 CAP Type thresholds and unavailable Total Score under 021;
+  missing price and placeholder states remain explicit.
 - Configured benchmark listing identity, matching-period subtraction and accepted session handling;
   no hardcoded benchmark even when price history is missing.
 - Detail return retains valid context; invalid active artifacts do not leave stale selected rows.

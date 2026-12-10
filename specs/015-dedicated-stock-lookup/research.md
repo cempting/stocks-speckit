@@ -36,14 +36,15 @@ duplicating domain logic.
 **Alternatives considered**: Build a second search implementation or expand the lookup to
 unretained symbols. Neither is required and both would widen scope.
 
-### Decision: Keep remote loads explicit and reuse the shared catalog snapshot
+### Decision: Scope remote loads and reuse the shared catalog snapshot
 
 **Rationale**: The current root app loads one catalog snapshot and passes it to its tabs.
-Searching or rendering lookup results must not cause provider requests. Stock history and
-company evidence remain available only through their current explicit actions.
+Searching or rendering lookup results must not cause provider requests. Opening a valid
+stock detail automatically starts chart history under 017 and company evidence under 021;
+refresh remains explicit.
 
-**Alternatives considered**: Load history when the tab opens or when an identity is selected.
-Those approaches add hidden requests and violate existing explicit-load behavior.
+**Alternatives considered**: Load history when the tab opens or an identity is merely selected.
+Those approaches add hidden requests outside the active detail.
 
 ### Decision: Isolate lookup widget state from Discovery
 

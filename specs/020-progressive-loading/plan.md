@@ -10,8 +10,9 @@ Show per-element loading states across Discovery sector, industry and contained-
 and for stock details opened through Discovery or Find a stock. Deliver ready elements while
 other required data is pending; distinguish unavailable, empty, not-requested, stale, and
 failed states. Fetch only active-view data through bounded, rate-aware acquisition and reuse
-valid exact-request caches. Preserve the existing score, listing identity, permissions,
-freshness, explicit loading controls, selection, and partial-failure contracts.
+valid exact-request caches. Preserve listing identity, price permissions, freshness,
+applicable explicit loading controls, selection and partial-failure contracts.
+Company evidence and financial-score retirement follow [021](../021-company-evidence-reset/spec.md).
 
 ## Technical Context
 
@@ -45,7 +46,7 @@ Preserve tested identities, catalog revisions, permitted evidence, peer-cohort s
 refresh scope. Do not equate an unresolved catalog placeholder with an active loading state.
 
 **Scale/Scope**: Discovery sector and industry rows, contained-stock rows/cells/mini-charts,
-and detail chart, score, profile and requested evidence on both entry points. Other tabs and
+and detail chart and company evidence on both entry points. Other tabs and
 unrequested evidence remain outside scope. Only known rows get row-level placeholders; use a
 table-level placeholder before identities are available.
 
@@ -80,8 +81,8 @@ must remain an explicit deployment limitation, not a claim of provider complianc
 implementation requires an unapproved provider, tab, or architecture exception, stop and
 reconcile the specification and constitution before proceeding.
 
-The 2026-11-24 addition passes the design-level gates only if it preserves existing verified
-listing and permission rules, separates session failures from cached successes and avoids
+The 2026-11-24 addition passes the design-level gates only if it preserves verified
+listing and price-source permission rules, separates session failures from cached successes and avoids
 unreviewed exclusions. Concurrent fundamentals execution and an enforceable provider timeout
 are **unverified implementation/release gates**, not established properties. The installed
 public profile interface may not expose the particular logged HTTP status; ambiguous outcomes
@@ -132,7 +133,8 @@ general scheduling framework.
    Capture a failing browser-level delayed-load test: AppTest's final snapshot alone cannot
    prove an intermediate placeholder was delivered to the browser.
 2. Derive a context token from all identity, scope, catalog revision, requested dates/ranges,
-   evidence permissions/mode and refresh generation. Set up visible table/section hosts before
+   applicable price permissions, mode and refresh generation. Company evidence uses 021's
+   context without a company-source permission gate. Set up visible table/section hosts before
    synchronous acquisition. Represent table rows once catalog identities are known and map
    each independently acquired value to a pending/ready/terminal state.
 3. Perform bounded compatible batches in a process-local bounded worker, and use a
@@ -140,11 +142,9 @@ general scheduling framework.
    The worker receives immutable request inputs and returns plain outcomes; it never calls
    Streamlit or accesses session state. Reuse a single process-level execution coordinator,
    discard queued obsolete work, and do not share user-specific values between sessions.
-   Preserve row selection keys, ordering, and existing aggregate score semantics. Do not
-   calculate partial peer rankings as final cohort scores: keep the score pending until its
-   established full eligible cohort is available.
-4. Refactor both stock-detail workflows so chart, score/profile and explicitly requested
-   evidence can update independently, reusing the shared detail component. Ensure a slow
+   Preserve row selection keys and ordering. Total Score remains unavailable under 021.
+4. Refactor both stock-detail workflows so chart and selected-company evidence
+   can update independently, reusing the shared detail component. Ensure a slow
    metric or detail section does not hide ready peers; do not trigger unrequested research.
 5. Reuse/complete feature 019's acquisition policy for compatible history operations; cover
    other active-view remote operations with a bounded policy and no automatic per-item fanout.
@@ -175,8 +175,8 @@ general scheduling framework.
    [acquisition contract](contracts/acquisition.md).
 3. Keep profile, statements, price history and other symbols separate. A confirmed
    quote-summary 404 is terminal and non-retryable for that component's automatic attempts;
-   it does not prove a listing is invalid or prevent independently authorized statement
-   requests. Preserve successful, validated evidence and existing full-cohort score rules.
+   it does not prove a listing is invalid or prevent independent statement requests.
+   Preserve successful validated evidence subject to 021 issuer corroboration.
 4. On the script thread, retain terminal failure/ambiguity outcomes in session-local,
    exact-context view state separately from successful cache entries. Unchanged reruns reuse
    that display outcome without retrying; explicit retry or scoped refresh starts only the

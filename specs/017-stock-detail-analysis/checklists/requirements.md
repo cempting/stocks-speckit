@@ -4,6 +4,10 @@
 **Created**: 2026-11-12
 **Feature**: [spec.md](../spec.md)
 
+**Historical review**: These checked items predate [021](../../021-company-evidence-reset/spec.md)
+and do not certify its requirements, implementation or browser validation. See the
+[original checklist](https://github.com/cempting/stocks-speckit/blob/f535385a1cfa28aa19937600f187a5e721aac161/specs/017-stock-detail-analysis/checklists/requirements.md).
+
 ## Content Quality
 
 - [x] No implementation details (languages, frameworks, APIs)
@@ -32,7 +36,6 @@
 ## Notes
 
 - Reviewed against the active Spec Kit template and project constitution.
-- Primary scope and acceptance coverage: chart/range/averages in User Story 1; consolidation
-  annotations in User Story 2; company profile and financial history in User Story 3.
-- Existing ownership and data-quality constraints are linked to features 001, 002, 011, 014,
-  and 015; no implementation stack or API was prescribed.
+- Retained scope includes chart/range/averages, technical screening and selected-company evidence.
+  Detail-chart consolidation annotations are superseded by 019; broad financial history and
+  scorecards are superseded by 021.

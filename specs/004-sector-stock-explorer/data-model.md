@@ -131,7 +131,7 @@ same stock's detail view. A placeholder remains in the stock tape with an unreso
 
 `StockTapeRow`: `instrument_id`, `industry_id?`, `listing_ids`, `ticker_display`, `name`, `price?`,
 `price_date?`, `price_source`, `price_chart_series`, `volume_chart_series`, `chart_state`,
-`quality_score?`, `growth_score?`, `cash_flow_score?`, `score_state`, `resolution_state`.
+`total_score_state` (unavailable under 021), `resolution_state`.
 
 Rows are generated from the selected region/classification and include all active members,
 including placeholders or securities with missing evidence. Every chart is bound to the row's
@@ -142,7 +142,7 @@ unchanged close, or an unavailable comparison is neutral. These directions do no
 individual buy/sell activity. Both thumbnails cover the same sessions, appear in adjacent table
 columns, and display unavailable states instead of fabricated values.
 
-## Market Evidence and Scores
+## Market Evidence
 
 ### PriceHistory
 
@@ -173,15 +173,10 @@ Moving averages use completed-session simple means over exactly 50 and 150 obser
 Insufficient history is represented per series, not as zero. Price, volume, and moving averages
 come from the same security history.
 
-### PeerBlockScore
+### Retired Financial Scores
 
-Fields: `instrument_id`, `block` (`Quality | Growth | Cash Flow`), `value?`, `state`,
-`valid_peer_count`, `analysis_cutoff`, `metric_evidence`, `source_evidence`, `reason_codes`.
-
-The existing 001 contract owns formulas, exact ranking, tie handling, cohort selection, and
-minimum peer count. Both metrics in a block are required. The peer cohort is the complete
-eligible industry membership before technical filters, display selection, paging, or sorting.
-Evidence unavailable at the requested cutoff is insufficient. No overall score is defined.
+The former financial peer-score model is superseded by
+[021](../021-company-evidence-reset/data-model.md).
 
 ## Indexes and Query Rules
 

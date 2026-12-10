@@ -11,8 +11,8 @@ Preview and Find a stock.
 - Python 3.12 and `uv`; use the existing constrained manifest and lockfile.
 - Authorized personal/development access to the selected yfinance source for an
   optional live smoke test. Hosted display/derived-use rights require separate approval.
-- Controlled synthetic fixtures for complete membership, technical histories and
-  financial publication periods. They do not prove live-provider coverage.
+- Controlled synthetic fixtures for complete membership and technical histories.
+  They do not prove live-provider coverage.
 
 From the repository root:
 
@@ -68,12 +68,12 @@ rights remain unverified.
 ## End-to-End Controlled Scenarios (after implementation)
 
 Use an injected/mocked yfinance boundary and clock in automated tests, not an
-undocumented production provider selector. Prepare at least five valid peers plus
-missing/invalid cases and a known full available membership list.
+undocumented production provider selector. Prepare missing/invalid technical cases
+and a known full available membership list.
 
 | Scenario | Actions and required result |
 |---|---|
-| Root navigation | Preserve all four current tabs and one shared validated catalog/context; Find a stock is absent from Discovery; lookup/detail opening performs no unsolicited history or issuer-evidence load |
+| Root navigation | Preserve all four current tabs and one shared validated catalog/context; lookup placement follows 015 and automatic company evidence follows 021 |
 | Industry returns | Reuse 004's five visible periods and exact adjusted completed-session endpoints; retain the one-session calculation without restoring its removed selector |
 | Membership coverage | Reuse 010/012 reviewed regional identities, dates, deduplicated rollups and explicit invalid/unassigned states; do not restore index, exchange/cap or multi-sector selectors |
 | Representation | Reuse 008's exact approved ETF or explicit approved basket; missing representation cannot become a parent ETF, largest stock or inferred proxy |
@@ -81,21 +81,18 @@ missing/invalid cases and a known full available membership list.
 | Technical AND | Independently enable each rule and combinations; SMA equality fails; volume exactly 2x preceding-20 mean passes; insufficient evidence does not pass |
 | Consolidation and spike | Prior-session quiet run plus current spike can both match; latest/previous versus older runs differ; compare 4/5-session, multi-month and multi-year cases |
 | Charts | Sector/industry/stock uses its own history; at most latest corridor by default, older inspectable; displayed dates, width and duration match detector output; no-interval differs from insufficient |
-| Financial blocks | Load scorecards; check all three 0-100 blocks, six raw metrics, periods/publication evidence and peer counts against exact expected values |
-| Stable peers | Filter/select/page stocks without changing universe/industry/cutoff: retained-stock scores and financial remote-call counts unchanged |
-| Missing facts | Bad equity/prior denominator, wrong periods/currency, missing quarters/publication or post-cutoff revisions produce specific insufficiency, not zeros/reweighted blocks |
+| Company evidence | Follow [021](../021-company-evidence-reset/quickstart.md); financial scorecards are retired |
 | Private state | Rerun and change parent/universe/criteria; retain valid IDs, clear only invalid dependents with explanation; two sessions do not share selections |
 | Freshness and failure | Repeat fresh interactions: zero repeated remote calls. Advance clock beyond TTL, fail targeted refresh: old evidence explicitly stale/error, independent results remain, no success-shaped fallback |
-| Complete access | Every matching stock has scorecard access regardless of checkbox/page; membership/loaded/failed/missing counts reconcile |
+| Complete access | Every matching stock remains accessible regardless of checkbox/page; membership/loaded/failed/missing counts reconcile |
 
-Numerical references: [financial scoring](contracts/fundamental-scoring.md),
-[consolidation](contracts/consolidation.md), [data/cache](contracts/market-data-provider.md)
+Numerical references: [consolidation](contracts/consolidation.md), [data/cache](contracts/market-data-provider.md)
 and [workflow](contracts/workflow.md).
 
 ## Performance and User Acceptance
 
 For SC-005, use 2,500 synthetic stocks with loaded source payloads and precomputed
-history/peer results, including multiple pages and mixed criterion states. Record the
+history results, including multiple pages and mixed criterion states. Record the
 hardware/browser/runtime, dataset fingerprint, loaded counts and test actions.
 Warm the app, then measure at least 100 representative filter/sort/selection interactions
 from user action to updated visible result. Report p95 (nearest-rank 95th observation

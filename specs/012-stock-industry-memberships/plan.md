@@ -4,7 +4,7 @@
 
 **Input**: Clarified feature 012 specification, now including the approved
 2026-11-02 refinements. Initial planning used an attachment-matching specification;
-the read-only attachment and feature 011 remain untouched.
+021 now supersedes the former 011 company-evidence acquisition model.
 
 **Status**: Phase 0 research, Phase 1 design and [task generation](tasks.md) complete;
 the three acceptance-boundary refinements below are integrated. Implementation,
@@ -20,8 +20,16 @@ Retained v1 data keeps its original operational validation and classification me
 Reuse MembershipId, reviewed listing gates, immutable publication, stable scoped
 identities, existing charts, and unchanged calculation functions. Use the dedicated
 Find a stock workflow owned by 015 and separate instrument selection from industry comparison.
-Share eligible issuer-owned facts through the feature 011 acquisition boundary,
-never by substituting an entire listing-bound financial bundle.
+Selected-company evidence uses the reviewed issuer and exact-request boundaries in
+[021](../021-company-evidence-reset/contracts/company-evidence-acquisition.md), not
+the superseded feature 011 acquisition model or a substituted listing-bound bundle.
+
+Affected membership and stock-detail UI must satisfy the responsive contracts in
+[016](../016-add-daily-performance/contracts/daily-performance-ui.md) and
+[021](../021-company-evidence-reset/contracts/company-evidence-ui.md): reflow without
+page-wide horizontal scrolling, keep essential evidence accessible without hover and
+controls touch-operable, and validate in a real browser at 1440px and 390px. Local table
+scrolling is allowed; historical validation does not establish these results.
 
 ## Technical Context
 
@@ -31,8 +39,8 @@ never by substituting an entire listing-bound financial bundle.
 PyArrow, exchange-calendars. No new dependency or provider-selection changes.
 
 **Storage**: Existing manifest-managed CSV/JSONL releases, captured hashes, writer
-lock, staging, and atomic CURRENT publication. Company evidence remains in 011's
-separate evidence store, never stock CSVs.
+lock, staging, and atomic CURRENT publication. Replacement company evidence uses 021's
+versioned cache, not stock CSVs or the former 011 evidence store.
 
 **Testing**: pytest, Streamlit AppTest, Ruff, strict Pyright; synthetic temporary
 catalogs and injected clocks/providers, without live services in acceptance tests.
@@ -51,8 +59,8 @@ with overlapping assertions and deeper branches; record phase timings and memory
 on the same reference environment.
 
 **Constraints**: Retain 64 MiB artifact and 1 MiB manifest/record limits, observable
-failures, identity-aware cache hits, explicit financial/research loading, all current
-root workflows under 004/015, and existing mandatory stock-table columns.
+failures, identity-aware cache hits, 021 automatic selected-company evidence loading,
+all current root workflows under 004/015, and existing mandatory stock-table columns.
 
 **Scale/Scope**: Existing US catalog and retained records; existing 10,000-instrument
 benchmark plus membership/listing copies. No new regional coverage, configurable
@@ -72,9 +80,8 @@ depth cap, multiple-parent network, provider, or portfolio capability.
 | Test first / explicit errors | Pass | Each slice starts with failing unit/contract/integration/AppTest acceptance cases |
 | Incompatible-change migration | Pass | Explicit v2, strict v1 data semantics, complete reconciliation and guarded restoration |
 
-No exception is required. Full feature acceptance depends on the minimum 011
-identity/acquisition/reuse integration below. Fixture stubs do not waive a missing
-production issuer gate.
+No exception is required. Company-evidence integration follows 021's reviewed issuer
+identity and acquisition rules; fixture stubs do not waive missing production identity checks.
 
 ## Project Structure
 
@@ -103,14 +110,12 @@ packages/market-data/src/market_data/
   catalog.py
   domain/catalog.py
   domain/stock_selection.py
-  domain/peer_scores.py                   # unchanged formulas/eligibility
   schemas/catalog-manifest-v2.schema.json
   schemas/membership-migration.schema.json # planned packaged resource
 services/market-structure/src/market_data_tools/
   membership_migration.py                 # planned bounded converter/reconciler
   catalog_admin.py
 src/market_leadership/
-  application/score_industry.py
   application/industry_representations.py
   infrastructure/catalog_files.py         # compatibility alias, not implementation owner
   infrastructure/stock_membership.py
@@ -128,17 +133,17 @@ tests/
 
 **Structure Decision**: Extend existing layers and stock-detail components.
 The tools-owned migration module isolates preparation from shared catalog reading/publication.
-Reuse the 011 acquisition/store boundary and 015 placement; no new provider, evidence
-store, generic graph engine, or parallel scoring service.
+Use 021's acquisition/cache boundary and 015 placement; no new provider, durable evidence
+store, generic graph engine, or scoring service.
 
 On 013 adoption, the current four root workflows consume one pinned validated service
-context, including retained-stock lookup. This reconciliation does not complete US3/US4,
-change identity/listing rules, or relax the tracked fourth-tab exception.
+context, including retained-stock lookup. This reconciliation does not complete US3/US4
+or change identity/listing rules. Constitution 4.1.0 permits the four-tab layout.
 
 ## Phase 0 - Research
 
 [research.md](research.md) resolves format dispatch, joined-file ownership, dated
-forest validation, descendant queries, cache/selection separation, 011 prerequisites,
+forest validation, descendant queries, cache/selection separation, reviewed identity boundaries,
 immutable migration reports, historical governance, restoration and baseline validation.
 There are no unresolved technical clarification markers.
 
@@ -163,36 +168,20 @@ Add failing tests first in each slice; concrete IDs are in [tasks.md](tasks.md).
 | 2. Membership / dated forest | Overlap, temporal parents, exact all-depth sets, deduplicated instruments | FR-006, FR-008-FR-012; SC-002-SC-004, SC-008 |
 | 3. Migration / lifecycle | Complete reconciliation, compatible approvals, immutable history, rejected adoption, restoration | FR-018-FR-022; SC-006, SC-008 |
 | 4. Navigation / comparisons | Unassigned lookup, all paths, valid selection retention, separate industry results | FR-013-FR-016, FR-023-FR-024; SC-005, SC-007 |
-| 5. Issuer attachment / reuse | Reviewed per-consumer gate, shared company facts, no enrichment reclassification | FR-002, FR-015-FR-017; SC-001, SC-009 |
-| 6. End-to-end / performance | All stories, unchanged layout/formulas/providers, exact sets and request counts | FR-001-FR-024; SC-001-SC-009 |
+| 5. Issuer attachment | Reviewed issuer and listing identity, no enrichment reclassification; company evidence follows 021 | FR-002, FR-015-FR-017 |
+| 6. End-to-end / performance | Retained stories, layout, technical behavior, providers and exact membership sets | FR-001-FR-024 as amended; SC-001-SC-009 as amended |
 
 ### Feature 011 dependency reconciliation
 
-011 remains planned, not completed. Core catalog/navigation development may proceed
-first, but full 012 acceptance requires the production issuer gate and eligible
-fact-reuse path. Reuse 011 T006-T013 and their fixture/foundation prerequisites;
-T028 with T022/T024/T025; and reviewer binding/approval commands T047 with T044/T046.
-Their current dependencies include broader stories: task generation must explicitly
-reconcile and schedule the narrow prerequisites, not silently complete them or require
-all qualitative collectors.
-
-012 adds an issuer-owned statement-fact projection with distinct per-listing consumer
-attachments. This explicitly reconciles company ownership with 011's prohibition on
-whole cross-listing financial-bundle substitution. Preserve dated binding, profile
-corroboration, permissions, reporting basis and cache-hit gates.
-Absent those gates, affected production company evidence is unavailable: no
-symbol-only fallback, membership-as-issuer proof, or full-acceptance claim.
+[021](../021-company-evidence-reset/spec.md) replaces 011's financial and research
+permission workflows. Its reviewed issuer binding and evidence requirements remain
+separate from membership: no symbol-only fallback or membership-as-issuer proof.
+The 021 reviewer-binding workflow is not yet resolved; no implementation is implied.
 
 ### Acceptance-boundary refinements (2026-11-02)
 
-- Account for SC-009 per unchanged, still-valid issuer/evidence request. Test
-  overlapping but different A -> B -> A cohorts with per-request counters, zero
-  repeats, explicit-only new peer loads and no eager whole-universe prefetch.
-- Include CompanyResearchClaim and research-scope envelopes in the shared 011
-  types/store/application slice. Test positive stored business-model/moat reuse
-  across independently verified share classes, original provenance, separate
-  research permissions, denial/revocation/expiry and historical cutoff. No new
-  collectors or automatic financial-to-research authorization.
+- Financial cohort loading and research-scope permission acceptance are superseded
+  by 021; do not infer cross-issuer identity or unsupported company claims.
 - Bound history by the requested range and reviewed listing/issuer continuity,
   independently of membership. Test mixed predecessor/successor response dates,
   inclusive boundaries and unverifiable gaps before charting/calculation and on

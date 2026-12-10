@@ -16,7 +16,8 @@
 - Python 3.12 and development dependencies installed with `uv sync`.
 - Network access to yfinance.
 - `STOCK_MEMBERSHIP_CATALOG` pointing to a reviewed live membership catalog.
-- `FUNDAMENTAL_DISPLAY_APPROVAL` matching that catalog's approval reference.
+- Former company-display approval configuration is superseded by 021; this historical
+  workflow is not an executable setup guide.
 
 ## Run
 

@@ -149,35 +149,33 @@ temporary candidates; no migration or new ETF approval has occurred.
 
 ---
 
-## Phase 5: User Story 3 - Browse Deduplicated Stocks and Contextual Peer Evidence (Priority: P2)
+## Phase 5: User Story 3 - Browse Deduplicated Stocks (Priority: P2)
 
-**Goal**: Render full membership paths and exact rollups while keeping raw facts,
-listing evidence and industry-specific comparisons correctly separated.
+**Goal**: Render full membership paths and exact rollups while keeping listing and
+company identity separate. Financial-score comparisons are superseded by 021.
 
-**Independent Test**: A controlled parent/child hierarchy with overlap, two listings,
-two share classes and true/insufficient point-in-time financial cases returns exact
-sets and A -> B -> A comparison results with zero repeats per unchanged, still-valid
-issuer/evidence request; previously unrequested peers load only explicitly.
-No production migration is required.
+**Independent Test**: A controlled parent/child hierarchy with overlap, two listings
+and two share classes returns exact stock sets and preserves valid selections across
+A -> B -> A navigation. No production migration is required.
 
 ### Tests for User Story 3 (Required)
 
 - [X] T034 [P] [US3] Extend `tests/unit/domain/test_peer_scores.py` and add context adapter cases in `tests/integration/test_stock_membership.py`; require unique instrument cohorts for parent/sector unions, explicit selected industry/scope/version/date/observation basis, unchanged five-peer/tie/TTM/publication/currency/capitalization rules, fact-sensitive result keys and stable cohort fingerprints for physical-row/research-only edits. Two share classes count twice; duplicated listings do not. Depends on T025, T033.
-- [ ] T035 [P] [US3] Add failing deep-path/selection/result AppTests in `tests/app/test_sector_stock_explorer.py`, `tests/app/test_stock_detail.py` and `tests/app/test_progressive_tabs.py`; cover duplicate names, empty nodes, all direct membership paths, parent context, A -> B -> A results, no arbitrary sector score, overlapping selection intersection, expired membership with valid singleton detail, isolated sessions and unchanged root/table/chart baseline. Depends on T025, T033.
-- [ ] T036 [P] [US3] Add failing composed evidence reuse tests in `tests/integration/test_fundamental_cache.py`; use overlapping but different A -> B -> A cohorts and per-issuer/evidence-request counters, requiring zero repeats for already acquired requests while reviewed issuer, requested evidence/date, source permissions and freshness remain valid. Previously unrequested peers must incur zero calls before explicit loading and only necessary active-view first calls afterward; returning to A reuses valid requests. Separately count unrelated calls and reject eager whole-universe/both-cohort prefetch on navigation as a passing strategy. Change source/issuer/binding/permissions/fact vintage to test revalidation/invalidation; keep distinct listing bundles/cap, insufficient vintage and zero qualitative peer collection. Depends on T025, T033.
+- [ ] T035 [P] [US3] Add failing deep-path/selection AppTests in `tests/app/test_sector_stock_explorer.py`, `tests/app/test_stock_detail.py` and `tests/app/test_progressive_tabs.py`; cover duplicate names, empty nodes, all direct membership paths, parent context, A -> B -> A navigation, overlapping selection intersection, expired membership with valid singleton detail, isolated sessions and unchanged root/table/chart baseline. Depends on T025, T033.
+- T036 **Superseded (not completed)**: Financial peer-cohort evidence reuse tests are replaced by 021 selected-company request tests.
 
 ### Implementation for User Story 3
 
 - [X] T037 [US3] Add explicit PeerComparisonContext/result provenance in `src/market_leadership/application/score_industry.py` and selected-context adapters in `src/market_leadership/infrastructure/stock_membership.py`; include selected scope/non-sector node, membership_as_of, unique eligible instrument/listing identities, cohort fingerprint, rules revision and observation/vintage basis. Do not change `src/market_leadership/domain/peer_scores.py` arithmetic or use a direct child's IndustryId as parent context. Depends on T034.
 - [X] T038 [US3] Implement canonical cohort fingerprints in `src/market_leadership/infrastructure/catalog_files.py` from selected scope/node/date, eligible identity set and relevant eligibility/approval inputs; omit physical row/assertion multiplicity, migration transport and unrelated research changes while retaining source/integrity checks. Fact/vintage changes must alter result keys even when cohort identity is unchanged. Depends on T034.
-- [ ] T039 [US3] Reuse the production issuer-fact acquisition/attachment boundary from T019-T020 in `src/market_leadership/application/score_industry.py` and `src/market_leadership/ui/cache.py` (011 T028 compatible slice); compose full context-keyed results without averaging industries, cross-listing bundle substitution, new research collection, hidden errors or synthetic historical eligibility. Reuse each unchanged valid issuer/request across A -> B -> A; acquire previously unrequested peers only through explicit active-view loading, never context-switch or whole-universe prefetch. Missing not-yet-loaded peers remain explicit until loaded. Depends on T036, T037, T038.
-- [ ] T040 [US3] Separate instrument/listing selections from comparison context in `packages/market-data/src/market_data/domain/stock_selection.py` and `src/market_leadership/ui/navigation.py`; retain valid IDs/intersections across dates, parents and compatible revisions, clear only invalid dependents with reasons, preserve valid singleton lookup detail and namespaced session state, and never cache user selections or silently choose the first option. Depends on T035, T037.
-- [ ] T041 [US3] Render complete ancestor paths, custom-scheme coverage labels, direct versus inherited memberships, explicit context controls and separately retained valid A/B peer results in `src/market_leadership/ui/workflows/discovery_page.py` and `src/market_leadership/ui/components/stock_detail.py`; show unavailable peers for sector/unassigned context without suppressing eligible chart/company facts. Preserve mandatory columns, chart controls and formulas. Depends on T035, T039, T040.
-- [ ] T042 [US3] Wire the same projections, deep path labels, valid selection intersection and explicit industry context into `src/market_leadership/ui/workflows/industry_deep_dive.py` and `src/market_leadership/ui/workflows/fundamental_grading.py` where currently consumed; retain explicit data loading and do not reactivate retired root workflows or duplicate filtering/scoring logic. Reconcile remaining direct StockRow/snapshot.stocks consumers against `contracts/catalog-v2.md`. Depends on T041.
-- [ ] T043 [US3] Run T034-T036 and affected root/financial/stock-selection regressions, checking all seven US3 scenarios, exact SC-004 sets, SC-005 contexts, SC-007 applicable selection cases and SC-009 per-request zero-repeat counts; distinguish necessary first loads for new peers from repeats and prove zero new loads before explicit action or unrelated prefetch. Record production-composition counters/red-to-green evidence and remaining migration-cutover cases in `specs/012-stock-industry-memberships/quickstart.md`. Depends on T042.
+- T039 **Superseded (not completed)**: Financial peer-cohort acquisition and score composition are replaced by 021.
+- [ ] T040 [US3] Separate instrument/listing selections from membership context in `packages/market-data/src/market_data/domain/stock_selection.py` and `src/market_leadership/ui/navigation.py`; retain valid IDs/intersections across dates, parents and compatible revisions, clear only invalid dependents with reasons, preserve valid singleton lookup detail and namespaced session state, and never cache user selections or silently choose the first option. Depends on T035, T033.
+- [ ] T041 [US3] Render complete ancestor paths, custom-scheme coverage labels, direct versus inherited memberships and explicit context controls in `src/market_leadership/ui/workflows/discovery_page.py` and `src/market_leadership/ui/components/stock_detail.py`; preserve independently eligible charts and 021 company evidence, mandatory columns and chart controls. Depends on T035, T040.
+- [ ] T042 [US3] Wire the same projections, deep path labels, valid selection intersection and explicit industry context into `src/market_leadership/ui/workflows/industry_deep_dive.py` where currently consumed; preserve applicable explicit price loading and do not reactivate retired financial workflows. Reconcile remaining direct StockRow/snapshot.stocks consumers against `contracts/catalog-v2.md`. Depends on T041.
+- [ ] T043 [US3] Run T035 and affected root, membership and stock-selection regressions, checking exact SC-004 sets, applicable SC-007 selection cases, selected-company reuse under 021 and zero unrelated prefetch. Record red-to-green evidence and remaining migration-cutover cases in `specs/012-stock-industry-memberships/quickstart.md`. Depends on T042.
 
-**Checkpoint**: Lookup, rollups and separately contextualized industry comparisons
-work with shared eligible facts and no duplicated instruments or arbitrary scores.
+**Checkpoint**: Lookup and rollups work with no duplicated instruments or arbitrary
+memberships; financial scores are retired by 021.
 
 ---
 
@@ -205,7 +203,7 @@ audit/archive/report retention. No production data, rights or source approvals.
 - [ ] T050 [US4] Add prepare-membership-migration and validate-catalog --source-release-manifest support to `services/market-structure/src/market_data_tools/catalog_admin.py`; implement the exact interface/output/exit semantics in `specs/012-stock-industry-memberships/contracts/membership-migration.md`, distinguish prepared from validated/published, require captured source and reviewed report for new migrations, and report separate physical-row/instrument/membership counts without issuing approvals or changing the active entry. Depends on T045, T048, T049.
 - [ ] T051 [US4] Integrate newly applying migration validation with activate_release/publication in `packages/market-data/src/market_data/catalog.py`; recheck known source/current manifest checksums, target digest, every disposition/approval, captured candidate bytes, report/archive retention and ledger prefix under the existing writer lock before atomic commit. Preserve existing expected-release and truthful failed/conflict/indeterminate semantics; drafts, stale/corrupt sources and competing publishers must not change CURRENT. Depends on T046, T050.
 - [ ] T052 [US4] Extend explicit recover_release composition in `packages/market-data/src/market_data/catalog.py` to publish the target's original format/data/approval semantics with complete current audit plus recovery event and retained archives/reports; validate the composition before commit, keep strict v1 data and only its typed nonoperational report-history extension, retain original snapshots and exact target/entry checksum arguments, and reject unsafe history/binary assumptions instead of direct entry editing or silent fallback. Depends on T051.
-- [ ] T053 [US4] Extend `tests/app/test_progressive_tabs.py` and the shared reconciliation use in `src/market_leadership/ui/workflows/discovery_page.py`, `src/market_leadership/ui/workflows/industry_deep_dive.py`, `src/market_leadership/ui/workflows/stock_lookup.py`, and `src/market_leadership/ui/workflows/yahoo_classification_preview.py` for compatible migration/restoration cutovers; retain all four tabs and one catalog/context, preserve valid independent instrument/listing/chart controls, explain only invalid dependent comparisons/selections, reuse unchanged price/company facts, clear incompatible preview results without approving classification, and prove neither the evidence store nor original approvals are rewritten by adoption. Depends on T035, T052, T043.
+- [ ] T053 [US4] Extend `tests/app/test_progressive_tabs.py` and the shared reconciliation use in `src/market_leadership/ui/workflows/discovery_page.py`, `src/market_leadership/ui/workflows/industry_deep_dive.py`, `src/market_leadership/ui/workflows/stock_lookup.py`, and `src/market_leadership/ui/workflows/yahoo_classification_preview.py` for compatible migration/restoration cutovers; retain all four tabs and one catalog/context, preserve valid independent instrument/listing/chart controls, explain only invalid dependent comparisons/selections, reuse eligible price data and 021 company evidence only under their current exact contexts (never legacy claims), clear incompatible preview results without approving classification, and prove neither the legacy evidence store nor original approvals are rewritten by adoption. Depends on T035, T052, T043.
 - [ ] T054 [US4] Update `specs/012-stock-industry-memberships/quickstart.md`, `specs/012-stock-industry-memberships/contracts/membership-migration.md` and the affected authority notes in `specs/README.md` with the implemented v1/v2 compatibility boundary, record dispositions/review procedure, safe preparation/activation/restoration commands, old-binary limitation, changed filtering/context behavior and unchanged listing/issuer/calculation rules; do not change historical approvals or claim a production migration. Depends on T053.
 - [ ] T055 [US4] Execute the temporary-root preparation -> reviewed validation -> activation -> rejection/race -> explicit restoration guide and T044-T046/T053 tests; verify all seven US4 scenarios, 100% SC-006 source reconciliation and SC-007/SC-008 cutover/history outcomes, including separately reviewed ETF/basket applicability. Record actual before/after hashes, exact record/set counts, failure statuses and red-to-green evidence in `specs/012-stock-industry-memberships/quickstart.md`. Depends on T054.
 
@@ -220,9 +218,9 @@ No production catalog cutover, auto-reclassification or source permission is imp
 document only verified implementation results.
 
 - [ ] T056 [P] Extend `tests/integration/test_catalog_performance.py` first with the 10,000-instrument/500-node overlap/depth variants, exact set checks, input limits and no warm reparse; run cold <=5 s/warm <=1 s phase assertions and record separate timings/memory in `specs/012-stock-industry-memberships/quickstart.md`. If the new workload fails, address only measured catalog traversal/index costs in `packages/market-data/src/market_data/catalog.py` without arbitrary thresholds, transitive-closure storage or a new framework. Depends on T043, T055.
-- [ ] T057 [P] Add and execute source-free end-to-end invariance cases in `tests/integration/test_membership_acceptance.py` using actual catalog/acquisition/cache/publication composition and injected transports; cover all SC-001-SC-009, current/historical A/B contexts, eligible cross-share-class statement and stored business/moat claim reuse with separate research grants/provenance/cutoff, denied/revoked attachment, wrong-issuer rejection, exact allowed close/volume observations from a mixed predecessor/successor response, lookup with no active scope and zero classification/approval mutations after enrichment/refresh. Verify unchanged chart/source/formula/aggregate/table behavior, per-request zero repeats, explicit-only necessary first peer loads and zero universe prefetch, not screenshots or test stubs alone. Depends on T043, T055.
+- [ ] T057 [P] Add and execute source-free end-to-end invariance cases in `tests/integration/test_membership_acceptance.py` using actual catalog/acquisition/cache/publication composition and injected transports; cover applicable SC-001-SC-009, current/historical A/B membership contexts, reviewed issuer binding and 021 exact-request reuse, wrong-issuer rejection, exact allowed close/volume observations from a mixed predecessor/successor response, lookup with no active scope and zero classification/approval mutations after enrichment/refresh. Verify unchanged chart, price-source and table behavior and zero unrelated universe prefetch, not screenshots or test stubs alone. Depends on T043, T055.
 - [ ] T058 Run the focused acceptance/regression selectors together, then `.venv/bin/python -m pytest -m "not live"`, `.venv/bin/ruff check src tests` and `.venv/bin/pyright` using `pyproject.toml`; record outcomes in `specs/012-stock-industry-memberships/quickstart.md`, resolve only introduced/tightly coupled failures and distinguish pre-existing issues. Do not install dependencies unless the configured command reports a missing dependency. Depends on T056, T057.
-- [ ] T059 Refresh implemented commands/test selectors and limitations in `specs/012-stock-industry-memberships/quickstart.md`, `specs/012-stock-industry-memberships/plan.md` and `specs/README.md`; reconcile the shared interface/ownership notes in `specs/011-company-risk-evidence/plan.md` and `specs/011-company-risk-evidence/tasks.md` only where implemented and tested, retaining distinct listing-bound bundles, pending qualitative work and unapproved production sources. Depends on T058.
+- [ ] T059 Refresh implemented commands/test selectors and limitations in `specs/012-stock-industry-memberships/quickstart.md`, `specs/012-stock-industry-memberships/plan.md` and `specs/README.md`; reconcile applicable shared identity interfaces with 021 only where implemented and tested, retaining distinct listing-bound histories and price-source safeguards. Depends on T058.
 - [ ] T060 Audit the FR/SC/scenario coverage tables in `specs/012-stock-industry-memberships/tasks.md` against recorded test evidence in `specs/012-stock-industry-memberships/quickstart.md`; mark implementation tasks complete only after verification, preserve reviewer-owned quality checklist markers, and explicitly block full acceptance if issuer attachment/reuse or any mandatory migration/selection case remains absent. Remove only task-owned temporary fixtures/processes, leave active catalogs/configuration and unrelated work unchanged. Depends on T059.
 
 ---
@@ -259,34 +257,9 @@ T001 -> T002 -> T003/T004 -> T005/T006 -> T007 -> T008 -> T009
 - Direct task dependencies are specified on every task other than the initial
   baseline. No external `Tnnn` reference is an undeclared scheduling dependency.
 
-### Shared feature 011 ownership and dependency reconciliation
+### Company evidence boundary
 
-This list includes executable work, not an instruction to wait for all 011 stories.
-The same shared modules are implemented once. In T002, add an explicit prerequisite
-reconciliation note to [011 tasks](../011-company-risk-evidence/tasks.md) and split
-only necessary test portions/dependencies as follows; retain original task IDs,
-unchecked markers and later full-story completion criteria. Do not mark an entire
-011 task complete merely because its financial/identity subset passes.
-
-| 011 work / old broad prerequisite | Owner in this task list | Reconciled boundary |
-|---|---|---|
-| T001-T005 fixture/shared validation | T001-T002, T010-T011 | Reuse existing helpers/tests; add membership cases and the minimal reviewed stored-claim snapshots |
-| T006-T010 domain/store/settings/profile | T014-T016 | Same modules, including CompanyResearchClaim and research-scope envelopes; no duplicate implementation |
-| T011-T014 acquisition/cache/composition | T017-T019, T024-T025 | Adapt membership-independent lookup and eligible stored-research attachment; preserve separate financial/research grants and per-listing proof |
-| T022/T024 tests formerly gated by T021 cash-warning story | T010-T011, T024 | Financial normalization/formula/identity subset can run after shared foundation, without requiring cash-banner UI |
-| T025 normalization | T020 | Reuse reviewed normalization needed for statement sharing, not new financial metrics |
-| T028 detail/cohort reuse | T039 | Wait for T020 and explicit 012 comparison context; do not require financial matrix UI or fetch qualitative peers |
-| T044/T046 tests formerly gated by T031/T043 | T010-T011 | Reviewer/identity/permission subset can run after shared records/store, without disclosure extraction |
-| T047 review-source/bind-issuer | T018 | Actual file-only reviewed financial/issuer administration; no automatic grants |
-| T034/T036 business/competitive stored-claim validation | T010-T011, T014, T023-T024 | Only required claim topics/kinds/provenance/state/age and separate research gates; no disclosure extraction, orders or new collectors |
-
-011's collectors, narrative/order extraction, cash-warning presentation, full
-document/import UI, and their complete story checkpoints remain separate work.
-US1 must demonstrate independently eligible stored business-model/moat reuse with
-positive and blocked cases; these tasks do not promise new qualitative acquisition.
-The stored-claim subset does not complete all original 011 T034/T036 requirements.
-Full 012 identity/reuse acceptance still requires
-the production shared gate/composition, not mock-only or symbol-only attachment.
+Feature 011 company-permission and score work is superseded by [021](../021-company-evidence-reset/spec.md). Preserve its independently reviewed issuer and listing identity safeguards via the 021 contract and retain the price-source controls. Completed task descriptions below and the [historical backlog](https://github.com/cempting/stocks-speckit/blob/f535385a1cfa28aa19937600f187a5e721aac161/specs/012-stock-industry-memberships/tasks.md) document earlier work, not permission to reintroduce retired gates or scores. T036 and T039 are superseded, not completed.
 
 ### Within each story
 
@@ -304,7 +277,7 @@ source-file edits and result-log updates.
 | Foundations | T003 schema tests + T004 projection tests | T002 |
 | US1 | T010 domain tests + T011 acquisition tests + T012 AppTests + T013 price/cache tests | T009 |
 | US2 | T026 domain/temporal tests + T027 query/representation tests | T009 |
-| US3 | T034 peer/adapter tests + T035 root AppTests + T036 cache tests | T025, T033 |
+| US3 | T035 root/membership AppTests; selected-company reuse follows 021 | T025, T033 |
 | US4 | T044 reconciliation tests + T045 CLI tests + T046 publication tests | T033 |
 | Cross-cutting | T056 performance + T057 end-to-end | T043, T055 |
 
@@ -328,7 +301,7 @@ slice, not completed US1 or a deployable reviewed migration.
 2. US1 supplies stock-first access and correct issuer/listing evidence.
 3. US2 supplies reviewed overlap and dated deeper industry trees; it may be
    developed independently of US1 once the foundation is verified.
-4. US3 integrates exact rollups, comparisons and identity-aware reuse.
+4. US3 integrates exact rollups and stable membership navigation; selected-company evidence follows 021.
 5. US4 supplies complete guarded migration/restoration and compatible UI cutover.
 6. Cross-cutting tests measure exact outcomes and unchanged behavior before full
    acceptance. Production source approvals and catalog activation remain separate.
@@ -340,7 +313,7 @@ Task references are planned coverage, not implementation or a claim that tests p
 | Requirement | Implementing tasks | Test / verification tasks |
 |---|---|---|
 | FR-001 | T005, T014-T020, T022-T023 | T004, T010-T013, T024-T025 |
-| FR-002 | T014-T020, T023, T039 | T010-T011, T024-T025, T036, T057 |
+| FR-002 | 021 acquisition and identity tasks | 021 identity/authority tests, T057 |
 | FR-003 | T005, T007-T008, T014, T020 | T004, T010-T011, T025 |
 | FR-004 | T008, T016, T022 | T013, T024-T025 |
 | FR-005 | T006-T007, T028-T029, T041 | T003, T026, T035 |
@@ -350,11 +323,11 @@ Task references are planned coverage, not implementation or a claim that tests p
 | FR-009 | T028-T029, T051 | T026, T046, T055 |
 | FR-010 | T028-T031, T049, T052 | T026-T027, T046, T055 |
 | FR-011 | T030-T031 | T027, T034, T043 |
-| FR-012 | T030, T037-T039 | T027, T034, T043 |
+| FR-012 | T030-T031, T041 | T027, T035, T043 |
 | FR-013 | T031, T041-T042 | T027, T035, T043 |
-| FR-014 | T037-T039, T041 | T034-T036, T043 |
-| FR-015 | T020, T037-T039 | T024, T034, T036, T043, T057 |
-| FR-016 | T017, T021-T023, T039-T042 | T011-T013, T035-T036, T043 |
+| FR-014 | Technical screening context; financial scores superseded by 021 | T035, T043 |
+| FR-015 | 021 selected-company acquisition | 021 exact-request tests, T057 |
+| FR-016 | T021-T023, T040-T042; 021 evidence | T012-T013, T035, T043 |
 | FR-017 | T017-T020, T023, T047 | T024, T033, T057 |
 | FR-018 | T006-T007, T047-T054 | T003, T044-T046, T055 |
 | FR-019 | T047-T049, T051 | T044-T046, T055 |
@@ -362,16 +335,16 @@ Task references are planned coverage, not implementation or a claim that tests p
 | FR-021 | T049, T051-T053 | T046, T053, T055 |
 | FR-022 | T032, T049, T051 | T027, T046, T055 |
 | FR-023 | T008, T021-T023, T040-T042, T053 | T012, T035, T043, T053 |
-| FR-024 | T016, T021-T023, T037-T042, T054 | T013, T024, T035, T043, T057-T058 |
+| FR-024 | T016, T021-T023, T040-T042, T054 | T013, T024, T035, T043, T057-T058 |
 | SC-001 | T005, T014-T023 | T004, T010-T013, T025, T057 |
 | SC-002 | T029-T031 | T026-T027, T033, T057 |
 | SC-003 | T028-T030 | T026, T033, T056-T057 |
-| SC-004 | T030-T031, T037-T039 | T027, T034, T043, T056-T057 |
-| SC-005 | T037-T041 | T034-T036, T043, T057 |
+| SC-004 | T030-T031, T041 | T027, T035, T043, T056-T057 |
+| SC-005 | Financial peer outcomes superseded; retain technical context | T035, T043 |
 | SC-006 | T047-T051 | T044-T046, T055, T057 |
 | SC-007 | T021, T040-T042, T053 | T012, T035, T043, T053, T055 |
 | SC-008 | T028-T031, T049, T052-T053 | T024, T026-T027, T033, T046, T055, T057 |
-| SC-009 | T019-T020, T039 | T036, T043, T057 |
+| SC-009 | 021 selected-company acquisition | 021 exact-request tests, T057 |
 
 ### Acceptance scenario coverage
 
@@ -389,13 +362,13 @@ Numbers below refer to the numbered scenarios in each specification story.
 | US2.3 invalid edge/period activation | T026, T046, T055 |
 | US2.4 historical reassignment | T026-T027, T033 |
 | US2.5 enrichment cannot reclassify | T024, T033, T057 |
-| US3.1 descendant union | T027, T034, T043 |
-| US3.2 sibling deduplication | T027, T034, T043 |
-| US3.3 listing/share-class count | T027, T034, T043 |
-| US3.4 separate industry results | T034-T036, T043 |
-| US3.5 eligible fact reuse | T036, T043, T057 |
-| US3.6 no arbitrary sector score | T035, T043 |
-| US3.7 unchanged migration baseline | T035, T055, T057-T058 |
+| US3 deduplicated rollups and navigation | T027, T035, T043 |
+
+
+
+
+
+
 | US4.1 complete migration/version guidance | T044-T045, T054-T055 |
 | US4.2 rejected candidate unchanged | T045-T046, T055 |
 | US4.3 stable valid selection | T035, T053, T055 |
@@ -406,7 +379,7 @@ Numbers below refer to the numbered scenarios in each specification story.
 
 ## Notes
 
-Tasks remain unchecked until implementation and verification. Shared 011 portions
-must not be double-built or incorrectly marked complete. Reviewer-owned quality
+Tasks remain unchecked until implementation and verification. The 021 replacement must not
+be treated as completed merely because historical shared 011 portions were completed. Reviewer-owned quality
 checklists are not implementation tracking. All tests are source-free; production
 catalog mappings, company identifiers and permission decisions remain unchanged.

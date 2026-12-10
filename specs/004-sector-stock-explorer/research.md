@@ -81,49 +81,14 @@ display name or ticker alone.
 deduplicate by company name or ticker. These options split the requested US view or can merge
 different securities.
 
-### 6. Use the existing 001 peer-score contract, not raw metrics as scores
+### 6–8. Retired financial-score and cohort-loading decisions
 
-**Decision**: Implement and display the three 0–100 peer-percentile block scores—Quality, Growth,
-and Cash Flow—according to [fundamental-scoring.md](../001-market-leadership-screener/contracts/fundamental-scoring.md).
-The chosen score is computed from its two defined metrics only when both are valid; each metric
-requires at least five valid peers. Do not define an overall score.
-
-**Rationale**: The current `FundamentalScorecard` contains eight raw quarterly metrics in three
-groups, but no numeric group scores. The earlier scoring contract supplies the exact formulas,
-cohort rules, sufficiency threshold, tie behavior, and scale. The user selected the three peer
-scores for this feature.
-
-**Alternatives considered**: Treat the current eight raw metrics as three scores; create a new
-aggregate; leave all score cells permanently unavailable. The first mislabels raw evidence, the
-second invents scoring, and the third fails the selected requirement.
-
-### 7. Load financial evidence only on explicit user intent
-
-**Decision**: Do not fetch fundamentals on a normal tape render, selection, sort, or rerun. An
-explicit score-load action loads the eligible industry peer cohort, reuses successful cached
-bundles, and reports per-stock failures and score insufficiency.
-
-**Rationale**: The existing financial workflow uses explicit load actions and its score formulas
-depend on the complete unfiltered peer cohort. Automatic financial retrieval for every displayed
-row would waste provider requests and obscure failures.
-
-**Alternatives considered**: Fetch financial data for every stock as soon as the industry is
-selected; calculate scores from selected/displayed rows. The first causes implicit bulk requests;
-the second makes peer scores change when UI filtering changes.
-
-### 8. Fail closed for unavailable point-in-time score evidence
-
-**Decision**: Apply the scoring contract's cutoff, publication-availability, unit, period, and
-denominator requirements. If the provider cannot establish required evidence, show the score as
-insufficient/unavailable; do not use current facts for a historical cutoff or substitute another
-security's data.
-
-**Rationale**: The existing yfinance reader rejects unsupported historical live cutoffs and its
-current profile/statement data do not establish all historical publication vintages. Relaxing the
-contract would make historical peer scores misleading.
-
-**Alternatives considered**: Assume report-period dates equal publication dates; use today's
-profile or market cap for a historical date. Neither is supported by verified evidence.
+These decisions are superseded by [021](../021-company-evidence-reset/spec.md). Discovery's
+Total Score remains unavailable, table rendering does not load a financial cohort, and opening
+stock detail automatically loads selected-company evidence. Retain identity, provenance and
+explicit unavailable states; do not attach another issuer's evidence or invent facts. The
+[historical research](https://github.com/cempting/stocks-speckit/blob/f535385a1cfa28aa19937600f187a5e721aac161/specs/004-sector-stock-explorer/research.md)
+preserves the former decisions and rationale.
 
 ### 9. Keep chart previews tied to each row's own history
 
@@ -198,9 +163,8 @@ a complete, effective-dated, app-authorized US membership feed.
   source priority and only counts conflicts. That behavior does not meet the accepted local-file
   authority rule; reuse its parsing conventions only, and replace priority selection with an
   explicit conflict report.
-- The existing fundamental bundle/cache and raw-metric scorecard can be reused as acquisition and
-  cache foundations. A separate pure peer-score calculation remains required by the accepted
-  score definition.
+- The former peer-score and financial-cohort paths are superseded by 021; assess shared
+  price and identity dependencies before retiring the legacy company path.
 - The default Streamlit dataframe chart column accepts a fixed series color, not a different
   directional color per volume observation. The thumbnail renderer therefore needs compact
   row-level chart composition rather than relying on a fixed-color volume chart column.

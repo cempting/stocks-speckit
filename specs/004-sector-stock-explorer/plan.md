@@ -15,7 +15,8 @@ momentum and the accepted chart/control baseline, incorporating former 003.
 Keep the four existing root tabs in their current order, with independent widget
 state. Discovery must not render the dedicated lookup workflow.
 012 retains exact identity/listing and membership safeguards. On 013 adoption,
-all four workflows consume one pinned validated service context and permission gate.
+all four workflows consume one pinned validated service context; price and other applicable
+non-company source permissions remain enforced. Company evidence follows 021.
 
 Catalog authority is the validated manifest-backed regional release under 010,
 with 012's explicit reviewed version boundary for overlapping memberships/deeper
@@ -61,7 +62,7 @@ Keep the internal evidence fields, all other preservation invariants and selecti
   tapes; selected-stock detail retains its full history.
 - Keep one progressive tape at a time, stable catalog-node name-button callbacks,
   breadcrumbs and existing descendant invalidation before widget rendering.
-  Preserve date, control choices and valid loaded peer context on return.
+  Preserve date, control choices and valid loaded chart context on return.
 - Keep Streamlit chart rows and styled return cells, not a plain dataframe.
   Preserve desktop column weights. Price/SMA and volume remain separate charts,
   nominal width 135 and height 84, stretched to cells; narrow stacking/scrolling follows 016.
@@ -91,9 +92,9 @@ Keep the internal evidence fields, all other preservation invariants and selecti
   in the active release, not automatic largest-stock, fixed ETF or parent proxies.
   Preserve the reviewed sector mapping basis without fabricating absent coverage.
   ETF representations do not create stock industry memberships.
-- History, scores and issuer evidence remain explicitly loaded/refreshed.
-  Selection, tab rendering and ordinary reruns must not cause hidden acquisition.
-  Errors, incomplete data and unauthorized source context remain visible.
+- Price history and refresh follow their existing selected-source and active-view boundaries.
+  Opening stock detail automatically starts selected-company evidence under 021; rendering a
+  table does not load a financial cohort. Errors and incomplete data remain visible.
 
 ### Preservation evidence
 
@@ -119,8 +120,9 @@ For accepted future changes: add failing identity/catalog/chart/state tests, cha
 the smallest owned boundary, integrate the current workflows, then run focused
 regressions and existing Ruff/strict Pyright gates. Preserve cached interaction
 p95 <=2 seconds for up to 100 displayed entities in controlled runs; remote source
-latency is not guaranteed. Source/display rights, complete eligible peer cohorts,
-001 formulas and 012 context gates remain prerequisites, not inferred permissions.
+latency is not guaranteed. Price source/display rights, 001 technical criteria and 012
+identity/membership safeguards remain prerequisites; company evidence and pre-publication
+rights review follow 021.
 
 ## Constitution and Complexity
 

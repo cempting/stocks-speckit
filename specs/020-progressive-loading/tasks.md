@@ -66,23 +66,23 @@ verify the successful item remains visible and the failed one is no longer loadi
 ### Tests first
 
 - [ ] T018 [P] [US1] Add failing component tests in `tests/app/test_progressive_tape_loading.py` for each pending row/cell/mini-chart, mixed ready/pending/failed states, unresolved versus loading identity, empty tables, stable labels/order/selection and non-color state cues.
-- [ ] T019 [P] [US1] Add failing Discovery tests in `tests/app/test_discovery.py` and `tests/app/test_sector_stock_explorer.py` for sector, industry and stock context changes, independent updates, full-cohort score gating and exact stale/failed-refresh presentation.
+- [ ] T019 [P] [US1] Add failing Discovery tests in `tests/app/test_discovery.py` and `tests/app/test_sector_stock_explorer.py` for sector, industry and stock context changes, independent updates, unavailable Total Score under 021 and exact stale/failed-refresh presentation.
 - [ ] T020 [US1] Use `tests/fixtures/progressive_loading_app.py` and `specs/020-progressive-loading/quickstart.md` to record a failing browser observation of an intermediate sector/industry/stock placeholder before implementation, including evidence that a ready item can appear while another is pending.
 
 ### Implementation
 
 - [ ] T021 [US1] Extend `src/market_leadership/ui/components/progressive_tape.py` to accept per-row/cell/mini-chart display states and render accessible labeled placeholders, ready values and distinct unavailable/empty/failed states while preserving widget keys, ordering, values and table-local scrolling.
 - [ ] T022 [US1] Refactor sector and industry acquisition/rendering in `src/market_leadership/ui/workflows/discovery_page.py` to create the catalog-level host before identities, create individual hosts after identities, submit active-view batches via T012–T013 and publish each completed item without blocking unrelated items.
-- [ ] T023 [US1] Refactor contained-stock acquisition/rendering in `src/market_leadership/ui/workflows/discovery_page.py` to progressively publish history, verified mini-charts and row fields, retain successful members on partial failure, and keep peer scores pending until the existing complete eligible cohort result is valid.
-- [ ] T024 [US1] Integrate current-context fences, permitted stale-result labels, scoped refresh and selected-row behavior in `src/market_leadership/ui/workflows/discovery_page.py`, preserving catalog resolution, screening, peer-score formulas and valid parent/child selections.
+- [ ] T023 [US1] Refactor contained-stock acquisition/rendering in `src/market_leadership/ui/workflows/discovery_page.py` to progressively publish history, verified mini-charts and row fields, retain successful members on partial failure, and show Total Score unavailable under 021.
+- [ ] T024 [US1] Integrate current-context fences, permitted stale-result labels, scoped refresh and selected-row behavior in `src/market_leadership/ui/workflows/discovery_page.py`, preserving catalog resolution, technical screening and valid parent/child selections.
 - [ ] T025 [US1] Run T018–T019 and repeat the controlled real-browser test from T020 against `tests/fixtures/progressive_loading_app.py`; record result, failures and representative call counts in `specs/020-progressive-loading/quickstart.md`.
 
 **Checkpoint**: US1 is independently verifiable with the safety foundation; US2 is not required.
 
 ## Phase 4: User Story 2 — Follow stock detail progress (Priority: P1)
 
-**Goal**: Show independent chart, score, profile and requested-evidence states for both entry
-points without triggering optional evidence or concealing successful sections.
+**Goal**: Show independent chart and 021 company-evidence states for both entry points
+without concealing successful sections or triggering unrelated optional evidence.
 
 **Independent Test**: Open the same stock via Discovery and Find a stock, delay chart and
 evidence independently, release one section, fail another, and confirm unrequested research
@@ -90,17 +90,17 @@ remains idle.
 
 ### Tests first
 
-- [ ] T026 [P] [US2] Add failing renderer tests in `tests/app/test_stock_detail.py` for per-section pending/ready/error states, score/profile independence, listing identity, accessible labels, eligible stale refresh and not-requested research controls.
+- [ ] T026 [P] [US2] Add failing renderer tests in `tests/app/test_stock_detail.py` for per-section pending/ready/error states, chart/company-evidence independence, listing identity, accessible labels, eligible stale refresh and unrelated not-requested controls.
 - [ ] T027 [P] [US2] Add failing entry-point tests in `tests/app/test_stock_lookup.py` for delayed chart/evidence, partial failure, selection/range/refresh fencing and a fresh unchanged rerun without another remote call.
-- [ ] T028 [P] [US2] Add failing Discovery detail tests in `tests/app/test_progressive_detail_discovery.py` for the same selected listing, independent chart/evidence completion, failed sections, parent changes and preserved score/chart contracts.
+- [ ] T028 [P] [US2] Add failing Discovery detail tests in `tests/app/test_progressive_detail_discovery.py` for the same selected listing, independent chart/evidence completion, failed sections, parent changes and preserved chart/021 contracts.
 - [ ] T029 [US2] Record a failing intermediate-state browser observation for both entry points using `tests/fixtures/progressive_loading_app.py` and `specs/020-progressive-loading/quickstart.md`, including a selection change while a request is held.
 
 ### Implementation
 
-- [ ] T030 [US2] Extend `src/market_leadership/ui/components/stock_detail.py` to consume typed chart, score, profile and requested-evidence states, display independent placeholders and terminal outcomes, preserve existing chart/range, listing, score and provenance behavior, and avoid hiding ready sections.
-- [ ] T031 [US2] Adapt `src/market_leadership/ui/components/company_evidence.py` to schedule only permitted automatic or explicitly requested evidence through T012–T013, preserve existing financial/research controls and isolate evidence failures without silently defaulting.
+- [ ] T030 [US2] Extend `src/market_leadership/ui/components/stock_detail.py` to consume typed chart and 021 evidence states, display independent placeholders and terminal outcomes, preserve chart/range, listing and provenance behavior, and avoid hiding ready sections.
+- [ ] T031 [US2] Integrate 021 selected-company acquisition with T012–T013, preserving independent category failures, identity safeguards and automatic detail loading without a company source-rights gate.
 - [ ] T032 [US2] Integrate asynchronous detail history and evidence with T030–T031 in `src/market_leadership/ui/workflows/stock_lookup.py`; preserve exact listing identity, chart range, scoped refresh, cache reuse and generation fencing.
-- [ ] T033 [US2] Integrate the same shared detail states and scoped acquisition in `src/market_leadership/ui/workflows/discovery_page.py`; preserve membership, navigation and existing list-cohort behavior while discarding old-context results.
+- [ ] T033 [US2] Integrate the same shared detail states and scoped acquisition in `src/market_leadership/ui/workflows/discovery_page.py`; preserve membership and navigation while discarding old-context results and leaving Total Score unavailable.
 - [ ] T034 [US2] Run T026–T028 and repeat T029 in a real browser with `tests/fixtures/progressive_loading_app.py`; record both entry points, section outcomes, context changes and failures in `specs/020-progressive-loading/quickstart.md`.
 
 **Checkpoint**: US2 can be verified independently after Phase 2; T033 must follow T024 if US1
@@ -124,7 +124,7 @@ exact-cache reuse and no unsupported claims about actual provider HTTP or quota.
 ### Implementation
 
 - [ ] T038 [US3] Complete active-view request grouping, deduplication and per-item partial outcomes in `src/market_leadership/application/load_stock_history.py` and `src/market_leadership/application/discover_sectors.py`, reusing the Phase 2 batching and cache contracts and preserving price/volume/listing continuity.
-- [ ] T039 [US3] Apply explicit bounded concurrency, timeout, retry and failure reporting to other affected remote evidence operations in `src/market_leadership/application/load_company_evidence.py` and `src/market_leadership/infrastructure/yfinance_provider.py`; preserve permission boundaries and never automatically fan out failed batches.
+- [ ] T039 [US3] Apply explicit bounded concurrency, timeout, retry and failure reporting to affected remote operations using the 021 acquisition boundary and `src/market_leadership/infrastructure/yfinance_provider.py`; preserve price authorization and issuer identity, and never automatically fan out failed batches.
 - [ ] T040 [US3] Verify exact cache identities, no extra fresh-rerun requests and scoped failure/refresh behavior across `src/market_leadership/ui/cache.py` and `src/market_leadership/application/request_market_data.py`; adjust only the affected paths while keeping failures and ambiguous results out of successful caches.
 - [ ] T041 [US3] Run T035–T037 and compare post-change versus T003 counts in `specs/020-progressive-loading/quickstart.md`; report cache/provider/mock invocations separately from actual HTTP, document non-history policy differences and the process-local/shared-account limitation, and do not claim a provider quota or guaranteed absence of throttling.
 

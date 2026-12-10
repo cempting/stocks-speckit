@@ -4,6 +4,11 @@
 **Created**: 2026-11-01
 **Feature**: [spec.md](../spec.md)
 
+**Historical review**: Checked results predate [021](../../021-company-evidence-reset/spec.md)
+and do not certify its requirements, implementation or browser validation. The
+[original checklist](https://github.com/cempting/stocks-speckit/blob/f535385a1cfa28aa19937600f187a5e721aac161/specs/012-stock-industry-memberships/checklists/requirements.md)
+preserves the former financial-cohort and company-permission review.
+
 **Review Ownership**: Requirements-quality review maintained by `/speckit-specify`
 and `/speckit-clarify`.
 **Marker Semantics**: `[x]` means the specification-quality criterion has been
@@ -52,15 +57,13 @@ reviewed and satisfied; it does not mean implementation or migration is complete
   scheme" resolves the classification decision; "multiple nested levels without
   a fixed one-child-level limit" resolves depth. Historical releases retain their
   original meaning and approvals.
-- Refined FR-002/SC-001 and Story 1 scenario 1 explicitly require positive shared
-  stored business-model/moat evidence, separate research permissions, provenance,
-  denied/revoked access and historical cutoff. New collectors remain out of scope.
+- Company-evidence identity, attribution and provenance follow 021; the former
+  financial/research permission and stored-claim reuse criteria are superseded.
 - Refined FR-004/SC-001 and Story 1 scenario 2 bound every usable price/volume
   observation by reviewed listing/issuer continuity, not membership; predecessor
   observations are excluded and unverifiable periods remain unavailable.
-- Refined FR-015/SC-009 and Story 3 scenario 5 measure zero repeats per unchanged,
-  still-valid issuer/evidence request through A-to-B-to-A. Necessary first loads
-  require explicit action; whole-universe prefetch cannot satisfy the criterion.
+- Company evidence loads for the selected stock under 021; no financial cohort or
+  whole-universe prefetch is required.
 - Existing plan/contracts/tasks were aligned with these outcomes without executing
   implementation or migration; all 60 implementation tasks remain unchecked.
 - The readiness outcome item checks that the requirements define verifiable

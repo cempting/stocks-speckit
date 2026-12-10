@@ -10,6 +10,10 @@ failure; do not accept a missing dependency or unrelated failure as the red resu
 **Organization**: Shared setup/foundation, four independently verifiable story increments, final gates.
 No implementation, user-data export/activation, branch switch, or commit is performed by generation.
 
+Completed T021, T027 and T029 describe the original tab/column and financial-score behavior;
+their completion is historical, not an instruction to restore it or proof of 021 acceptance.
+The current tab, table and company-evidence contracts follow 015/016, 006 and 021.
+
 ## Format and Path Conventions
 
 - Every task uses `- [ ] Tnnn [P?] [USn?] Description with exact repository-relative paths`.

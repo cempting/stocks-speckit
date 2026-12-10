@@ -62,7 +62,8 @@ uv run --no-sync pytest -q tests/unit/ui/test_progressive_state.py \
 Result: 34 passed. Focused Ruff and Pyright checks for the new state and coordinator modules
 also passed. The cancelled-work capacity regression was confirmed failing before its fix.
 The state model rejects stale values without a valid retrieval time within 24 hours, but
-callers must still establish exact-request permission and check expiry at presentation time.
+callers must still establish exact-request price authorization where applicable and check
+expiry at presentation time. Company evidence follows 021's identity and cache rules.
 The state and coordinator are not yet wired to the application.
 
 The current provider/cache suite has 14 failing tests and 34 passing tests; batch/retry and
@@ -157,9 +158,9 @@ Open `http://127.0.0.1:18776/?fixture=control` in one tab and
 or `history`/`evidence` and a synthetic symbol such as `TEST_STOCK_1`; hold an item before
 triggering that workflow, then release, fail, or rate-limit it from the controller. Request
 invocations are listed there. Once resolved, an item can be held again. The fixture uses an
-isolated temporary catalog/evidence store and synthetic prices; its synthetic company evidence
-currently contains no reported financial observations, so scoreable-fact coverage needs an
-additional fixture before score-value validation. Stop the fixture server after the checks.
+isolated temporary catalog/evidence store and synthetic prices; extend its company-evidence
+fixtures for the cash-flow and profile states required by 021. Stop the fixture server after
+the checks.
 
 At 1440px and 390px, record the viewport, fixture settings, workflow, observed results and
 any unresolved gaps:
@@ -168,11 +169,11 @@ any unresolved gaps:
    appears first; after identities are known, each pending sector row and cell has a loading
    state. Release one result while another remains blocked; verify the former renders.
 2. Select a sector and repeat for industry rows, then select an industry and repeat for
-   contained-stock rows, mini-charts and score cells. Verify a final cohort score never
-   derives from partial peer data. Inject an item failure and confirm successful peers remain.
+   contained-stock rows and mini-charts. Verify Total Score stays unavailable without a
+   financial cohort request. Inject an item failure and confirm successful rows remain.
 3. Open a stock from Discovery and Find a stock. Delay chart and company evidence separately;
    verify each requested section shows and exits its own placeholder, ready sections remain
-   visible, and unrequested research remains idle.
+   visible, and automatic company-evidence requests are limited to the selected stock.
 4. Change sector, industry, stock and chart range during a delayed load; verify old-context
    results never appear as current, including before a queued rerun is processed. Refresh
    with failure and verify the exact-request stale/failed state if eligible.

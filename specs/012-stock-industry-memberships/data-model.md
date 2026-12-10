@@ -5,37 +5,13 @@ Target model, not a migrated catalog. See [catalog v2](contracts/catalog-v2.md) 
 
 ## 1. Company facts and reviewed consumer attachment
 
-Financial statements, reporting currency/basis, publication evidence, descriptions
-and moat claims belong to the issuer. Do not add these to stock rows or use CompanyId
-as financial-attachment permission.
-
-Reuse [011 CompanyAssociation](../011-company-risk-evidence/data-model.md):
-association_id; instrument_id/listing_id/region_id; nullable company_id;
-provider_id/provider_symbol/exchange/trading_currency; catalog_revision;
-effective_from/to; optional issuer_key/CIK/issuer_domain; binding_reference,
-identity_evidence, state and reason.
-
-Association identity remains per consumer instrument/listing/source/effective binding,
-not company identity. A separately reviewed common issuer reference may own reusable
-statement facts. Without such a reference, do not coalesce null IDs or equal domain,
-name or ticker strings.
-
-The shared projection contains only statement observations with original source,
-reporting currency, scale, period/basis, definitions, derivations and provenance.
-Every consumer independently passes 011's reviewed binding/profile/permission gate.
-Retain original acquisition listing identity; never rewrite a bundle symbol to
-simulate another share class. Capitalization, trading currency, listing history and
-instrument eligibility remain separate. No implicit FX conversion or source pooling.
-
-Stored qualitative reuse separately uses 011's CompanyResearchClaim and research-scope
-request/outcome/snapshot envelopes, not the statement projection. Retain business_model
-and competitive_advantage topics, claim kind/qualifications, named source where
-required, original provenance/capture and state/reason. Each consumer needs an
-independently reviewed issuer association and its own eligible research binding/
-permissions; a financial grant is insufficient. Recheck current permissions on
-reuse, block denied/revoked/expired uses and exclude captures after the requested
-historical UTC day's end. Reuse 011's research age/limitation rules without new
-collectors, inferred claims or document import tooling.
+Company evidence belongs to the reviewed issuer, not stock membership or a ticker.
+The [021 acquisition contract](../021-company-evidence-reset/contracts/company-evidence-acquisition.md)
+owns attachment, source, provenance and cache rules. Preserve per-listing identity,
+dated issuer corroboration, nullable identifiers and original acquisition identity;
+do not equate issuers by name, domain, ticker or absent IDs. Capitalization, trading
+currency, listing history and instrument eligibility remain separate. Do not infer
+claims, convert currencies or mutate catalog membership through enrichment.
 
 ## 2. StockInstrument
 
@@ -140,26 +116,10 @@ require old scopes to become current classifications or reinterpret old approval
 
 ## 7. PeerComparisonContext
 
-Fields: selected scope/non-sector node; membership_as_of; unique eligible instrument/
-listing identities; cohort_fingerprint; calculation-rules revision; financial
-observation/vintage fingerprints used by the result.
-
-Selected parent/child context is explicit. Two share classes remain two instruments.
-Preserve existing sufficiency, ties, TTM/publication, currency and dated-capitalization
-eligibility; shared issuer facts never imply eligible capitalization.
-
-Canonically hash selected scope/node/date, eligible identity set and relevant
-eligibility/approval inputs. Physical row/assertion IDs, unrelated catalog edits,
-transport and research-only history do not multiply/change the cohort arbitrarily.
-Recheck catalog integrity/permissions before reuse. Fact changes affect result keys
-even when the membership cohort is unchanged.
-
-Acquisition counters are per issuer/evidence request with date/basis/source/schema,
-binding/policy compatibility and freshness held valid. Switching A -> B -> A reuses
-each such request; it does not imply that different cohorts have identical evidence
-requirements. Previously unrequested peers require explicit loading for the active
-view, with their necessary first requests counted separately. No context-switch
-acquisition or eager whole-universe prefetch is allowed to manufacture reuse.
+Selected scope, non-sector node, date and eligible instrument/listing identities
+remain explicit for membership-based comparisons. Two share classes remain distinct
+instruments; deduplicate repeated membership assertions. The former financial
+peer-score and cohort-loading model is superseded by 021.
 
 ## 8. State and lifecycle
 

@@ -1,5 +1,11 @@
 # Feature Specification: Detail Company Score Reading
 
+> **021 reset precedence:** Requirements below for company financial scores, broad financial
+> history and company-specific source-rights gates are superseded by
+> [021](../021-company-evidence-reset/spec.md). Keep the independent price-fetching,
+> price-source approval, reviewed listing and quarantine requirements. This notice does not
+> claim the application has been migrated.
+
 **Feature Branch**: `019-detail-score-reading`
 
 **Created**: 2026-11-18
@@ -10,7 +16,8 @@
 
 **Amendment 2026-11-23**: Improve stock and ETF price retrieval in existing views and the
 company facts used by stock detail. Use the selected source, allow bounded additional
-requests for the active view, and preserve the original score and chart requirements.
+requests for the active view. The original score requirements are superseded by 021;
+the applicable chart requirements remain.
 
 **Stock-list amendment 2026-11-23**: Change the contained-stock CAP Type presentation and add
 evidence-based price-source failure diagnostics and a reviewed, persistent quarantine with an
@@ -24,36 +31,13 @@ specification does not relax them.
 
 ## Scope and Existing Feature Ownership
 
-This feature changes what an investor sees on an opened stock detail. It removes two
-[017](../017-stock-detail-analysis/spec.md) detail requirements and puts one company-score
-reading in their place:
+Retain stock and ETF price acquisition, reviewed price-source authority, stock-list CAP presentation, diagnostics and the optional reviewed quarantine defined below. The detail chart keeps 017's price, volume and moving averages, but does not show consolidation annotations; screening remains independent. [021](../021-company-evidence-reset/spec.md) supersedes detail and list financial scores, broad financial history and company-specific source-rights gates. See its contracts for automatic selected-company evidence.
 
-- User Story 2 no longer requires the detail chart to highlight consolidation intervals.
-  Screening may keep 017's consolidation rule. That rule is not shown on the detail chart.
-- User Story 4 no longer requires the detail to show the peer Total Score card and the
-  fundamental pillar card together. Those two cards are not shown on stock detail.
-
-It keeps:
-
-- User Story 1's price, volume, and moving-average chart, including its ranges, colors, and
-  gap handling.
-- The Discovery contained-stock list score: each row still shows the peer Total Score from the
-  one list cohort result, with the same industry-first and sector-fallback behavior.
-
-Company size, profile, and quarterly financial history remain available on the detail. This
-feature does not replace them. The amendment also improves existing stock and ETF price
-requests and stock financial coverage; it does not add an ETF detail or ETF metadata workflow.
-It does not add a market-regime card, a watchlist, alerts, or an insider-transaction ledger.
-The operator-only local authentication flow and tab are expressly allowed by the stock-list
-amendment; investor sign-in is not added. Except for CAP Type, explicit failed-history
-presentation and the FR-028 symbol-equivalence notice, list chrome, industry ticker shortening,
-Find a stock refresh behavior, peer-score formulas, and screening pass/fail results remain unchanged.
-
-The saved stock-page reference is a layout model only. This feature does not copy that page's
-name, mascot, editorial prose, byline, or trial prompts, and it does not claim to reproduce
-that site's unpublished score.
+The saved stock-page reference is a layout model only. Do not copy its product name, mascot, editorial prose, byline or trial prompts. This cleanup does not claim that 021 has been implemented.
 
 ## Clarifications
+
+These dated decisions are historical; their company-score and company-permission portions are superseded by 021. Price, identity, quarantine and operator safeguards remain applicable. The [pre-reset specification](https://github.com/cempting/stocks-speckit/blob/f535385a1cfa28aa19937600f187a5e721aac161/specs/019-detail-score-reading/spec.md) preserves the full record.
 
 ### Session 2026-11-24
 
@@ -144,151 +128,17 @@ that site's unpublished score.
 
 ## User Scenarios & Testing *(mandatory)*
 
-### User Story 1 - Read One Company Score on the Detail (Priority: P1)
+### User Stories 1 and 2 - Company Score
 
-As an investor opening a stock detail, I want one company-score reading instead of two score
-cards, so I can see how the company's own reported facts score without confusing that reading
-with the peer Total Score on the Discovery list.
+Superseded by [021](../021-company-evidence-reset/spec.md); financial scores and their components are not shown on stock surfaces.
 
-**Why this priority**: The dual-card layout is the requirement being replaced. One readable
-company score is the replacement's primary value.
+### User Story 3 - Keep the Price Chart and Stock List (Priority: P1)
 
-**Independent Test**: Open a verified stock with partial reported facts and confirm the detail
-shows one company score, no peer Total Score card, and no separate fundamental pillar card.
+The detail retains 017's price and volume, 50/150-session averages, six ranges and explicit history gaps. It does not show consolidation shading, brackets, length labels or related chart status text; screening is unchanged. At 1440px and 390px chart, controls and replacement company evidence remain readable without overlap or hover-only disclosure. The list retains its five columns and shows `Unavailable` for Total Score under 021. Reuse matching list-row chart history where covered.
 
-**Acceptance Scenarios**:
+### User Story 4 - Score History
 
-1. **Given** a verified stock detail opens from the Discovery list or from Find a stock,
-   **When** enough reported facts exist to score at least one pillar, **Then** one company-score
-   reading is visible without a separate score action. It shows an integer score from 0 to 100,
-   a plain-language label, the earned and counted points, and the score's financial as-of period
-   when established. Otherwise it says "financial period unavailable"; any retrieved-current
-   multiple retains its separate provenance.
-2. **Given** the detail is open, **When** the investor looks for the peer Total Score card or
-   the fundamental pillar card, **Then** neither card is shown. The company score is not
-   labeled as a peer Total Score and is not blended with peer percentiles.
-3. **Given** the detail is open, **When** the investor looks for a market-regime card, **Then**
-   none is shown.
-4. **Given** the company score cannot be produced, **When** the detail is shown, **Then** the
-   reading shows an explicit unavailable or failed state and a reason. It does not show 0 as a
-   substitute for missing facts. A valid price chart, company profile, or quarterly history
-   remains visible.
-5. **Given** the price chart, profile, or quarterly history fails, **When** the detail is shown,
-   **Then** that failure stays explicit and does not hide a valid company score.
-
----
-
-### User Story 2 - See Which Facts Earned the Score (Priority: P1)
-
-As an investor reading the company score, I want each pillar's points, missing facts, and
-latest component readings, so I can tell what supported the score and what was left out.
-
-**Why this priority**: A single number is not useful unless the investor can see the pillars
-and the gaps that produced it.
-
-**Independent Test**: Use controlled quarterly facts with one missing pillar and one missing
-component. Confirm pillar points, exclusions, completeness, and component readings match the
-scoring rules below.
-
-**Acceptance Scenarios**:
-
-1. **Given** facts are available for Quality, Growth, Cash flow, Stability, and Valuation,
-   **When** the score is shown, **Then** each of those pillars shows earned points out of its
-   nominal budget, a plain-language label, and how many of its defined facts were available.
-2. **Given** Dividends or Ownership has no usable fact, **When** the score is shown, **Then**
-   that pillar is labeled "Not counted", is omitted from the earned and counted totals, and is
-   not shown as zero.
-3. **Given** a counted pillar is missing one of its defined facts, **When** the pillar is shown,
-   **Then** the missing fact is excluded rather than scored as zero, and the visible
-   completeness count shows the gap. The remaining facts still share that pillar's nominal
-   budget.
-4. **Given** a component value is a reported zero or a negative number, **When** it is shown,
-   **Then** it remains distinguishable from a missing fact. A reported zero may score at a
-   defined low end. A missing fact may not.
-5. **Given** a counted pillar is expanded or already visible, **When** the investor reads it,
-   **Then** each available component shows its latest value, unit, period, and plain-language
-   label, plus the threshold ends used to score it. A retrieved-current multiple shows its
-   retrieval time and known or unknown observation date instead of an inferred period. That
-   explanation is visible without hover and without leaving the detail.
-6. **Given** valuation inputs are not meaningful, such as a price-to-earnings ratio on negative
-   earnings, **When** valuation is scored, **Then** that component is not counted and is not
-   stored as zero. Dated valuation snapshots remain distinct from quarterly operating facts.
-7. **Given** a zero dividend yield and a positive payout ratio are both eligible and there is no
-   explicit non-payer status, **When** Dividends is scored, **Then** the pillar is counted and
-   both facts are scored; the reported zero is not treated as missing.
-
----
-
-### User Story 3 - Keep the Price Chart and the List Score (Priority: P1)
-
-As an investor moving between the Discovery list and a stock detail, I want the familiar price
-chart and the list's peer Total Score to remain, so replacing the detail cards does not remove
-the chart or the list comparison.
-
-**Why this priority**: The request explicitly preserves User Story 1 and the Discovery list
-score while removing the other two detail requirements.
-
-**Independent Test**: Open the Discovery list, record each row's Total Score and cohort label,
-open a listed stock, and confirm the detail chart still shows price, both averages, and volume,
-with no consolidation shading. Return to the list and confirm the same Total Score result.
-
-**Acceptance Scenarios**:
-
-1. **Given** a stock has sufficient daily price and volume history, **When** its detail opens,
-   **Then** the chart still shows the User Story 1 price series, 50-session average,
-   150-session average, and aligned volume, with the same range choices and the same treatment
-   of missing opens, highs, lows, and failed history.
-2. **Given** one or more consolidation windows would qualify under the screening rule, **When**
-   the detail chart is shown at any selected range, **Then** the chart does not shade, bracket,
-   or label those windows, and it does not show "none detected" or "insufficient evidence" as
-   chart text.
-3. **Given** the Discovery contained-stock list is open, **When** its cohort result is
-   available, **Then** each row still shows that result's peer Total Score and the list still
-   names the industry or sector context. The company score is not shown on the list and does
-   not change any row's Total Score.
-4. **Given** a listed stock is opened and the investor returns to the list, **When** the list
-   is shown again for the same cohort and cutoff and its underlying uses remain permitted,
-   **Then** the Total Score result is the same result that was shown before the detail opened.
-5. **Given** the list has no available Total Score, **When** a listed stock is opened, **Then**
-   the list's non-score state remains explicit, and a valid company score on the detail is not
-   copied back onto the list as a Total Score.
-6. **Given** the detail is shown at a 1440px desktop width or a 390px phone width, **When** the
-   chart and company score are both visible, **Then** they share no pixels and keep at least a
-   16px gap, or the score stacks fully under the chart. Covering any part of the score with the
-   chart fails. Explanations remain readable without hover, and the page does not require
-   horizontal scrolling.
-
----
-
-### User Story 4 - See How the Company Score Moved (Priority: P2)
-
-As an investor judging whether the current score is new or persistent, I want the recent
-quarterly path of the same company score, so I can see the direction without treating it as a
-price forecast.
-
-**Why this priority**: History adds context after the current score and the preserved chart are
-in place. The detail is still useful without it.
-
-**Independent Test**: Provide five scored fiscal quarters and confirm the history lists those
-quarters, the integer change from the oldest to the newest, and no look-ahead valuation.
-
-**Acceptance Scenarios**:
-
-1. **Given** five recent fiscal quarters can be scored, **When** the detail opens, **Then** the
-   reading shows those five scores from oldest to newest and the integer change from the oldest
-   shown score to the latest.
-2. **Given** fewer than five quarters can be scored, **When** history is shown, **Then** only
-   the scoreable quarters appear and the shorter span is stated. Missing quarters are not
-   filled with zero or with the current score.
-3. **Given** only the current quarter can be scored, **When** the reading is shown, **Then** the
-   current score remains and the change over time is explicitly unavailable.
-4. **Given** a past quarter had no valuation snapshot, **When** that quarter's historical score
-   is calculated, **Then** valuation is not counted for that quarter and today's price is not
-   used to invent one.
-5. **Given** the score history is visible, **When** the investor reads it, **Then** it is not
-   drawn on the price chart and does not state a future return, breakout, or recommendation.
-
----
+Superseded by [021](../021-company-evidence-reset/spec.md).
 
 ### User Story 5 - Load Active-View Stock and ETF Prices Reliably (Priority: P1)
 
@@ -312,27 +162,13 @@ and verify the other symbols remain available; an unchanged rerun makes no new p
    catalog prevents the affected reuse or acquisition with an explicit reason, even if the
    previous mapping appears unchanged.
 
-### User Story 6 - Use More Available Company Facts (Priority: P1)
+### User Story 6 - Broad Company Facts
 
-As an investor opening a verified stock, I want the score to use more relevant facts available
-from the selected source, so its completeness reflects evidence rather than omitted mappings.
-
-**Independent Test**: With a verified stock fixture containing current assets, cash flow,
-interest expense, valuation, ownership and dividend data, verify eligible derived components
-are shown with units and provenance; missing or unsafe inputs remain excluded.
-
-1. **Given** the source supplies comparable financial statements and current observations,
-   **When** stock detail opens, **Then** it uses the defined score facts derivable from those
-   inputs without inventing missing values.
-2. **Given** an additional source request is needed for the open stock, **When** the request is
-   permitted and bounded, **Then** its result is reused on an unchanged rerun and any failure
-   is disclosed independently of the other detail sections.
-3. **Given** a historical score point, **When** a fact's historical availability cannot be
-   established, **Then** the fact is excluded rather than presented as known in the past.
+Superseded by [021](../021-company-evidence-reset/spec.md).
 
 ### User Story 7 - Understand Freshness After a Failed Refresh (Priority: P1)
 
-As an investor refreshing an active view, I want any retained data clearly identified as stale
+As an investor refreshing price data in an active view, I want any retained data clearly identified as stale
 when the refresh fails, so I can distinguish it from a successful current result.
 
 **Independent Test**: Load a successful result, fail its refresh, and verify that a matching
@@ -344,6 +180,8 @@ older or differently scoped results are not shown as replacements.
    refresh failure are visible, and it is not represented as a successful refresh.
 2. **Given** no eligible retained result exists, **When** refresh fails, **Then** the view shows
    the failure without presenting unrelated or expired data.
+
+Company-evidence refresh follows the separate 021 acquisition contract.
 
 ### User Story 8 - Read Capitalization and Resolve Failed Stock Loads (Priority: P1)
 
@@ -398,43 +236,15 @@ request, so recurring loads avoid a known issue without permanently hiding a val
 
 ### Edge Cases
 
-- No pillar has a usable fact. The company score is unavailable, not 0, and the reason is shown.
-- A current score has usable facts but no established fiscal period. The score remains available
-  and says "financial period unavailable"; any retrieved-current multiple keeps its retrieval
-  time and known or unknown observation date. No period is inferred.
-- A non-dividend pillar's only usable fact is a reported zero. That pillar is counted, the zero
-  is labeled as reported, and completeness shows that fact as available. Dividends additionally
-  requires a positive eligible dividend fact and no explicit non-payer status.
-- A ratio's denominator is zero, negative, missing, or not comparable. That component is not
-  counted. Valid underlying reported metrics remain visible in the quarterly history.
-- Negative earnings make price-to-earnings not meaningful. That component is not counted.
-  Other meaningful valuation components can still count.
-- The company is explicitly a non-payer, or has no positive eligible dividend fact. Dividends
-  are "Not counted", not a weak score. A zero yield alongside a positive eligible payout is
-  counted unless the company is explicitly a non-payer.
-- Insider ownership is absent from the selected source. Ownership is "Not counted". No insider
-  transaction list is invented.
-- Interest cover is absent. Stability can still be counted from debt-to-equity or the current
-  ratio, and completeness shows the missing fact.
-- Year-to-date cash flow, a restatement, a currency change, or a non-comparable quarter is
-  present. The affected component is not counted until the observation is comparable, and the
-  quarterly history keeps its existing limitation label.
-- The latest quarter and other eligible current facts cannot be scored but an older quarter can.
-  The current score stays unavailable. History does not promote the older quarter to "current".
-- The price chart fails and the company score succeeds, or the reverse. Each state stays
-  visible. Neither success hides the other failure.
-- The Discovery list score fails or is insufficient. Opening detail does not turn that failure
-  into a successful Total Score, and it does not block a valid company score.
-- A narrow phone width cannot keep a 16px gap beside the chart. The score stacks fully under
-  the chart rather than overlapping it.
+- Chart and company-evidence failures remain independent; missing evidence is never a successful result.
+- At phone widths, chart, controls and replacement evidence reflow without overlap.
 - The investor changes the chart range among 1m, 3m, 6m, 12m, 18m, and 24m. Consolidation
   shading does not appear at any range.
-- Two details are opened in sequence. The second stock's score, history, and chart do not keep
-  the first stock's values.
+- Two details are opened in sequence. The second stock's evidence and chart do not keep the first stock's values.
 - A provider returns an empty or ambiguous result instead of raising an error. It is not treated
   as proof that the instrument has no data; the affected result is explicitly unavailable.
-- A retained result is older than 24 hours, belongs to another request or no longer has valid
-  permissions. It is not shown as the failed request's fallback.
+- A retained price result is older than 24 hours, belongs to another request or no longer has valid
+  price permissions. It is not shown as the failed request's fallback.
 - A price-specific source assessment is missing, unreviewed, expired, revoked or denies the
   intended use. The affected cache reuse, source acquisition or other use fails explicitly;
   approval for company financial facts alone does not authorize prices.
@@ -466,119 +276,29 @@ request, so recurring loads avoid a known issue without permanently hiding a val
 
 ### Functional Requirements
 
-- **FR-001**: Stock detail MUST show one company-score reading when at least one pillar can be
-  counted, without a separate score action, whether the stock was opened from the Discovery
-  list or from Find a stock. The reading MUST identify the company and selected listing symbol
-  and show the financial as-of period when established. Otherwise it MUST display "financial
-  period unavailable" without inferring a fiscal period, alongside any retrieved-current
-  provenance.
-- **FR-002**: The detail MUST NOT show the peer Total Score card or the fundamental pillar card
-  specified by 017 User Story 4. It MUST NOT show a market-regime card. The company score MUST
-  NOT use peer percentiles, MUST NOT change peer-score formulas, and MUST NOT be presented as
-  the Discovery list's Total Score.
-- **FR-003**: The company score MUST be an integer from 0 to 100, calculated as the exact earned
-  points divided by the counted pillar budgets, multiplied by 100, and rounded half up. Half up
-  means a non-negative value ending in exactly .5 rounds away from zero. If no pillar can be
-  counted, the score MUST be unavailable rather than 0.
-- **FR-004**: The reading MUST show the rounded-half-up earned points, the counted budget, and
-  the resulting score in one visible statement of the form "{earned} of {counted} counted
-  points = Company score {score}". The displayed earned integer is for explanation. The score
-  itself MUST use the exact earned sum before that display rounding.
-- **FR-005**: Counted pillars MUST use these nominal budgets: Quality 30, Growth 20, Cash flow
-  10, Stability 10, Valuation 10, Ownership 15, and Dividends 10. A pillar with no usable
-  component is "Not counted" and MUST be omitted from both earned points and the counted
-  budget. A missing component MUST NOT be scored as zero.
-- **FR-006**: Within a counted pillar, the available components MUST share the nominal budget
-  equally. Each component score MUST be a straight line from 0 points at its low end to its
-  full component budget at its high end. A value at or beyond an end MUST stay at 0 or at the
-  full component budget. The pillar's exact earned points are the sum of those component scores. The pillar
-  display MUST round that sum half up to an integer. The overall score MUST continue to use
-  the exact sum. Completeness MUST show available facts out of defined facts beside the
-  pillar points and MUST be visible without hover.
-- **FR-007**: Component ends, where the first value scores 0 and the second scores full points,
-  MUST be: gross margin 0% and 70%; operating margin 0% and 30%; net margin 0% and 20%; return
-  on equity or invested capital 0% and 30%; revenue growth and diluted-EPS growth −10% and 35%;
-  free-cash-flow margin −10% and 25%; current ratio 0.6 and 2.5; interest cover 1x and 8x;
-  free-cash-flow yield 0% and 8%; dividend yield 0% and 6%; insider ownership 0% and 10%.
-  These ends are reversed because lower is better: debt-to-equity 2.0 scores 0 and 0.2 scores
-  full points; price-to-earnings 55 scores 0 and 8 scores full points; price-to-sales 10 scores
-  0 and 1 scores full points; enterprise-value-to-EBITDA 30 scores 0 and 8 scores full points;
-  dividend payout 90% scores 0 and 25% scores full points. Positive free or operating cash flow
-  scores full points for that sign component, and a non-positive reported value scores 0.
-  Debt-to-equity uses a ratio, not a percent.
-- **FR-008**: Defined components MUST be: Quality — gross margin, operating margin, net margin,
-  and return on equity or else return on invested capital; Growth — revenue growth, diluted-EPS
-  growth, and EPS consistency; Cash flow — free-cash-flow margin and the sign of free or
-  operating cash flow; Stability — debt-to-equity, current ratio, and interest cover;
-  Valuation — price-to-earnings, price-to-sales, enterprise-value-to-EBITDA, and
-  free-cash-flow yield; Ownership — insider ownership percent, only when the selected source
-  provides usable evidence; Dividends — dividend yield and payout, subject to FR-009.
-  EPS consistency is the share of up to eight comparable quarters with positive year-over-year
-  diluted-EPS growth. Zero of those quarters scores 0 and all of them score full points. If
-  fewer than four comparable quarters exist, EPS consistency is not counted.
-- **FR-009**: A price-to-earnings value on negative or missing earnings is not meaningful and
-  MUST NOT be counted. Dividends MUST be uncounted if the company is explicitly a non-payer or
-  neither eligible dividend yield nor eligible payout is positive. Otherwise the pillar MUST
-  count its eligible components, including a reported zero yield when payout is positive.
-  Missing insider ownership MUST leave Ownership uncounted. The feature MUST NOT add an insider
-  transaction ledger to fill that gap.
-- **FR-010**: Overall and pillar labels MUST follow the exact earned share of the applicable
-  budget, before display rounding:
-  below 40% Weak, from 40% up to but not including 60% Mixed, from 60% up to but not including
-  80% Good, and 80% or more Strong. Uncounted pillars use "Not counted" rather than a strength
-  label. The reading MUST also name the strongest and weakest counted pillars by earned share,
-  including ties, and MUST state that the reading describes reported facts and is not a
-  recommendation. It MUST NOT predict price, a breakout, or a future return.
-- **FR-011**: Each available component MUST show its latest value, unit, period, plain-language
-  label, and scoring ends in secondary text beside that component. A retrieved-current multiple
-  instead shows its actual retrieval time and any known observation date, or states that the
-  observation date is unknown, without presenting a fiscal period as its observation date.
-  Reported zero, negative,
-  missing, and not-meaningful states MUST remain distinguishable. Up to eight available
-  quarterly values MAY be shown oldest to newest. They MUST NOT be imputed.
-- **FR-012**: When more than one fiscal quarter can be scored, the reading MUST show up to five
-  most recent scoreable quarters from oldest to newest and the integer change from the oldest
-  shown score to the latest. A quarter that cannot be scored MUST be omitted, not zero-filled.
-  A past quarter MUST NOT use a later valuation snapshot. If only one quarter can be scored,
-  the change MUST be explicitly unavailable. This history MUST NOT be drawn on the price chart.
+- **FR-001**: Superseded by [021](../021-company-evidence-reset/spec.md).
+- **FR-002**: Do not show a peer Total Score card, a fundamental pillar card or a market-regime card. All other financial scores are superseded by 021.
+- **FR-003**: Superseded by [021](../021-company-evidence-reset/spec.md).
+- **FR-004**: Superseded by [021](../021-company-evidence-reset/spec.md).
+- **FR-005**: Superseded by [021](../021-company-evidence-reset/spec.md).
+- **FR-006**: Superseded by [021](../021-company-evidence-reset/spec.md).
+- **FR-007**: Superseded by [021](../021-company-evidence-reset/spec.md).
+- **FR-008**: Superseded by [021](../021-company-evidence-reset/spec.md).
+- **FR-009**: Superseded by [021](../021-company-evidence-reset/spec.md).
+- **FR-010**: Superseded by [021](../021-company-evidence-reset/spec.md).
+- **FR-011**: Superseded by [021](../021-company-evidence-reset/spec.md).
+- **FR-012**: Superseded by [021](../021-company-evidence-reset/spec.md).
 - **FR-013**: The detail price chart MUST keep 017 User Story 1: one price and volume chart,
   the 50-session and 150-session averages when available, the same red and green session
   treatment, the same six ranges with 6m initial, and the same explicit gaps and failures.
-  Changing stocks MUST NOT leave the previous stock's chart or score visible.
+  Changing stocks MUST NOT leave the previous stock's chart or company evidence visible.
 - **FR-014**: The detail chart MUST NOT shade, bracket, or label consolidation windows, and
   MUST NOT present "none detected" or "insufficient evidence" as chart text. This feature MUST
   NOT change the screening consolidation rule, its pass/fail result, or its evidence states.
-- **FR-015**: The Discovery contained-stock list MUST keep its peer Total Score, one cohort
-  result per list, industry-first and sector-fallback behavior, and explicit non-score state.
-  Existing fundamental loads needed for that cohort remain permitted only for verified,
-  authorized identities and uses; they are distinct from additional financial acquisition
-  for the open detail. Preserve a peer-score result only while its underlying uses remain
-  permitted. Denied or revoked uses MUST NOT authorize affected acquisition, cache reuse or
-  scoring; this includes every score dependent on an affected input in the shared cohort,
-  even if the score's own row remains permitted. An affected score without permitted required
-  inputs MUST have an explicit non-score state. A denial limited to CAP display MUST NOT by
-  itself suppress an independently permitted peer score.
-  The company score MUST NOT appear on that list, replace a row's Total Score, or be written
-  back to the list when a detail opens or closes. Find a stock has no multi-stock score list
-  and MUST NOT gain one.
-- **FR-016**: A company-score failure MUST remain explicit and MUST NOT hide a valid chart,
-  profile, or quarterly history. A chart, profile, or quarterly failure MUST remain explicit
-  and MUST NOT hide a valid company score. A list-score failure MUST NOT be presented as a
-  successful company score, and a company score MUST NOT be presented as a repaired list score.
-- **FR-017**: At 1440px and 390px widths, the price chart and the company-score reading MUST
-  share no pixels and keep at least a 16px gap, or the reading MUST stack fully under the
-  chart. Essential values and explanations MUST be readable without hover and operable by
-  touch. The page MUST NOT require horizontal scrolling. A wide quarterly series MAY scroll
-  inside its own visible region.
-- **FR-018**: Company-score inputs MUST use accepted financial facts and eligible valuation
-  observations from the application's currently selected permitted source. A source-provided
-  current multiple MAY be used in the current score when its definition and other eligibility
-  rules are established; it MUST be labeled retrieved-current with its retrieval time and
-  disclose an unknown observation date when applicable. Retrieval time is not its observation
-  date. Historical use requires an observation dated no later than the cutoff and proof of
-  availability by that cutoff. Bounded additional requests for the active view are allowed.
-  Missing coverage MUST be disclosed. Another source MUST NOT be silently substituted to fill
-  a pillar.
+- **FR-015**: Superseded by [021](../021-company-evidence-reset/spec.md).
+- **FR-016**: Chart and company-evidence failures remain independent; follow the 021 evidence contract.
+- **FR-017**: At 1440px and 390px, chart, controls and company evidence remain readable and operable without overlap, clipping, page-wide horizontal scrolling or hover-only disclosure.
+- **FR-018**: Superseded by [021](../021-company-evidence-reset/spec.md).
 - **FR-019**: Stock and ETF price acquisition MUST request only active-view symbols and periods,
   reuse equivalent fresh data, bound concurrency and retries, and preserve existing price,
   adjustment, volume, identity and listing-continuity semantics. Active-view requests include
@@ -587,11 +307,7 @@ request, so recurring loads avoid a known issue without permanently hiding a val
 - **FR-020**: Batch acquisition MUST retain each independently successful symbol and explicitly
   identify each failed, missing or ambiguous symbol. An ambiguous empty response MUST NOT be
   reported as confirmed business absence or cached as a successful result.
-- **FR-021**: Stock financial acquisition MUST expose available source facts needed by FR-008,
-  including current assets, cash flow, interest expense, valuation, ownership and dividend
-  facts where supported, with identity, units and period, observation or retrieval provenance
-  as applicable. Derive only from comparable, documented inputs; absent or invalid facts remain
-  excluded.
+- **FR-021**: Superseded by [021](../021-company-evidence-reset/spec.md).
 - **FR-022**: Each reusable remote result MUST have explicit freshness and request identity.
   A normal rerun MUST reuse a matching fresh result; refresh MUST target only the affected
   request and MUST NOT cache failures as successes. A validated fresh per-symbol success MAY
@@ -618,13 +334,11 @@ request, so recurring loads avoid a known issue without permanently hiding a val
   tab. Approval MUST require actual review evidence and MUST NOT be created automatically.
   Protect administrative access and assessments under deployment-owner control; failed or
   conflicting updates MUST remain explicit and MUST NOT grant permission.
-- **FR-023**: After a failed refresh, a previously successful, permitted result for the exact
+- **FR-023**: After a failed price refresh, a previously successful, permitted price result for the exact
   same request MAY be displayed for up to 24 hours after retrieval, only with a visible stale
   label, retrieval time and failure reason. It MUST NOT be represented as a successful refresh,
   silently substituted into a fresh calculation, or reused across identities or permissions.
-- **FR-024**: Historical scores MUST exclude any fact for which availability by the historical
-  cutoff cannot be established. Fetch time, a fiscal period end, and a nearby chart close alone
-  MUST NOT be treated as proof of the observation or publication date of a current multiple.
+- **FR-024**: Superseded by [021](../021-company-evidence-reset/spec.md).
 - **FR-025**: Performance improvements MUST be verified by comparing provider-call counts on
   representative active-view fixtures against a documented baseline. Unchanged fresh reruns
   MUST add zero remote calls; timings are reported without claiming a guaranteed percentage.
@@ -714,20 +428,9 @@ request, so recurring loads avoid a known issue without permanently hiding a val
 
 ### Key Entities
 
-- **Company Score Reading**: The selected listing's current 0–100 company score, label, earned
-  points, counted budget, as-of period, and non-advisory sentence.
-- **Score Pillar**: One of Quality, Growth, Cash flow, Stability, Valuation, Ownership, or
-  Dividends, with a nominal budget, earned points, completeness, label, and counted or
-  not-counted status.
-- **Score Component**: One defined fact inside a pillar, with its period, unit, value,
-  scoring ends, and availability. A reported zero is a value. A missing or not-meaningful fact
-  is not a value.
-- **Score History Point**: The same company score recomputed at an earlier fiscal quarter
-  using only facts and valuation snapshots available for that quarter.
-- **List Total Score**: The existing peer score shown on a Discovery stock row. It is a
-  different result from the company score and stays on the list.
-- **Detail Price Chart**: The existing single price, moving-average, and volume chart. It no
-  longer carries consolidation interval annotations.
+- **Detail Price Chart**: The selected-listing price, moving-average and volume chart; it has no consolidation annotations.
+- **Total Score Column**: The retained Discovery column; all rows show `Unavailable` under 021.
+- **Price Request and Quarantine**: Exact listing-bound request, per-symbol outcome and reviewed temporary exclusion defined in the fetching and quarantine contracts.
 
 ## Success Criteria *(mandatory)*
 
@@ -737,29 +440,19 @@ These outcomes remain release gates until their required tests and reviews provi
 An unperformed or inconclusive check is not a pass. Any criterion requiring review before a
 specific action, such as operator enablement, must also be satisfied before that action.
 
-- **SC-001**: In a scripted review of 10 verified stock details with mixed complete and missing
-  facts, reviewers identify the company score, its label, and every counted or uncounted pillar
-  within 60 seconds on at least 9 details.
-- **SC-002**: For those same 10 details, the displayed earned points, counted budget, pillar
-  completeness, and 0–100 score match the scoring rules with no missing fact treated as zero.
-- **SC-003**: In a scripted task with 10 investors unfamiliar with this detail, at least 9 can
-  correctly say that the Discovery list Total Score stayed on the list, that the detail no
-  longer shows two score cards, and that the company score is not the list's peer score.
+- **SC-001**: Superseded by [021](../021-company-evidence-reset/spec.md).
+- **SC-002**: Superseded by [021](../021-company-evidence-reset/spec.md).
+- **SC-003**: Superseded by [021](../021-company-evidence-reset/spec.md).
 - **SC-004**: On 10 stocks with at least one qualifying consolidation window, the detail chart
   shows price, both averages when available, and volume, and shows no consolidation shade or
   consolidation label at any of the six ranges.
-- **SC-005**: At both 1440px and 390px, the chart and company score do not overlap on 10
-  sampled details. Phone users can read the score, a pillar explanation, and the chart range
-  control without hover and without page-wide horizontal scrolling.
-- **SC-006**: When score history has five scoreable quarters, the shown change equals the
-  latest score minus the oldest shown score on every sampled detail. No sampled history point
-  uses a valuation snapshot dated after that quarter.
+- **SC-005**: At 1440px and 390px, validate chart, controls and company evidence without overlap, clipping or hover-only disclosure.
+- **SC-006**: Superseded by [021](../021-company-evidence-reset/spec.md).
 - **SC-007**: In a five-symbol mixed stock/ETF fixture, a failed symbol is explicitly identified
   and every other successful symbol remains available; an unchanged fresh rerun makes zero
   additional remote calls.
-- **SC-008**: For fixture inputs with all required derivation inputs, each newly supported score
-  fact has the expected value, unit and provenance; with missing or invalid inputs it is excluded.
-- **SC-009**: In refresh-failure fixtures, only a matching, permitted last success no more than
+- **SC-008**: Superseded by [021](../021-company-evidence-reset/spec.md).
+- **SC-009**: In price refresh-failure fixtures, only a matching, permitted last success no more than
   24 hours old is displayed, and every such display includes its timestamp and failure.
 - **SC-010**: Record baseline and amended provider-call counts for the same representative
   active-view sequence; the amended implementation performs fewer calls over that sequence.
@@ -799,28 +492,5 @@ specific action, such as operator enablement, must also be satisfied before that
 
 ## Assumptions
 
-- The dual-card replacement applies to every stock detail, including Find a stock, because
-  017 User Story 4 applied to stock detail rather than only to Discovery. The peer Total Score
-  remains on the Discovery list only.
-- Removing consolidation from the detail chart does not remove it from screening. Investors
-  who need that screening result still use the screening workflow, not the detail chart.
-- Nominal pillar budgets follow the visible structure of the saved reference page. Dividend's
-  budget was not shown there because it was uncounted, so this feature uses 10, matching the
-  other small pillars. Component ends reuse the thresholds already accepted for stock-detail
-  fundamentals, mapped from a 1–10 display onto 0 through full points. Interest-cover ends are
-  1x and 8x. Insider-ownership ends are 0% and 10%. These are product defaults, not a copy of
-  the reference site's unpublished formula.
-- A missing fact is excluded, even where the reference example showed an unavailable valuation
-  pillar as 0 out of 10. Excluding gaps matches the existing rule that missing evidence must
-  not be zero-filled. Completeness makes the gap visible.
-- Ownership is scored only from an eligible insider-ownership percentage supplied by the
-  selected source. A bounded request for that percentage is allowed; an insider-transaction
-  ledger remains out of scope.
-- Score history uses up to five fiscal quarters. Component trends use up to eight quarters
-  when the selected source supplies comparable evidence. Coverage is not guaranteed.
-- The company score does not replace company profile, market capitalization, or the quarterly
-  financial table. Those remain visible and keep their existing limitation labels.
-- Labels Weak, Mixed, Good, and Strong are product defaults chosen so a score of 23 is Weak,
-  as in the reference example's overall reading. They are not that site's per-pillar labels.
-- The reading is descriptive evidence, not investment advice, a forecast, or a trading
-  instruction.
+- Removing consolidation from detail does not remove its screening rule or evidence states.
+- Company evidence and financial-score retirement follow [021](../021-company-evidence-reset/spec.md); price authority, reviewed identity, CAP presentation and quarantine remain under this feature.

@@ -83,6 +83,10 @@ do not write a weaker HTTP-only catalog parser.
 
 Registry records reuse `CompanyAssociation` and financial/disclosure/reference
 `SourceAssessment` semantics. A news directory entry does not grant acquisition.
+The former financial/disclosure company-use gates are superseded by
+[021](../021-company-evidence-reset/spec.md); retained registry data does not authorize or
+gate the replacement company-evidence workflow. Reviewed issuer identity and price/news
+source safeguards remain separate.
 Add a distinct reviewed observation-source policy: current reference-only assessments
 explicitly prohibit authorizing uses and must not be repurposed as price-data licenses.
 

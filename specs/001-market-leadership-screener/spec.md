@@ -1,4 +1,4 @@
-# Feature Specification: Technical Screening and Component Score Definitions
+# Feature Specification: Technical Screening
 
 **Feature Identifier**: `001-market-leadership-screener`
 
@@ -10,9 +10,8 @@
 
 **Status**: Draft — revised scope; ready for implementation planning
 
-**Input**: Update the existing specification for three progressive stages: rank gaining and
-declining industries by one-day or one-week price performance; inspect and filter their member
-stocks; and compare each matching stock's Quality, Growth, and Cash Flow scorecards. Support
+**Input**: Rank gaining and declining industries by price performance and inspect and filter their
+member stocks. Support
 combinable consolidation, above-50-session-average, above-150-session-average, and volume-spike
 criteria. Detect consolidation duration and corridor adaptively and show subtle annotations and
 metrics on sector, industry, and stock charts.
@@ -26,20 +25,18 @@ the hierarchy links industries to sectors and optional sub-industries to industr
 manifest registers reviewed ETF, benchmark, and governance sources. No embedded listing,
 automatic largest-stock proxy, or catalog database is a runtime alternative.
 
-This feature owns technical criteria, the adaptive consolidation heuristic, financial metric
-definitions, and component-score percentiles. [004](../004-sector-stock-explorer/spec.md) owns
-live navigation, progressive tapes and momentum; [002](../002-fundamental-grading-layout/spec.md)
-owns the eight-slot raw financial matrix; [006](../006-stock-table-columns/spec.md) owns the
-five-column comparison and Total Score; [008](../008-industry-representation-tools/spec.md)
+This feature owns technical criteria and the adaptive consolidation heuristic.
+[004](../004-sector-stock-explorer/spec.md) owns live navigation, progressive tapes and momentum;
+[006](../006-stock-table-columns/spec.md) owns the five-column comparison; and
+[008](../008-industry-representation-tools/spec.md)
 owns exact ETF/basket representation. Do not duplicate those requirements here or interpret
 historical scenarios as permission to restore root tabs, index filters, or removed columns.
 See the [cross-feature authority map](../README.md).
 
 [012](../012-stock-industry-memberships/spec.md) separately revises issuer/instrument/listing
-ownership, custom overlapping memberships, descendant rollups, and industry-specific peer
-contexts through reviewed versioned adoption. Component formulas and minimum peer counts
-remain unchanged; no sector-level score may be chosen or averaged from overlapping industries.
-Company-risk evidence and permissions are owned by [011](../011-company-risk-evidence/spec.md).
+ownership, custom overlapping memberships and descendant rollups through reviewed versioned
+adoption. [021](../021-company-evidence-reset/spec.md) supersedes this feature's former
+financial metric and score requirements; they are not current implementation instructions.
 
 The original user stories, clarification record, and acceptance coverage below retain context.
 Current UI tests follow 004/006; old three-stage/index/universe controls and displayed raw-metric
@@ -55,8 +52,7 @@ constitution v3.0.0. The experience is one progressive screening journey, not se
 sector and industry workflows. The initial market is US equities. Persistent weekly artifacts,
 three-/six-/twelve-month composite leadership scores, 50-session composite status, market-regime
 classification, multi-market comparison, constituent breadth, and observed fund flows are not MVP
-requirements. They MUST NOT be substituted for the short-period returns or fundamental blocks
-specified here.
+requirements. They MUST NOT be substituted for the short-period returns specified here.
 
 Existing implementation, prior task completion records, and data contracts are historical work,
 not evidence that the revised feature is implemented. Existing plan, research, data-model,
@@ -68,10 +64,9 @@ or renumbering of completed tasks.
 
 ### Session 2026-10-28 — Current Decisions
 
-- The three stages are Sector/Industry Screen, Industry Deep-Dive, and Fundamental Grading.
-  Selection progresses within the same experience and retains valid parent context.
-- Quality, Growth, and Cash Flow use equal-weight industry-peer percentile scores on a 0–100
-  scale, with raw metrics, periods, and sufficiency visible.
+- Selection progresses within the existing Discovery and Industry Deep-Dive workflows and
+  retains valid parent context. Former fundamental grading is superseded by
+  [021](../021-company-evidence-reset/spec.md).
 - Stock criteria are independently selectable and combine using **AND**. No enabled criteria
   means all available members of the selected industry and universe.
 - Criteria are consolidation/heartbeat, close above the 50-session simple moving average, close
@@ -96,8 +91,7 @@ or renumbering of completed tasks.
 As a self-directed investor, I want to compare industries within selected sectors and a clearly
 defined US universe over one day or one week, so I can identify areas worth investigating.
 
-**Why this priority**: Industry screening provides useful discovery before stock selection or
-fundamental grading is available.
+**Why this priority**: Industry screening provides useful discovery before stock selection.
 
 **Independent Test**: Use dated US industry memberships and known representation prices, select
 sectors and the return period, and verify ordering, positive/negative/neutral labels, proxy
@@ -155,36 +149,10 @@ consolidation charts against controlled price and volume histories.
 
 ---
 
-### User Story 3 - Compare Fundamental Scorecards (Priority: P2)
+### User Story 3 - Retired
 
-As an investor, I want a unified scorecard for each matching stock with Quality, Growth, and Cash
-Flow blocks, so I can compare underlying financial evidence without mistaking missing data for
-poor performance.
-
-**Why this priority**: Fundamental grading adds a consistent comparison to the usable price-based
-screen without changing its industry membership or technical matches.
-
-**Independent Test**: Supply at least five industry peers with known accounting metrics and verify
-raw values, percentile ties, block scores, period labels, invalid denominators, and missing data.
-
-**Acceptance Scenarios**:
-
-1. **Given** matching stocks with sufficient data, **When** grading is opened, **Then** every stock
-   has the same three labelled blocks and comparable raw metrics, including via pagination.
-2. **Given** ROE and net margin, **When** Quality is calculated, **Then** its value is the equal
-   mean of the two valid industry-peer percentile scores.
-3. **Given** revenue and diluted EPS growth, **When** Growth is calculated, **Then** its value is
-   the equal mean of those two valid industry-peer percentiles.
-4. **Given** free-cash-flow yield and operating-cash-flow growth, **When** Cash Flow is calculated,
-   **Then** its value is the equal mean of those two valid industry-peer percentiles.
-5. **Given** missing financial periods, non-comparable metrics, or invalid growth denominators,
-   **When** a block depends on them, **Then** it is insufficient with a reason; other valid blocks
-   remain visible.
-6. **Given** a changed technical stock filter but unchanged industry/universe/financial cutoff,
-   **When** scorecards update, **Then** peer scores for retained stocks do not change merely
-   because fewer stocks are displayed.
-7. **Given** scorecards, **When** a user reads their definitions, **Then** it is clear that the
-   scores are relative historical comparisons, not buy/sell instructions or absolute quality grades.
+The former financial scorecard story is superseded by
+[021](../021-company-evidence-reset/spec.md); its original record remains in Git history.
 
 ### Edge Cases
 
@@ -206,10 +174,6 @@ raw values, percentile ties, block scores, period labels, invalid denominators, 
   index coverage is not replaced with the full exchange universe without an explicit user change.
 - Duplicate symbols/listings are reconciled by stable instrument identity; a primary listing is
   not confused with an ETF, ADR, preferred share, or another class of the same company.
-- Negative equity makes ROE non-comparable. A zero/negative prior EPS or operating cash flow
-  makes its percentage-growth metric unavailable, not an extreme positive percentile.
-- Genuine negative margins, revenue growth, and free cash flow remain negative values; absent
-  fields are never replaced with zero.
 - Rate limiting, interrupted loads, or partial failures expose affected coverage and preserve
   valid independent results without a success-shaped fallback.
 
@@ -235,8 +199,7 @@ raw values, percentile ties, block scores, period labels, invalid denominators, 
   price/component/criterion-column list. Applicable technical evidence remains accessible
   without adding columns to the mandatory comparison table.
 - **FR-010**: Table interaction MUST permit stock selection and sorting, not alteration of
-  retrieved prices, fundamentals, classifications, or calculated scores. All matching stocks
-  MUST have access to scorecards; row selection may focus comparison, not silently exclude others.
+  retrieved prices or classifications. Row selection MUST NOT silently exclude other matches.
 - **FR-011**: Consolidation, above-SMA50, above-SMA150, and volume spike MUST each be optional.
   Enabled criteria combine with AND; no enabled criteria means all available members. Each
   criterion MUST report pass, fail, or insufficient; insufficient does not pass.
@@ -261,32 +224,18 @@ raw values, percentile ties, block scores, period labels, invalid denominators, 
 - **FR-017**: Changing sector, industry, universe, or criteria MUST retain valid selections and
   clear only invalid dependent industry/stock choices. User selection state MUST remain private
   to the session and survive ordinary reruns.
-- **FR-018**: Quality, Growth and Cash Flow component scores MUST use the same definitions for
-  every eligible stock, with 0–100 values, input units, fiscal periods, publication dates,
-  peer-group definition/count and explicit insufficiency accessible. Raw matrix layout follows
-  002; comparison-table aggregate display follows 006.
-- **FR-019**: Quality MUST equally weight ROE and net profit margin; Growth MUST equally weight
-  revenue YoY growth and diluted EPS YoY growth; Cash Flow MUST equally weight free-cash-flow
-  yield and operating-cash-flow YoY growth. Metric definitions and percentile rules below apply.
-- **FR-020**: Peer groups MUST contain the selected industry's members in the selected universe
-  before technical filters or row selection, evaluated at the same information cutoff. Each
-  metric needs at least five valid peers; each block needs both constituent metric scores.
-  Missing values MUST NOT be zero-filled or cause weights to be silently redistributed.
-  Under reviewed 012 adoption, membership includes effective descendants, deduplicates instruments,
-  and retains exact scoped industry/cohort/date context; shared company facts do not share peer scores.
-- **FR-021**: Financial comparisons MUST use information published by the analysis cutoff, matching
-  accounting-period definitions and currency bases. Incompatible, missing, or invalid financial
-  observations MUST be insufficient with a reason; other valid stock blocks remain visible.
+- **FR-018–FR-021**: Superseded financial-scoring requirements; company evidence and the
+  unavailable Total Score column follow [021](../021-company-evidence-reset/spec.md).
 - **FR-022**: Data MUST be requested on demand from the single selected free source. Repeated
   interactions within the displayed freshness window MUST reuse unchanged results without
   repeated remote requests. Expired data/failed refreshes MUST NOT be shown as freshly retrieved.
-- **FR-023**: Every stage MUST expose data source, observation/fiscal period, availability or
+- **FR-023**: Every stage MUST expose data source, observation period, availability or
   retrieval date where known, freshness, coverage and limitations. User-visible errors and empty
   states MUST distinguish no matches, missing data, unsupported coverage and provider failure.
 - **FR-024**: Results MUST be presented as descriptive historical screening evidence, not forecasts,
   personalized advice or trade instructions. Consolidation MUST NOT imply a guaranteed breakout.
   Permitted data/classification display and derived-use rights MUST be verified for the deployment.
-- **FR-025**: Membership and peer populations MUST resolve through the activated regional stock
+- **FR-025**: Membership MUST resolve through the activated regional stock
   CSV and exact reviewed hierarchy references, with source, effective period, and release identity.
   Catalog/review workflows MUST operate without the legacy catalog database; invalid or changed
   active sources MUST be reported, not replaced with embedded listings or unchecked cached data.
@@ -336,27 +285,10 @@ Neither source establishes the combined rule, median cutoff, quiet-volume requir
 five-session reporting minimum as an industry standard or guarantees that a detected run captures
 every visually apparent sideways period.
 
-### Fundamental Metric and Score Definitions
+### Financial Score Definitions
 
-- **Quality inputs**: ROE is `100 * trailing-12-month net income / average opening-and-closing
-  common equity` with positive opening and closing equity; net margin is
-  `100 * trailing-12-month net income / trailing-12-month revenue` with positive revenue.
-- **Growth inputs**: Revenue YoY growth and diluted EPS YoY growth are
-  `100 * (current trailing-12-month value / prior comparable trailing-12-month value - 1)`.
-  The prior value must be positive; use non-overlapping comparable trailing-year periods.
-  A negative current value with positive prior value is valid negative growth.
-- **Cash Flow inputs**: Free cash flow is trailing-12-month operating cash flow minus capital
-  expenditure expressed as a positive cash outflow. FCF yield is `100 * FCF / market cap` at the
-  displayed valuation date, in a matching currency and with positive market cap. Operating cash
-  flow YoY growth uses the same growth definition and positive prior-period requirement.
-- **Percentiles**: Higher is better for each of the six metrics. For a stock with a valid value,
-  `score = 100 * (L + 0.5 * (E - 1)) / (N - 1)`, where N is the number of valid industry peers
-  including that stock, L counts peers with strictly lower values, and E counts equal values
-  including that stock. Require N ≥ 5; all-equal valid values score 50.
-- **Blocks**: Each block is the arithmetic mean of its two percentile scores, displayed to one
-  decimal place. Calculate from unrounded inputs and round only for presentation. Do not combine
-  them into an independently invented grade or use them to change price-performance direction.
-  The separately specified complete three-block Total Score is owned by 006, not prohibited here.
+Superseded by [021](../021-company-evidence-reset/spec.md); the former formulas are
+historical and are not an active scoring contract.
 
 ### Requirement Acceptance Coverage
 
@@ -366,8 +298,8 @@ every visually apparent sideways period.
 | FR-009–FR-013 | US2 scenarios 1–4, 6–7; insufficient history and exact-boundary examples |
 | FR-014–FR-016 | US1 scenario 6; US2 scenarios 4–5; heuristic boundary/truncation examples |
 | FR-017 | US1 scenario 4; US2 scenario 6; parent/universe changes |
-| FR-018–FR-021 | US3 scenarios 1–7; invalid denominators and missing fiscal periods |
-| FR-022–FR-024 | US1 scenario 5; US2 scenario 7; US3 scenarios 5–7; freshness/error edge cases |
+| FR-018–FR-021 | Superseded by feature 021 |
+| FR-022–FR-024 | US1 scenario 5; US2 scenario 7; freshness/error edge cases |
 | FR-025 | Feature 010 US1 scenarios 2–4 and US2 scenarios 1–5; SC-001–SC-006 |
 
 ### Key Entities
@@ -384,10 +316,6 @@ every visually apparent sideways period.
   universe constraints, pass/fail/insufficient evidence, and observation cutoff.
 - **Consolidation Interval**: Instrument, detection version/cutoff, start/end, duration, corridor
   bounds/width, volatility, volume context, ongoing state and truncated-history indicators.
-- **Fundamental Observation**: Stock, metric, value/units, comparable fiscal period, publication
-  date, source, valuation date where applicable and sufficiency.
-- **Stock Scorecard**: Stock identity, industry peer group, six metric percentiles and raw inputs,
-  three block scores, valid peer counts and insufficiency reasons.
 - **Session Selection**: Chosen sectors/industry, universe, criteria, stock list and current stage.
 
 ## Success Criteria *(mandatory)*
@@ -396,22 +324,22 @@ every visually apparent sideways period.
 
 - **SC-001**: At least 90% of first-time test users identify the strongest and weakest eligible
   industry for the selected period within 60 seconds.
-- **SC-002**: At least 90% can progress from an industry to its member stocks, combine two technical
-  criteria, and inspect a matching stock's three score blocks within three minutes.
+- **SC-002**: At least 90% can progress from an industry to its member stocks and combine two
+  technical criteria within three minutes.
 - **SC-003**: Controlled cases match 100% of specified returns, direction labels, tie ranks,
-  criterion truth states, percentile ties, block values and insufficiency outcomes.
+  criterion truth states and insufficiency outcomes.
 - **SC-004**: Controlled histories covering short, multi-month and multi-year quiet sideways
   runs, sustained trends, volume spikes, missing data and truncation match the versioned detection
   rule; 100% of displayed corridors and durations agree with their labelled source intervals.
 - **SC-005**: In a controlled universe of 2,500 stocks with previously loaded data, 95% of
   filter/sort/selection interactions display the updated result within two seconds. Initial remote
   loads show progress and coverage; the measurement does not conceal first-load provider limits.
-- **SC-006**: Every available matching member is accessible in the table and scorecards without a
-  silent row cap; all known membership gaps and insufficient metrics are disclosed.
+- **SC-006**: Every available matching member is accessible in the table without a silent row
+  cap; all known membership gaps and insufficient technical evidence are disclosed.
 - **SC-007**: Identical interactions within the stated freshness window repeat no remote data
-  request for unchanged data, and retained-stock peer scores remain unchanged by technical filters.
+  request for unchanged data.
 - **SC-008**: At least 90% of test users correctly identify a chart's consolidation dates/width,
-  distinguish insufficient data from a low score, and understand that results are not predictions.
+  distinguish insufficient data from a valid result, and understand that results are not predictions.
 
 ## Assumptions
 
@@ -432,13 +360,11 @@ every visually apparent sideways period.
   filters, not a trade signal.
 - The proposed adaptive detector can miss or split visually apparent ranges. Its reproducibility,
   limitations and detected metrics are explicit; it does not promise every human-identified range.
-- Peer groups contain members of the selected universe in the same industry, including stocks
-  failing technical filters, so scores remain comparable when technical criteria change.
-- No extra fundamental-threshold filters or overall recommendation grade are implied.
-  Raw values remain accessible, including for stocks whose scores are insufficient.
-- Price/volume, classification/index membership and fundamentals require an authorized source with
-  explicit observation/publication dates and adequate history. Unavailable free-source coverage
-  is a visible dependency, not permission to fabricate data or add unapproved providers.
+- Financial-score cohorts and their broad raw-metric display are superseded by
+  [021](../021-company-evidence-reset/spec.md).
+- Price/volume and classification/index membership retain applicable source authorization,
+  dates and coverage safeguards. Company-evidence acquisition follows 021; provider rights
+  still require review before publication or hosting.
 - Saved watchlists, alerts, portfolio tracking, trade execution, forecasts, observed fund flows,
   multi-market comparison and persistent account storage remain outside this MVP. Session stock
   selections do not introduce a saved-watchlist feature.

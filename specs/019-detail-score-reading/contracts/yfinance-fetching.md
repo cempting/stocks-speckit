@@ -1,25 +1,19 @@
 # Stock and ETF Fetching Contract
 
 **Authority**: [Feature 019 spec](../spec.md), FR-019 through FR-025. Existing identity,
-permissions, chart, screening and peer-score contracts remain authoritative. The
+price permissions, chart and screening contracts remain authoritative. Company evidence follows
+[021](../../021-company-evidence-reset/contracts/company-evidence-acquisition.md). The
 [reference note](../../../docs/references/yfinance/yfinance_bulk_loading_spec.md) is not an
 approved implementation contract and contains interfaces not present in the pinned version.
 
 ## Scope and provider
 
-- Fetch price history only for stocks and ETFs required by an existing active view. The existing
-  Discovery peer cohort may load the fundamentals it requires for verified, authorized members
-  and uses. Additional financial acquisition for the company-score detail is limited to the
-  open verified stock. Check permissions for each intended use before affected acquisition,
-  cache reuse and scoring; do not retain a peer score when its required underlying use is
-  denied or revoked. A CAP-display denial alone does not block an independently permitted
-  peer score. Do not add a CAP fetch, ETF metadata, company-score batches, extra catalogs,
-  an insider transaction ledger, or a second source.
+- Fetch price history only for stocks and ETFs required by an existing active view. Do not add a CAP fetch, ETF metadata, extra catalogs, an insider transaction ledger or a second source. Company acquisition follows 021 and does not use a company source-rights gate.
 - Apply this contract when yfinance is the selected source. Do not override an existing explicit
   provider selection or silently change the behavior of another configured provider.
 - Preserve listing and issuer verification, source assessment, provider permissions, current
-  chart ranges, adjusted OHLCV semantics, split evidence, and Discovery list scoring.
-- No remote call happens for an unverified or unauthorized identity. Provider rights for display
+  chart ranges, adjusted OHLCV semantics and split evidence. Financial scoring is retired by 021.
+- No price call happens for an unverified or unauthorized listing. Provider rights for display
   and derived use remain a hosted-publication gate.
 
 ## Price request and outcome
@@ -42,50 +36,13 @@ approved implementation contract and contains interfaces not present in the pinn
   They do not change provider selection or permit permanent inactivity to be inferred from an
   error message. A diagnostic is bounded independently of ordinary retry.
 
-## Company evidence and temporal validity
+## Company Evidence
 
-- Use the supported single `yf.Ticker` profile and quarterly statement interfaces. Read usable
-  facts from responses already acquired first; any extra ownership or other request is bounded,
-  cached and limited to the active stock. `yf.Tickers.get_info` is not available in 0.2.66.
-- Map current assets, interest expense and relevant financial rows, cash-flow signs, valuation,
-  dividend and insider percentage when actually present. Record identity, unit, source, fiscal
-  period and appropriate observation or retrieval time. Derive only with consistent currency,
-  basis, units and valid denominators; preserve reported zeros and non-meaningful values.
-- Apply the score contract's ROE, otherwise ROIC, not ROCE as a substitute. Formulas must define
-  quarterly versus trailing inputs and cash-flow signs. Missing or uncertain inputs remain
-  excluded. No given ticker is guaranteed complete statement history or all fields.
-- Eligible source-provided current multiples may be used in the current score and must be
-  labeled "retrieved-current" with their retrieval time; disclose an unknown observation date.
-  Their fetch date or a nearby price date alone is not a verified observation date. Historical
-  score points require proven availability by the point's cutoff and any applicable dated
-  valuation; otherwise omit the component. Do not backfill a past quarter with a current
-  value or revised fact.
-
-### Normalization and derivation rules
-
-Use the score contract's percent-point units for scored percentages; normalize a provider ratio
-only when its field definition establishes its scale. Store raw financial values in their source
-units and retain the derivation and source identifiers. Avoid assuming that a missing row is zero.
-
-| Component | Eligible input or derivation |
-|---|---|
-| Margins | Same-period gross profit, operating income, net income or free cash flow divided by positive, comparable revenue. FCF is reported FCF or operating cash flow minus the absolute capex outflow. |
-| Return on capital | Reported ROE, otherwise reported ROIC, when definition and scale are known; or TTM net income divided by the positive average of comparable opening and closing equity for ROE. Do not substitute ROCE. |
-| Growth and EPS consistency | Compare matching fiscal quarters only; growth requires a valid positive earlier denominator. EPS consistency uses at least four actual comparable year-over-year pairs and its own specified comparison rule. |
-| Current ratio and debt/equity | Same-period current assets/current liabilities, or total debt/equity, respectively; denominator must be positive. |
-| Interest cover | Same-basis EBIT divided by positive interest expense magnitude; do not mix a quarter with a trailing year or interpret a missing expense as zero. |
-| Current valuation | Use a source-provided current multiple with its definition and retrieval-time limitation, or derive from a dated, currency-compatible market input and matching TTM financial inputs. P/E additionally requires positive earnings. |
-| FCF yield | TTM FCF divided by a positive, currency-compatible dated market capitalization; exclude if dates, basis or currencies are not established. |
-| Ownership | A sourced insider-ownership percentage with known scale and documented freshness; unknown source date is labeled as such. It is not inferred from transactions. |
-| Dividend yield and payout | Use a defined current source ratio, or derive compatible trailing per-share dividends over a valid corresponding price or positive earnings. Preserve the non-payer exclusion. |
-
-Available data does not establish historical availability by itself. A future implementation
-must preserve filing/vintage evidence where supplied and omit a historical component when it
-cannot do so; do not assume source fields or periods are available for every issuer.
+The former score inputs, broad financial derivations and company-use permissions are superseded by the [021 acquisition contract](../../021-company-evidence-reset/contracts/company-evidence-acquisition.md). The [historical fetching contract](https://github.com/cempting/stocks-speckit/blob/f535385a1cfa28aa19937600f187a5e721aac161/specs/019-detail-score-reading/contracts/yfinance-fetching.md) preserves the earlier requirements.
 
 ## Cache, failure and retry
 
-- Cache reusable successful data with `st.cache_data` keyed by provider, normalized symbols,
+- Cache reusable successful price data with `st.cache_data` keyed by provider, normalized symbols,
   date window, relevant request parameters, schema and applicable evidence authorization.
   Cache no credentials or user-specific selections. Keep the existing one-hour fresh lifetime
   unless supported by evidence and a documented change.

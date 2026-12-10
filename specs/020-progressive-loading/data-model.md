@@ -8,12 +8,13 @@ These are logical view and acquisition contracts, not new persistent database ta
 |---|---|
 | Scope and catalog revision | Region, classification/version and reviewed snapshot determine available identities. |
 | Selection | Stable sector, industry, stock and listing identifiers as applicable; parent changes invalidate only dependent selections. |
-| Request inputs | As-of date, chart range/window, performance basis, evidence mode/permissions and provider parameters that affect the outcome. |
+| Request inputs | As-of date, chart range/window, performance basis, applicable price authorization and provider/evidence parameters that affect the outcome. |
 | Refresh generation | Session-local monotonic identity distinguishing an explicit refresh or changed context from prior work. |
 
 Only an outcome matching the current full context and generation may be published as current.
 Previously successful exact-request data is eligible for stale display only under the existing
-feature 019 freshness, permission, timestamp and failure-label rules.
+feature 019 price freshness, permission, timestamp and failure-label rules; company evidence
+follows 021.
 
 ## Display element
 
@@ -26,11 +27,11 @@ feature 019 freshness, permission, timestamp and failure-label rules.
 | Failure information | Actionable reason and permitted retry action for terminal failure, with no secret exposure. |
 | Refresh status | Separate from data validity; a stale prior success never makes a failed refresh successful. |
 
-`not_requested -> pending` occurs only after an existing user action or already-authorized
-automatic request. `pending -> ready | unavailable | empty | failed` occurs independently per
+`not_requested -> pending` occurs after an applicable user action or automatic request.
+`pending -> ready | unavailable | empty | failed` occurs independently per
 element. A refresh may put an element into `pending` while showing an explicitly stale eligible
-prior result. Context changes fence all old pending completions. A cohort-dependent score stays
-pending until its existing cohort computation reaches a terminal result. A catalog's unresolved
+prior result. Context changes fence all old pending completions. Total Score remains unavailable
+under 021, not pending on a financial cohort. A catalog's unresolved
 placeholder remains a separate unavailable identity and is never called loading.
 
 ## Acquisition batch
@@ -51,11 +52,11 @@ and retry of a failed batch unless explicitly allowed by the existing reviewed c
 
 | Field | Meaning and validation |
 |---|---|
-| Exact identity | Provider, verified instrument/listing and provider symbol, catalog/mapping revision, component, requested date/window, relevant parameters and current authorization fingerprint. |
+| Exact identity | Provider, verified instrument/listing and provider symbol, catalog/mapping revision, component, requested date/window, relevant parameters and, for price, current authorization fingerprint. Company evidence follows 021. |
 | Owning context | Session-local view identity/generation plus a component-specific request generation; no result can be attached to another session or stale selection. |
 | Outcome | Independently `ready`, `unavailable`, `ambiguous`, or `failed`; pending and not-requested remain explicit display states. |
 | Evidence | Sanitized typed status and operation only when actually exposed by the supported acquisition boundary; no raw payload, credentials, or inference from a log line. |
-| Successful value | Validated component data, provenance, observation and retrieval times, retained according to the existing permissions and freshness policy. |
+| Successful value | Validated component data, provenance, observation and retrieval times, retained according to the applicable price or 021 company-evidence freshness policy. |
 | Failure | Safe reason, retryability and a permitted deliberate-retry action; stored separately from successful cache entries. |
 | Attempts | Application-controlled attempt count and timestamps; distinguish these from independently instrumented provider HTTP calls. |
 
@@ -67,7 +68,7 @@ context, mapping, authorization or selection changes invalidate affected reuse. 
 session-owned presentation state, not a durable negative cache or a quarantine exclusion.
 An observed typed HTTP 404 is terminal for automatic retries of that component only; an
 internally swallowed HTTP error or empty result is not proof of a 404. Preserve independently
-valid statement and price outcomes. Existing score-cohort completeness rules still apply.
+valid statement and price outcomes, subject to issuer corroboration for company facts.
 
 ## Controlled measurement
 

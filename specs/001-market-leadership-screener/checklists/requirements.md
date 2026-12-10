@@ -4,6 +4,11 @@
 **Created**: 2026-10-28
 **Feature**: [Progressive Stock Screener specification](../spec.md)
 
+**Historical review**: Checked results predate [021](../../021-company-evidence-reset/spec.md)
+and do not certify its requirements, implementation or browser validation. The
+[original checklist](https://github.com/cempting/stocks-speckit/blob/f535385a1cfa28aa19937600f187a5e721aac161/specs/001-market-leadership-screener/checklists/requirements.md)
+preserves the original review.
+
 ## Content Quality
 
 - [x] No implementation details (languages, frameworks, APIs)
@@ -33,10 +38,10 @@
 
 - Revised feature 001 in place on 2026-10-28. Planning remains explicitly scoped to 001;
   the independently changed active-feature pointer to 002 is left untouched.
-- Three independently testable journeys cover industry discovery, member-stock filtering and
-  fundamental grading. FR-001–FR-024 map to acceptance scenarios; SC-001–SC-008 are measurable.
-- User decisions include AND-combined consolidation/SMA50/SMA150/volume-spike criteria,
-  peer-percentile block scores, US exchange/cap/index universes and adaptive chart annotations.
+- Retained journeys cover industry discovery and member-stock technical filtering; financial
+  grading and peer scores are superseded by 021.
+- Historical user decisions included consolidation/SMA50/SMA150/volume-spike criteria and
+  US exchange/cap/index universes; current technical requirements follow the active spec.
 - The consolidation method is a versioned product heuristic informed by cited references, not a
   universal standard. Its defaults and prior-session signal interaction are explicit assumptions.
 - Specific runtime widgets, language, caching tools and module design belong to the constitution

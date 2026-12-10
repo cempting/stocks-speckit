@@ -1,5 +1,16 @@
 # Feature Specification: Market Structure Service and Persistent Observation Cache
 
+> **021 reset precedence:** Company-evidence permission and financial-score portions are
+> superseded by [021](../021-company-evidence-reset/spec.md). Preserve independently required
+> price-source authority, observation-cache behavior and reviewed identity.
+
+**Responsive acceptance**: Affected application workflows, including context changes and
+offline/error states, must reflow without page-wide horizontal scrolling, permit discoverable
+table-local scrolling, keep controls touch-operable and provide essential information without
+hover. Validate in a real browser at 1440px and 390px under the
+[016](../016-add-daily-performance/contracts/daily-performance-ui.md) and
+[021](../021-company-evidence-reset/contracts/company-evidence-ui.md) UI contracts.
+
 **Feature Branch**: Unchanged; no feature branch created
 
 **Feature Directory**: `specs/013-market-structure-service`
@@ -77,9 +88,9 @@ and the exact acquisition set.
 1. **Given** no observation cache and valid structure, **When** the initial view opens,
    **Then** the app creates its cache and requests only that view's required price,
    benchmark, and representation observations.
-2. **Given** stock financials or company research have not been explicitly requested,
-   **When** the initial view loads, **Then** creating the cache does not trigger those
-   acquisitions or prefetch unrelated stocks.
+2. **Given** no stock detail is selected, **When** the initial view loads, **Then**
+   creating the cache does not fetch company evidence or prefetch unrelated stocks.
+   Opening a selected detail starts 021 company evidence automatically.
 3. **Given** a failed acquisition or an unwritable cache directory, **When** initialization
    is attempted, **Then** the app shows the affected operation and a retry or corrective
    action; it does not report an empty successful dataset or seed fixture data.
@@ -199,8 +210,9 @@ and explicit recovery.
 - Concurrent writers, process interruption, incompatible local cache versions, insufficient
   disk space, and lost connectivity preserve the last valid readable data where possible
   and surface actionable status.
-- Permission revocations received from the service apply to retained data as well as future
-  requests. Offline mode cannot know an unpublished change and must not imply live verification.
+- Applicable price/news permission revocations received from the service apply to retained
+  data as well as future requests. Company evidence follows 021 without a company-source
+  rights gate. Offline mode cannot know an unpublished change or imply live verification.
 
 ## Requirements *(mandatory)*
 
@@ -233,7 +245,8 @@ and explicit recovery.
   The structure service MUST NOT become a price/financial-data proxy or change provider selection.
 - **FR-009**: When no local observation store exists, the app MUST create it automatically
   on first required acquisition. It MUST request only the active view's necessary coverage,
-  preserve explicit financial/research load actions, and never seed synthetic observations.
+  preserve applicable explicit price-loading actions, and never seed synthetic observations.
+  Selected-company detail acquisition follows 021.
 - **FR-010**: Observation reuse MUST be keyed by stable instrument/listing or verified issuer
   identity as appropriate, provider/source, observation kind, frequency, currency, return
   basis, applicable continuity, and covered period. Ticker, industry path, and symbol-batch
@@ -267,7 +280,7 @@ and explicit recovery.
   block dependent market views with setup/retry guidance rather than use embedded lists,
   fixture providers, or legacy databases.
 - **FR-020**: Changing the delivery boundary MUST preserve existing overlapping/nested
-  membership, issuer verification, historical continuity, navigation, score formulas, and
+  membership, issuer verification, historical continuity, navigation, technical screening, and
   representation safeguards. Structure changes MUST NOT manufacture or transfer approvals.
 - **FR-021**: Deployment and migration guidance MUST distinguish service-owned reviewed
   data from app-owned structure replicas and observation caches. Any incompatible stored
@@ -352,6 +365,6 @@ and explicit recovery.
   publication rules; this feature revises delivery to the stock app, not authoring file
   semantics. [012](../012-stock-industry-memberships/spec.md) retains identity, membership,
   rollup, and listing-history continuity rules; its unfinished implementation stays separate.
-  [011](../011-company-risk-evidence/spec.md) retains issuer evidence and source-rights
-  safeguards. [004](../004-sector-stock-explorer/spec.md) and
-  [006](../006-stock-table-columns/spec.md) retain navigation, display, and explicit-load behavior.
+  [021](../021-company-evidence-reset/spec.md) owns company evidence and retained issuer
+  safeguards. Price and news source-rights safeguards remain in force. [004](../004-sector-stock-explorer/spec.md) and
+  [006](../006-stock-table-columns/spec.md) retain navigation and display behavior.

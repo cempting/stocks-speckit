@@ -15,7 +15,7 @@ screener. These documents describe planned interfaces, not implemented capabilit
 |---|---|
 | [workflow.md](workflow.md) | Three-tab UX, state, selection, chart and error behavior |
 | [market-data-provider.md](market-data-provider.md) | One runtime source, canonical inputs, cache and coverage |
-| [fundamental-scoring.md](fundamental-scoring.md) | Pure financial calculations, peer percentiles and blocks |
+| [fundamental-scoring.md](fundamental-scoring.md) | Retired financial scoring contract; redirects to 021 |
 | [consolidation.md](consolidation.md) | Versioned indicators, variable-duration intervals and chart evidence |
 
 These are local Python/UI contracts, not HTTP endpoints, a database schema or a new

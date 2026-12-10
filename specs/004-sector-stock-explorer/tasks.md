@@ -4,6 +4,10 @@
 > Reconcile unfinished work against the consolidated spec, 006's five-column stock table and
 > 010/012 migration boundaries. Existing task IDs/completion markers and test evidence are retained.
 
+The completed score-related tasks and examples below are historical, not instructions to
+restore peer scoring or manual financial cohort loads. [021](../021-company-evidence-reset/spec.md)
+retires those behaviors while preserving applicable chart, catalog and navigation obligations.
+
 **2026-11-01 presentation amendment**: Current regression tests cover clickable sector and
 industry names, stable node identity despite duplicate names, hidden industry Status,
 Representation, and Representation type columns, and navigation to uncovered/empty cohorts with
@@ -13,7 +17,7 @@ contract supersede the earlier entity-column presentation.
 
 **2026-11-06 column amendment**: Sector Ticker and industry ETF are now internal
 fields, displayed in their entity buttons rather than separate columns. Each
-entity tape has eight visible columns; stock tapes retain five. Current execution
+entity tape now has nine fields under 016; stock tapes retain five. Current execution
 and regression evidence are tracked by [015 T023-T025](../015-dedicated-stock-lookup/tasks.md).
 Historical completed tasks below are not instructions to restore the removed columns.
 
@@ -35,7 +39,8 @@ No setup tasks are needed. Python dependencies, test runners, and the two-tab St
 
 **Purpose**: Blocking prerequisites shared by all user stories
 
-No separate project-wide framework is required. The database and its first consumer belong to User Story 1; chart and score evidence remain in their respective stories.
+The original foundation is completed history; current catalog, chart and company-evidence
+ownership follows 010/012, 017 and 021 respectively.
 
 ## Phase 3: User Story 1 - Explore Market Leadership by Hierarchy (Priority: P1) 🎯 MVP
 
@@ -65,9 +70,9 @@ No separate project-wide framework is required. The database and its first consu
 
 ## Phase 4: User Story 2 - Compare Sector, Industry, and Stock Evidence (Priority: P1)
 
-**Goal**: Show each sector, industry, and stock's own price thumbnail beside an adjacent volume thumbnail, with directional bars and existing peer scores where available.
+**Goal**: Show each sector, industry, and stock's own price thumbnail beside an adjacent volume thumbnail, with directional bars. The historical peer-score goal is retired under 021.
 
-**Independent Test**: With a populated test database and controlled completed histories, verify all three tapes bind both thumbnails to the row's identity and same sessions, show the 50-session average when supported, color volume bars by close direction, and retain explicit unavailable/insufficient evidence. Verify scores use the complete eligible industry cohort and load only after explicit user intent.
+**Independent Test**: With a controlled catalog and completed histories, verify all three tapes bind both thumbnails to the row's identity and same sessions, show the 50-session average when supported, color volume bars by close direction, and retain explicit unavailable/insufficient evidence. Total Score is unavailable under 021.
 
 **Dependency**: Requires User Story 1's database-backed hierarchy and active-member query.
 
@@ -85,15 +90,15 @@ No separate project-wide framework is required. The database and its first consu
 - [X] T019 [US2] Scope member price-history loading in `src/market_leadership/application/load_stock_history.py` and successful response caching in `src/market_leadership/ui/cache.py` to verified active listings for the selected region and industry; preserve per-instrument failures and do not request unresolved placeholders.
 - [X] T020 [US2] Connect database-backed eligible memberships to score loading in `src/market_leadership/application/score_industry.py` and `src/market_leadership/ui/workflows/discovery_page.py`; retain the existing 001 Quality, Growth, and Cash Flow peer-score contract, load only after explicit user intent, score the full eligible cohort before display filtering, and expose partial/insufficient/error states.
 
-**Checkpoint**: Each visible row has its own adjacent price and volume evidence, with correct 50-session and direction semantics; stock scores remain contract-compliant and are not fetched implicitly.
+**Checkpoint**: Each visible row has its own adjacent price and volume evidence, with correct 50-session and direction semantics. Former score acceptance is superseded by 021.
 
 ## Phase 5: User Story 3 - Inspect an Individual Stock (Priority: P2)
 
-**Goal**: Open the selected stable stock identity in a detailed view with its own price/volume chart, 50/150-session averages, and the same three peer scorecards.
+**Goal**: Open the selected stable stock identity in a detailed view with its own price/volume chart and 50/150-session averages; selected-company evidence follows 021.
 
 **Independent Test**: Select a known instrument from a controlled regional database, verify detail identity and chart values/states, then return to the same valid region, sector, and industry context.
 
-**Dependency**: Requires User Story 1's stable member identities and User Story 2's stock histories and peer-score evidence.
+**Dependency**: Requires stable member identities and eligible stock history; company evidence has its own 021 identity requirements.
 
 ### Tests for User Story 3
 
@@ -143,75 +148,11 @@ completed during convergence implementation; the quickstart records automated an
 
 ## Dependencies & Execution Order
 
-### Phase Dependencies
-
-- **Setup (Phase 1)**: No dependency installation or project initialization is needed.
-- **Foundational (Phase 2)**: No separate cross-feature foundation is needed.
-- **User Stories**: US1 has no feature-story dependency. US2 depends on US1's database-backed membership and selection context. US3 depends on US1's stable stock identity and US2's chart history and score evidence.
-- **Polish (Phase 6)**: Depends on the desired user stories being complete.
-
-### User Story Dependencies
-
-- **US1 (P1)**: Starts after the existing project setup; database, ingestion, and hierarchy work form the MVP.
-- **US2 (P1)**: Starts after US1's database repository and hierarchy integration are available.
-- **US3 (P2)**: Starts after US1 and US2 provide stable identities, member histories, and score states.
-
-### Within Each User Story
-
-- Tests are written first and confirmed to fail before implementation.
-- In US1, database schema/repository precedes ingestion and CLI; database membership and selection precede Discovery integration.
-- In US2, chart calculation precedes rendering; scoped history and database membership precede stock evidence integration.
-- In US3, chart evidence and score availability precede detail rendering; detail rendering precedes workflow navigation integration.
-- Do not parallelize tasks that edit the same file.
-
-### Parallel Opportunities
-
-- **US1 tests**: T001-T005 can be authored in parallel because they use separate test files. After tests, T006 and T010 can proceed in parallel; T007 follows T006, and T008 follows T006/T007. T009 follows T006/T007; T011/T012 follow the repository and selection integrations.
-- **US2 tests**: T013-T015 can be authored in parallel. T016 follows US1's AppTest work because it extends the same test file. After tests, T017 and T019 can proceed in parallel; T018 follows T017; T020 follows the database membership and score evidence interfaces.
-- **US3 tests**: T021 and T022 can be authored in parallel. T023 follows the chart and score evidence work; T024 follows T023.
-- **Cross-story**: Stories are delivered sequentially because US2 consumes US1's database membership and US3 consumes evidence from both earlier stories.
-
-## Parallel Examples
-
-### User Story 1
-
-```text
-Task: T001 Add SQLite repository tests in tests/unit/infrastructure/test_region_database.py
-Task: T002 Add import validation tests in tests/unit/infrastructure/test_universe_import.py
-Task: T003 Add CLI contract tests in tests/integration/test_universe_admin.py
-Task: T004 Extend region selection tests in tests/unit/domain/test_progressive_selection.py
-Task: T005 Extend hierarchy AppTest cases in tests/app/test_sector_stock_explorer.py
-```
-
-### User Story 2
-
-```text
-Task: T013 Add chart-preview domain tests in tests/unit/domain/test_stock_chart.py
-Task: T014 Extend tape component tests in tests/unit/ui/test_progressive_tape.py
-Task: T015 Extend history and score-loading integration tests in tests/integration/test_stock_evidence.py
-```
-
-### User Story 3
-
-```text
-Task: T021 Extend stock moving-average tests in tests/unit/domain/test_stock_chart.py
-Task: T022 Extend stock-detail AppTest cases in tests/app/test_stock_detail.py
-```
-
-## Implementation Strategy
-
-### MVP First (User Story 1 Only)
-
-1. Complete T001-T012.
-2. Verify reviewed local-file initialization/import, region coverage, unique industry membership, and all hierarchy transitions independently.
-3. Stop at the US1 checkpoint: the industry membership configuration error is replaced by a working database-backed path and actionable setup guidance.
-
-### Incremental Delivery
-
-1. Deliver US1 and verify the database-backed hierarchy and CLI independently.
-2. Deliver US2 and verify row-specific adjacent chart evidence, provider request scope, and explicit peer-score loading.
-3. Deliver US3 and verify stock-specific detail and context return.
-4. Run all validation commands in the quickstart after the desired stories are complete.
+The original completed phase graph, parallel examples and SQLite/score delivery strategy
+are historical; see the [original backlog](https://github.com/cempting/stocks-speckit/blob/f535385a1cfa28aa19937600f187a5e721aac161/specs/004-sector-stock-explorer/tasks.md).
+For current work follow the remaining task dependencies and the owning 010/012 catalog,
+016 presentation, 017 chart and 021 company-evidence plans. Preserve test-first ordering
+and do not parallelize edits to the same file.
 
 ## Notes
 
