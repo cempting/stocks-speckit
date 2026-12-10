@@ -3,29 +3,59 @@
 ## Selected company context
 
 The request carries the selected listing's stable identity, provider symbol, current
-catalog/mapping revision, and the independently reviewed, dated listing-to-issuer association
+catalog/mapping revision, and the independently supported, dated listing-to-issuer association
 needed for company attribution. A nullable company identifier stays nullable; neither a
 ticker, exchange nor name alone establishes issuer ownership. The context also carries the
 active detail generation so a late result cannot replace another selection.
 
-Identity and catalog checks occur before a provider call **and** before reuse; a changed or
-unavailable association blocks company evidence with an identity-limited result, not a
-price-authorization failure. Provider-returned issuer evidence must also corroborate the
-reviewed association before any result is attached; conflict, absence, or insufficiency
-is identity-limited. Issuer continuity must cover each displayed statement period.
+Validate the listing and reference context before provider acquisition and cache reuse;
+facts may be attached only after an association is confirmed under the rules below.
+A changed or unavailable association blocks attribution with an identity-limited result,
+not a price-authorization failure. Issuer continuity must cover each displayed statement period.
 Retain whatever existing identity records and code are needed for this independently of the
 retired company source-rights machinery.
+
+## Issuer reference and match decision
+
+An independent reference records issuer identity and its linkage to the exact listing,
+source and location, observed/reviewed date, effective period, supporting regulator ID or
+verified company-controlled domain where available, and a content revision or fingerprint.
+The source must be independent of the selected runtime provider; record why it is
+authoritative for the asserted facts (for example regulator, exchange, or verified issuer
+publication). A URL, ticker, exchange, or name by itself does not establish a trusted
+reference or company-controlled domain. Operator-supplied or previously imported reference
+records are permitted; this design does not add a runtime market-data provider.
+
+A match decision binds exact instrument, listing, provider and symbol, catalog identity
+and dated issuer continuity to reference and provider evidence fingerprints, decision method
+(`automatic` or `developer_confirmed`), decision date and any reviewer/reference details.
+Automatic confirmation requires matching regulator IDs or independently verified company
+domains and no conflicting available evidence. Developer confirmation without that match is
+allowed only when a successfully inspected provider identity response supplies neither
+identifier nor website, an independent reference links the exact verified listing and
+company, and available evidence has no conflict. A failed provider response is not proof
+that fields are absent. Review shows evidence, gaps and conflicts; it cannot override an
+unresolved conflict or substitute ticker/name similarity.
+
+Persist decisions across sessions using revision-checked identity records, separate from
+legacy financial evidence. Revalidate listing activity, continuity and evidence validity
+before reuse; a changed listing, provider mapping, supporting reference or newly observed
+provider conflict invalidates the affected decision and triggers rechecking. Record reference
+validity dates where supplied; do not invent an expiry or claim unseen external changes were
+checked. Handle duplicate active decisions and concurrent writes explicitly, without silently
+choosing one. Legacy bindings may seed this path only after their provenance and eligibility
+are validated under these rules; old financial claims are never imported.
 
 ## Evidence result
 
 One selected-company request contains independently resolved `cash_flow`, `business`,
 `moat`, and `orders` categories. A result includes the selected context, provider, original
 retrieval time, and, for each category, a state and either evidence or a reason. The allowed
-states are `loading`, `available`, `unavailable`, `failed`, `stale`, and `identity_limited`.
+states are `loading`, `available`, `partial`, `unavailable`, `failed`, `stale`, and `identity_limited`.
 `stale` must include its age and failed-refresh context; this design normally omits stale data
 instead of reusing it. Terminal failure and unavailable are never represented as success.
 
-Transitions are `loading` to one of `available`, `unavailable`, `failed`, or
+Transitions are `loading` to one of `available`, `partial`, `unavailable`, `failed`, or
 `identity_limited`; retry or a targeted refresh starts a new generation. An empty provider
 response whose failure/missing status cannot be distinguished is a failed, indeterminate
 acquisition, not confirmed absence. An expired available
@@ -41,6 +71,11 @@ if annual and quarterly end on the same date, prefer the quarterly value. Reject
 ambiguous, cumulative-without-basis, or issuer-unverifiable observations. Display the signed
 reported amount, period end, annual/quarterly basis, currency if known, source, and retrieval
 time; label missing currency explicitly rather than infer one from a listing currency.
+Track annual and quarterly operations independently. If one fails and the other has an
+interpretable observation, the aggregate is `partial`, displays the available period and
+basis, explicitly says latest is unconfirmed, and offers retry of the failed operation.
+Retry preserves the successful operation and recomputes the aggregate. If neither has a
+usable result, show the appropriate missing or failure state rather than a partial value.
 
 Interpret the sign descriptively: positive = cash generated, zero = no cash generated,
 negative = cash used. These are not a score, prognosis, or insolvency conclusion. A missing
@@ -56,6 +91,31 @@ company-specific claims only when explicitly available as such. Blank, ambiguous
 text is unavailable; do not infer competitive advantage or an order book from generic
 description or unrelated fields. Unknown publication date is identified as such.
 
+## ETF preview and holdings
+
+An ephemeral preview binds selected catalog revision, region/classification, exact industry,
+candidate input and, when resolved, verified active ETF listing/provider symbol, price
+authority fingerprint and preview generation. Price, performance and holdings have separate
+loading, available, unavailable and failure outcomes with source, retrieval time and any
+known as-of date. A missing verified listing blocks price and performance and provides
+verification guidance; it does not create a listing or representation.
+
+Each returned holding records its source symbol/name, available weight, resolved instrument
+and listing if independently established, and `match`, `nonmatch`, or `unknown`. A match
+requires valid dated industry membership. A nonmatch requires resolved identity and
+authoritative evidence establishing nonmembership for the selected scope and date; absence
+from a partial catalog or membership set is unknown. Unresolved identity, scope or date is
+unknown. Holdings-list completeness and membership coverage are separate, explicitly
+reported properties; unknown is not complete. A preview is not an approval and is discarded
+on context change without mutating the active mapping.
+
+## Company-size observation
+
+The list may use a pre-existing observation only if it has a finite positive value, exact
+verified listing binding and established USD denomination. Apply 019's S/M/L/XL thresholds;
+otherwise render unavailable. A profile trading-currency field is not by itself proof of
+market-cap denomination. Do not fetch or convert solely to derive this label.
+
 ## Storage and retirement boundary
 
 Cache only validated provider results under a new versioned request namespace with an
@@ -64,6 +124,8 @@ mapping revision, requested evidence categories and relevant parameters. The cac
 contain credentials or user-specific selections. Do not import old company-evidence
 snapshots, research claims, permission decisions, or prior score caches into this namespace.
 Failure, ambiguous empty results, and identity-limited results are not reusable successes.
+Same-session terminal failures are retained separately for the exact generation until
+explicit retry or context change, as required by 020; they are not durable negative caches.
 No new durable company-evidence store or automatic deletion of existing files is planned.
 
 Existing price-source assessments, catalog records, listing/issuer bindings required for

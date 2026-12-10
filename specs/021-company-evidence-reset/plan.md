@@ -1,6 +1,6 @@
 # Implementation Plan: Company Evidence Reset
 
-**Branch**: `main` (unchanged; setup reports feature key `021-company-evidence-reset`) |
+**Branch**: `21-reboot-stock-data` (setup feature key: `021-company-evidence-reset`) |
 **Date**: 2026-12-07 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `specs/021-company-evidence-reset/spec.md`
@@ -10,9 +10,10 @@
 Replace permission-driven company-evidence acquisition with automatically loaded,
 attributed cash-flow and company context for the selected stock. Remove the financial
 score and broader financial-metric display, retain the Total Score column as unavailable,
-and retire superseded company-specific code. Use the existing selected provider, preserve
-listing/issuer verification, isolate company rights from shared price rights, and keep old
-user data untouched and unread by the new workflow. The design and limits are documented
+and retire superseded company-specific code. Automate supported issuer matches, provide
+evidence-based developer review, and add an isolated industry ETF preview. Use the existing
+selected provider, preserve listing verification and price rights, and keep old company
+evidence untouched and unread by the new workflow. The design and limits are documented
 in [research](research.md), [data model](data-model.md), and
 [contracts](contracts/).
 
@@ -24,8 +25,9 @@ in [research](research.md), [data model](data-model.md), and
 workspace package; no new dependency or runtime provider.
 
 **Storage**: `st.cache_data` for successful, versioned exact-context requests with one-hour
-freshness. Existing catalog, reviewed issuer bindings, price-source records, price caches,
-and legacy evidence files remain; no new durable company evidence store.
+freshness. Existing catalog, issuer bindings, price-source records, price caches,
+and legacy evidence files remain. Persist identity match decisions and their provenance;
+no new durable store for company financial evidence.
 
 **Testing**: pytest with controlled provider, identity, clock and loading fixtures; Ruff
 and Pyright; real browser validation at 1440px and 390px. Live tests excluded by default.
@@ -35,25 +37,29 @@ and Pyright; real browser validation at 1440px and 390px. Live tests excluded by
 **Project Type**: Python workspace application, shared library, and maintenance tooling.
 
 **Performance Goals**: Only the active stock's required evidence is fetched; no equivalent
-provider call on an unchanged fresh rerun or A-to-B-to-A return. Independent ready evidence
+provider call on an unchanged fresh rerun or A-to-B-to-A return. Preview only the selected
+ETF and industry, without bulk holdings or company prefetch. Independent ready evidence
 becomes visible without waiting for a held unrelated component; no unmeasured latency target.
 
 **Constraints**: Single selected provider, bounded requests and provider limits; no
 company-source approval gates, silent provider switch, invented company claims, unverified
-issuer attribution, success-shaped failure, or removal of price authorization. No new tab.
+issuer attribution, success-shaped failure, or removal of price authorization. ETF prices
+require an active verified catalog listing; a candidate need not have an approved industry
+representation. No new tab is required.
 Rights must be reviewed before publication or hosting.
 
 **Scale/Scope**: One selected stock detail at a time from Discovery or Find a stock, plus
-the existing Discovery stock-list placeholder; no bulk company-data cohort loading.
+the existing Discovery stock-list placeholder and one provisional ETF/industry comparison;
+no bulk company-data cohort loading.
 
 ## Constitution Check
 
 | Gate | Before research | Post-design |
 |---|---|---|
-| Simplicity, lean delivery, YAGNI | PASS: replace rather than add permission machinery | PASS: one selected source, one cash-flow measure, no new durable store or score |
-| Avoid waste and separation of concerns | PASS: limit work to selected detail and preserve existing boundaries | PASS: one-hour exact-request cache, independent profile/statement outcomes, narrow UI/adapter contracts |
+| Simplicity, lean delivery, YAGNI | PASS: replace rather than add permission machinery | PASS: one source, one cash-flow measure, persistent identity decisions but no financial evidence store or score |
+| Avoid waste and separation of concerns | PASS: limit work to selected detail and preserve existing boundaries | PASS: exact-request cache, independent outcomes and isolated ETF preview; existing approval stays separate |
 | Provider and data safeguards | PASS: selected source and pre-publication review retained | PASS: no company permission gate; price source checks, identity, terms, rate limits and explicit failures preserved |
-| Session state, caching, responsiveness | PASS: existing application mechanisms apply | PASS: identity validation before cache, generation fencing, 1440px/390px browser checks required |
+| Session state, caching, responsiveness | PASS: existing application mechanisms apply | PASS: identity validation before cache, generation fencing and 1440px/390px browser checks required for all affected interfaces |
 | Migration and backward compatibility | PASS subject to cutover design | PASS: segregated old records, no silent migration, shared price/identity preservation, rollback and opt-in cleanup |
 | Verification and implementation order | PASS: deterministic tests first | PASS: targeted and non-live suites, lint/type checks and real browser checks are explicit release gates |
 
@@ -73,7 +79,8 @@ specs/021-company-evidence-reset/
 ├── data-model.md
 ├── contracts/
 │   ├── company-evidence-acquisition.md
-│   └── company-evidence-ui.md
+│   ├── company-evidence-ui.md
+│   └── etf-preview.md
 ├── quickstart.md
 └── tasks.md             # Generated by the later /speckit-tasks phase
 ```
@@ -103,30 +110,34 @@ support before retiring company-only code.
 
 See [research.md](research.md) for choices, rationale and rejected alternatives. In short:
 use the existing selected provider; interpret the most recent valid reported operating
-cash flow by sign; do not infer moat/backlog; preserve reviewed issuer identity but remove
-company permission gates; use fresh exact-context caching; and keep legacy data on disk
-without silently consuming it. No provider coverage, identity availability or live latency
-guarantee is assumed.
+cash flow by sign, with a not-confirmed-latest partial result on one failed statement;
+do not infer moat/backlog; support independent-reference matching and developer review
+without company permission gates; preview holdings with explicit coverage limitations;
+and keep legacy evidence unread. CAP Type uses an eligible existing USD observation only.
+No provider coverage, identity availability or live latency guarantee is assumed.
 
 ## Phase 1: Design and Implementation Sequence
 
-1. **Reconcile documentation and establish failing tests.** Before implementation, finish
-   T044: reconcile superseded company-evidence and scoring artifacts and align affected UI
-   specifications and plans with the constitution's responsive requirements. Cover every
+1. **Reconcile documentation and establish failing tests.** T044 completed the earlier
+   cleanup, not the later identity and ETF clarifications. Before implementation,
+   reconcile any remaining affected specifications, plans, contracts and backlog with the
+   new matching, review and preview behavior and the responsive requirements. Cover every
    requirement and both detail entry
    points using deterministic separate profile/statement outcomes, real held requests and
    stale-selection tests. Inventory all imports, entry points, cache schemas, persisted
    paths, UI consumers, and tests for financial scores and company evidence. Identify
    unfinished obligations in 001/002/006/011/012/013/014/017/019/020 superseded only for
    the feature-021 scope; do not mark prior work completed.
-2. **Separate shared authority.** Retain reviewed catalog and issuer binding validation,
+2. **Separate shared authority and identity.** Retain verified catalog and issuer validation,
    listing continuity, price-source assessment storage and administration, price request
    guards and price-cache fingerprint behavior. Extract shared primitives only as necessary.
    Verify old company permissions cannot block the new evidence path and absence of company
-   records cannot bypass price checks.
+   records cannot bypass price checks. Reuse or migrate identity-only records with explicit
+   provenance, automatic matching and developer confirmation; invalidate on changed evidence.
 3. **Implement selected-stock acquisition.** Introduce the narrow evidence request/result
    defined in [data-model.md](data-model.md), independently obtain selected-source profile
-   and statement data, corroborate returned issuer evidence and provenance, and map partial
+   and statement data, validate identity under the automatic or confirmed-reference path,
+   and map annual/quarterly partial
    results without inference. Ambiguous empty source responses are indeterminate failures;
    do not invent a successful absence. Use fresh exact-context Streamlit caching, bounded
    request policy and generation fencing under
@@ -135,17 +146,21 @@ guarantee is assumed.
 4. **Wire both views and the list.** Automatically start evidence on opening a stock from
    either entry point; progressively render each category. Remove financial scores,
    scorecards and broad financial history, stop their list cohort acquisition, and retain
-   Total Score as `Unavailable`; preserve unrelated chart, CAP Type and technical behavior.
-   Follow [the UI contract](contracts/company-evidence-ui.md).
+   Total Score as `Unavailable`; CAP Type uses only an already available eligible observation,
+   otherwise unavailable. Preserve unrelated chart and technical behavior. Add the temporary
+   ETF preview and identity-review surfaces under the
+   [UI](contracts/company-evidence-ui.md) and [ETF](contracts/etf-preview.md) contracts.
 5. **Cut over and retire.** Remove unreachable company-only permission/loader/store/admin
    paths and obsolete financial score computations and UI only after dependent consumers
-   migrate. Preserve shared price authority and reviewed identity records. Old company
+   migrate. Preserve shared price authority and usable identity records. Old company
    files remain inert; document their exact paths, backup, compatibility, rollback and
    separately approved scoped cleanup. Update direct application and operator documentation.
 6. **Validate and reconcile.** Run the planned deterministic tests, affected existing
    price/catalog/identity suites, Ruff, Pyright and full non-live suite when practical.
    Extend the existing controlled browser fixture; record 1440px and 390px observations
-   of independent loading, failure, retry and stock switches. Never claim legacy code has
+   of independent loading, failure, retry, stock switches, identity review and ETF preview.
+   Prove the 020 request limits, terminal-failure reuse and actual timeout behavior.
+   Never claim legacy code has
    been retired or browser acceptance passed from planning alone.
 
 See [quickstart.md](quickstart.md) for commands, fixture requirements and release checks.

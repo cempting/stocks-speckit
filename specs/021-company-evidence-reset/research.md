@@ -40,6 +40,9 @@ for implicit moat or order claims would invent evidence.
 period end and quarterly/annual basis; break a same-date tie in favor of the quarterly
 observation. Interpret only its sign, and show zero, negative, missing and failed distinctly.
 Do not compute a risk score or pretend negative cash flow proves insolvency.
+If either annual or quarterly acquisition fails while the other yields an interpretable
+observation, show that observation as partial and not confirmed latest; retry only the
+failed operation. The same rule applies in both directions.
 
 **Rationale**: A single reported measure is the smallest evidence needed for a transparent
 cash-generation indicator, without restoring the abandoned financial scoring system. A
@@ -52,12 +55,23 @@ assumptions not necessary for the requested initial indication.
 
 ## Identity, permission and price boundary
 
-**Decision**: Retain current catalog and independently reviewed dated issuer verification,
-but remove per-source company-evidence approval/permission checks. Extract or retain any
-shared identity and price authority primitives before retiring company-specific machinery.
+**Decision**: Retain verified catalog listings and dated issuer continuity. Accept an
+automatic match when an independent reference and provider evidence agree on a regulator
+identifier or independently verified issuer-controlled domain without conflict. When
+provider identity fields are absent, allow developer confirmation of an independent
+reference identifying the exact listing and company; conflicts must first be resolved.
+Persist decisions and supporting provenance, rechecking on changes or conflicts. Remove
+per-source company-evidence approval/permission checks and preserve shared price authority.
 
 **Rationale**: Ticker, exchange or name alone cannot establish issuer continuity
-([012 FR-002](../012-stock-industry-memberships/spec.md)). Existing source-assessment
+([012 FR-002](../012-stock-industry-memberships/spec.md)). The existing file-backed
+binding store already supplies revision-checked identity persistence; the present
+`verify_company_association` unconditionally requires provider corroboration and must
+change. References must be independently sourced from the runtime provider and identify
+their origin and evidence; operator-supplied reference records avoid a new runtime
+market-data provider. Automated matching applies when a suitable reference is already
+available; lack of one is an explicit review state, not an assurance of zero manual work.
+Existing source-assessment
 roles include price as well as financial and disclosure roles:
 `packages/market-data/src/market_data/domain/company_evidence.py`. Price request
 authorization uses those shared records in `src/market_leadership/application/ports.py`.
@@ -70,6 +84,42 @@ Using a provider's ticker or name as issuer proof would permit misattribution.
 The provider's experimental `get_isin()` relies on a third-party lookup and may return
 sentinels or fail; it is not issuer proof and must not be used to add another source.
 
+## Temporary ETF representation testing
+
+**Decision**: Preview one candidate against one exact industry without mutating reviewed
+representations. Reuse existing price authorization and performance calculations. Price
+requires an active verified catalog listing; an outside candidate remains visible with
+verification guidance but cannot bypass that authority. Show available top holdings with
+explicit unknown completeness and classify only independently resolved holdings against
+dated membership. Approval and publication remain with 008 and 010.
+
+**Rationale**: The installed yfinance 0.2.66 source exposes `Ticker.funds_data.top_holdings`
+as a Symbol-indexed frame with Name and Holding Percent. Its source does not establish a
+complete holdings list or an as-of date, and an empty frame cannot prove absence. No
+repository holdings adapter exists. Existing representation performance logic supports
+the current period set; the catalog is partial and missing membership is not proof of
+nonmembership. These are local source findings, not live coverage or rights verification.
+
+**Alternatives considered**: Direct pricing of an unverified ticker bypasses the existing
+listing and price authority. Treating top holdings as the entire portfolio, or missing
+membership as a nonmatch, overstates coverage. Publishing a candidate during preview
+violates the explicit approval boundary.
+
+## Company size after score retirement
+
+**Decision**: Use only an already available, finite positive USD market-cap observation
+bound to the exact verified listing; otherwise show unavailable. Make no request or currency
+conversion solely for CAP Type.
+
+**Rationale**: The current Discovery handoff comes from the score result, and the score
+path obtains market cap via a fundamentals bundle. The bundle contains a value, retrieval
+date and trading currency, but that alone does not establish the market-cap value's
+denomination or an eligible post-reset list handoff. No surviving eligible source has been
+verified; do not assume one or retain score cohort loading to manufacture availability.
+
+**Alternatives considered**: Reusing a number solely because its listing trades in USD
+does not establish the value's currency. A new cap-only request contradicts the requirement.
+
 ## Caching and loading
 
 **Decision**: Cache validated, exact-context company results with `st.cache_data` for one
@@ -81,6 +131,9 @@ requests and session-local selections. One hour preserves the existing
 [fetching contract](../019-detail-score-reading/contracts/yfinance-fetching.md#cache-failure-and-retry)
 baseline. Feature 020's progressive foundation exists but full integration is pending;
 browser-observed intermediate states must be established, not inferred from its plan.
+Feature 020 also requires one active history download, at most two application-controlled
+company requests, and same-session reuse of terminal failures until explicit retry or
+changed context. Failure reuse is session state, not a successful cache entry.
 
 **Alternatives considered**: Durable evidence storage recreates avoidable migration and
 permission complexity. Treating a caller-side timeout as cancellation could hide an

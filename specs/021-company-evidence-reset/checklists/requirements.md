@@ -34,4 +34,5 @@
 - Checklist markers assess specification quality, not implementation or release completion.
 - The exact cash-flow evidence and interpretation need source-specific planning; the
   specification requires explicit gaps and does not invent a risk formula.
-- Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`.
+- Planning specifies the reference provenance, preview coverage and validation cases needed
+  to exercise these requirements. Checklist completion is not implementation acceptance.

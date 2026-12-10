@@ -253,7 +253,7 @@ restore the prior release. Check stock identity, history, and selection outcomes
   business-model, and moat evidence belong to the company; memberships belong to
   the instrument; tradable symbols, trading currencies, and price/volume histories
   belong to the listing.
-- **FR-002**: Company evidence requires an eligible independently reviewed, dated issuer association; ticker, exchange or name alone cannot establish ownership. Acquisition, source attribution, period continuity, reuse and explicit limitations follow [021](../021-company-evidence-reset/contracts/company-evidence-acquisition.md). Do not require company-source financial or research permissions or silently reuse legacy claims.
+- **FR-002**: Company evidence requires an eligible dated issuer association supported by independent identity evidence; ticker, exchange or name alone cannot establish ownership. Automatic matching, developer review, acquisition, source attribution, period continuity, reuse and explicit limitations follow [021](../021-company-evidence-reset/contracts/company-evidence-acquisition.md). Do not require company-source financial or research permissions or silently reuse legacy claims.
 - **FR-003**: Stable company, instrument, listing, and membership identities MUST
   remain distinct. Nullable company and listing identifiers MUST remain nullable
   unless supported by reviewed identity evidence; blank identifiers MUST NOT be

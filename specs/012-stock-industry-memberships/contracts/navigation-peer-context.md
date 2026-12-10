@@ -48,7 +48,8 @@ hits. Exclude predecessor observations after ticker reuse, report unverifiable p
 and never fill gaps with another listing or zeros. Chart access does not require company
 profile acquisition.
 
-Company evidence requires the independently reviewed association and corroboration in the
+Company evidence requires the independently supported association and applicable matching
+or developer-confirmation evidence in the
 [021 acquisition contract](../../021-company-evidence-reset/contracts/company-evidence-acquisition.md).
 Changing membership does not authorize identity guessing, bypass price-source checks or
 edit classification/review records. Do not silently import old company claims or use a
