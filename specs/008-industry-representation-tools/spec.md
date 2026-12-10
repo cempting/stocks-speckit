@@ -29,6 +29,11 @@ migration: existing ETF/basket approvals retain exact node, scope, dates, and pr
 require reviewed applicability before reuse in the new scheme. Overlapping memberships never
 create a representation or authorize approval automatically.
 
+[021](../021-company-evidence-reset/contracts/etf-preview.md) adds a temporary candidate
+preview for an exact industry without approving or publishing a representation. Candidate
+price data still requires a verified active listing and existing price authority; 008
+approval and 010 publication remain separate.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Review Industry Representations (Priority: P1)

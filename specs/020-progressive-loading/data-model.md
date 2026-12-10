@@ -68,7 +68,8 @@ context, mapping, authorization or selection changes invalidate affected reuse. 
 session-owned presentation state, not a durable negative cache or a quarantine exclusion.
 An observed typed HTTP 404 is terminal for automatic retries of that component only; an
 internally swallowed HTTP error or empty result is not proof of a 404. Preserve independently
-valid statement and price outcomes, subject to issuer corroboration for company facts.
+valid statement and price outcomes, subject to 021's confirmed issuer association for
+company facts, including its supported developer-confirmed reference path.
 
 ## Controlled measurement
 

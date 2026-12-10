@@ -3,6 +3,8 @@
 > Consolidation notice (2026-11-02): [008](spec.md) owns former 007's ETF momentum/evidence.
 > Reconcile unfinished work with the active scope and 010/012 publication/migration boundaries.
 > Preserve task IDs/completion markers and prior tests; this merge is not a new implementation.
+> Temporary candidate preview follows [021](../021-company-evidence-reset/contracts/etf-preview.md);
+> its implementation does not complete or bypass 008 approval or 010 publication tasks.
 
 ## Phase 1: Setup
 

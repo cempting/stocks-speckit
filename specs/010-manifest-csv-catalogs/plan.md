@@ -37,6 +37,9 @@ durable immutable generations, and one atomic entry switch. Cache immutable type
 content and check registered active-file identity before reuse. Research-only publication preserves
 the catalog revision; both tabs in a rerun use one snapshot.
 
+The [021 ETF preview](../021-company-evidence-reset/contracts/etf-preview.md) is session-local
+and does not publish or alter this feature's catalog, listing or representation decisions.
+
 ## Technical Context
 
 **Language/Version**: Existing Python `>=3.12,<3.13`; package target `0.2.0` for the documented

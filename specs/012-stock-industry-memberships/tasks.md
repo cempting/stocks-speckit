@@ -8,6 +8,9 @@ description: "Test-first implementation tasks for stock identities and reviewed 
 [data-model.md](data-model.md), [contracts/](contracts/), and [quickstart.md](quickstart.md).
 **Created**: 2026-11-02
 **Status**: In progress; implementation and acceptance tasks are checked individually.
+Company identity matching and developer review follow 021's automatic/manual rules;
+historical references below to independently reviewed issuer associations describe those
+fixtures and completed tasks, not a requirement to manually review every match.
 **Refinement**: 2026-11-02 approved per-request acquisition accounting, stored
 qualitative reuse and listing observation ownership; task IDs/dependencies retained.
 

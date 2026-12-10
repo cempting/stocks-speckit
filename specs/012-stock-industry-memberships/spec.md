@@ -1,8 +1,9 @@
 # Feature Specification: Stock Identity and Industry Membership Revision
 
 > **021 reset precedence:** References to financial-score cohorts are superseded by
-> [021](../021-company-evidence-reset/spec.md); reviewed issuer and listing identity,
-> membership, hierarchy and migration requirements remain in force.
+> [021](../021-company-evidence-reset/spec.md). Issuer matching may be automatic or
+> developer-confirmed under 021; listing identity, membership, hierarchy and migration
+> safeguards remain in force.
 
 **Responsive acceptance**: Membership navigation and affected stock-detail surfaces must
 reflow without page-wide horizontal scrolling, permit discoverable table-local scrolling,
@@ -115,7 +116,7 @@ under 021 and returned price/volume observations spanning a reused ticker's issu
    periods are explained as unavailable, independently of membership dates.
 3. **Given** eligible reviewed issuer evidence with a nullable company identifier,
    **When** I inspect the stock, **Then** the identifier stays null, the reviewed
-   association and provenance remain visible, and a name or ticker alone does not
+   supported association and provenance remain visible, and a name or ticker alone does not
    establish an issuer match.
 4. **Given** a retained identified instrument without an active industry membership,
    **When** I find it in the dedicated stock lookup and open its details, **Then** the correct
@@ -357,7 +358,8 @@ restore the prior release. Check stock identity, history, and selection outcomes
 ### Key Entities *(include if feature involves data)*
 
 - **Company / Issuer**: Owner of financial and attributed business/moat evidence.
-  Its identifier may be null; shared evidence requires a reviewed issuer association,
+  Its identifier may be null; shared evidence requires a confirmed issuer association
+  under 021,
   not a guessed grouping.
 - **Stock Instrument**: An equity security representing a company. Has a stable
   instrument identity, zero or more reviewed industry memberships, and zero or more
@@ -365,8 +367,9 @@ restore the prior release. Check stock identity, history, and selection outcomes
 - **Exchange Listing**: A dated tradable manifestation of an instrument, with
   reviewed symbol, exchange, currency, source, eligibility, and listing-specific
   price/volume observations.
-- **Issuer Association**: Independently reviewed, dated evidence linking an
-  instrument/listing to an issuer and establishing which company evidence is eligible.
+- **Issuer Association**: Dated independent evidence linking an instrument/listing to
+  an issuer and establishing eligible company evidence through automatic matching or
+  developer confirmation under 021.
 - **Custom Classification Scope**: Named regional scheme and immutable reviewed
   version with explicit meaning, effective dates, coverage, source, and approval.
 - **Sector**: A reviewed root grouping within a classification scope; owns root
@@ -384,7 +387,7 @@ restore the prior release. Check stock identity, history, and selection outcomes
 
 ### Measurable Outcomes
 
-- **SC-001**: In controlled identity cases, company evidence attaches only through eligible reviewed issuer associations, identifiers are never guessed, and listing histories are not combined across listings or successor issuers. Predecessor observations do not appear in successor charts; unverifiable periods are explicitly unavailable and membership-only date changes do not remove otherwise eligible history. Company evidence follows 021.
+- **SC-001**: In controlled identity cases, company evidence attaches only through eligible associations confirmed under 021, identifiers are never guessed, and listing histories are not combined across listings or successor issuers. Predecessor observations do not appear in successor charts; unverifiable periods are explicitly unavailable and membership-only date changes do not remove otherwise eligible history.
 - **SC-002**: A stock with at least two simultaneous reviewed memberships in one
   custom scope appears in both industry lists, including a cross-sector case.
   All tested dates return exactly the applicable reviewed associations.

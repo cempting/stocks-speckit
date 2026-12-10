@@ -34,6 +34,49 @@ were verified in this planning phase.
 complexity and violate the selected-source boundary. Mining a generic company description
 for implicit moat or order claims would invent evidence.
 
+## Whole-request deadline and worker isolation
+
+**Decision**: Plan one separately spawned, parent-supervised local worker per active
+company operation. A process-local coordinator owns a bounded queue and at most two
+company slots; it starts a monotonic 10-second deadline when an operation begins execution,
+including worker startup rather than queue time. At expiry it publishes an explicit timeout,
+fences the generation and starts terminating the worker. Confirm exit and reap before reusing
+its slot; if graceful termination fails, escalate to forced termination where supported.
+If the stop remains unconfirmed 2 seconds after expiry, report a cleanup failure and continue
+cleanup without releasing the slot. If a required property cannot be established on a supported
+platform, do not enable concurrent company requests or claim the requirement passes.
+This isolation is for local work only and does not cancel a request at the remote provider.
+
+**Rationale**: The installed yfinance 0.2.66 `get_info()` and `get_cash_flow()` have no
+public whole-getter timeout. Its transport has per-request defaults and may issue multiple
+requests or retries; its process-singleton session and cookie lock do not demonstrate safe
+shared-thread concurrency. In an offline macOS arm64 / Python 3.12.15 experiment, each
+real getter was supplied synthetic transport responses and held after its parsing work.
+With `multiprocessing` spawn, an independently spawned peer completed while each held
+profile, annual or quarterly getter was terminated and reaped about 10.01 seconds after
+the getter started. A worker configured to ignore normal termination required forced
+termination. Network entry points were denied. This supports process isolation as a design
+candidate, not acceptance of the application boundary: the experiment excluded spawn
+startup from its deadline and did not exercise a blocked real network call, the
+application scheduler, cache, shared disk state, shutdown or other platforms.
+
+Spawn isolates the library singleton in memory, but yfinance also uses persistent cookie
+cache state. Before concurrent acquisition is enabled, verify safe access to shared
+provider-managed state or use a supported isolation mechanism and test its lifecycle;
+do not assume separate processes isolate files or inspect mutable private provider state.
+The implementation must supervise startup, result transfer and shutdown without blocking
+other deadlines, handle blocked/broken IPC, large payloads, worker crashes and cleanup,
+and define ownership for process/session shutdown and orphan prevention. Verify these
+properties at the actual adapter boundary, including the 10-second budget from execution
+start, on supported deployment platforms. A stopped local worker or a controlled test does
+not prove remote cancellation, provider rate-limit compliance, or live-provider behavior.
+
+**Alternatives considered**: A timed wait on a future or cancellation of a running thread
+does not stop its underlying getter. Individual transport timeouts do not bound an entire
+multi-request getter. A shared process pool cannot safely terminate one stuck call without
+accounting for its other work; serial execution would not satisfy independently ready work
+while a peer is held. Do not silently relax the deadline or switch providers.
+
 ## Cash-flow risk
 
 **Decision**: Show the latest interpretable reported operating cash flow with its actual
@@ -57,9 +100,10 @@ assumptions not necessary for the requested initial indication.
 
 **Decision**: Retain verified catalog listings and dated issuer continuity. Accept an
 automatic match when an independent reference and provider evidence agree on a regulator
-identifier or independently verified issuer-controlled domain without conflict. When
-provider identity fields are absent, allow developer confirmation of an independent
-reference identifying the exact listing and company; conflicts must first be resolved.
+identifier or independently verified issuer-controlled domain without conflict. After a
+successful provider identity response has been inspected, allow developer confirmation of
+an independent reference identifying the exact listing and company whether provider identity
+fields are absent or present; conflicts must first be resolved.
 Persist decisions and supporting provenance, rechecking on changes or conflicts. Remove
 per-source company-evidence approval/permission checks and preserve shared price authority.
 

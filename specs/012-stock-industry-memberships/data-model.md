@@ -3,13 +3,15 @@
 Target model, not a migrated catalog. See [catalog v2](contracts/catalog-v2.md) and
 [migration](contracts/membership-migration.md) for physical grammar and lineage.
 
-## 1. Company facts and reviewed consumer attachment
+## 1. Company facts and confirmed consumer attachment
 
-Company evidence belongs to the reviewed issuer, not stock membership or a ticker.
+Company evidence belongs to the confirmed issuer, not stock membership or a ticker.
 The [021 acquisition contract](../021-company-evidence-reset/contracts/company-evidence-acquisition.md)
 owns attachment, source, provenance and cache rules. Preserve per-listing identity,
-dated issuer corroboration, nullable identifiers and original acquisition identity;
-do not equate issuers by name, domain, ticker or absent IDs. Capitalization, trading
+dated issuer continuity, nullable identifiers and original acquisition identity;
+do not equate issuers by name, ticker, absent IDs or domain alone. A domain match is
+eligible only with the independent exact-listing and provider evidence required by 021.
+Capitalization, trading
 currency, listing history and instrument eligibility remain separate. Do not infer
 claims, convert currencies or mutate catalog membership through enrichment.
 

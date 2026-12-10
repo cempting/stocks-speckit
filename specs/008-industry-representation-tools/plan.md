@@ -15,6 +15,8 @@ Original 007 T001-T011 are superseded, not completed, in the
 The obsolete SQLite/region-database plan has been removed; do not restore database
 storage or recreate app-local domain/catalog modules.
 [Tasks](tasks.md) retain active work and historical completion evidence.
+Temporary candidate testing follows [021](../021-company-evidence-reset/contracts/etf-preview.md);
+it does not alter approved-mapping, verified-listing, price-authority or publication rules.
 
 ## Technical Context and Flow
 
@@ -31,7 +33,8 @@ storage or recreate app-local domain/catalog modules.
   Missing constituents/history cause explicit gaps, not reweighting, substitution
   or invented returns. Parent, sector, broad-market and arbitrary proxies are forbidden.
 - Batch only distinct eligible symbols in the displayed scope after existing
-  explicit load actions. Separate unmapped, invalid, unavailable and insufficient
+  explicit load actions; an explicit 021 preview uses its isolated candidate context.
+  Separate unmapped, invalid, unavailable and insufficient
   evidence; keep all active reviewed nodes visible.
 - Follow [representation-workflow](contracts/representation-workflow.md) for review,
   approval, worklists and evidence. Research under 009 does not approve coverage;

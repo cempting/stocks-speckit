@@ -22,7 +22,8 @@ in [research](research.md), [data model](data-model.md), and
 **Language/Version**: Python 3.12 (`>=3.12,<3.13`).
 
 **Primary Dependencies**: Existing Streamlit, yfinance, pandas, shared `market-data`
-workspace package; no new dependency or runtime provider.
+workspace package and Python standard-library process supervision; no new dependency or
+runtime provider.
 
 **Storage**: `st.cache_data` for successful, versioned exact-context requests with one-hour
 freshness. Existing catalog, issuer bindings, price-source records, price caches,
@@ -39,13 +40,18 @@ and Pyright; real browser validation at 1440px and 390px. Live tests excluded by
 **Performance Goals**: Only the active stock's required evidence is fetched; no equivalent
 provider call on an unchanged fresh rerun or A-to-B-to-A return. Preview only the selected
 ETF and industry, without bulk holdings or company prefetch. Independent ready evidence
-becomes visible without waiting for a held unrelated component; no unmeasured latency target.
+becomes visible without waiting for a held unrelated component. Each profile, annual and
+quarterly company operation has a 10-second whole-request execution deadline, excluding
+queue time; timeout must initiate local termination and report failure. If stopping is not
+confirmed within 2 additional seconds, report a cleanup failure and retain the slot until
+confirmation.
 
 **Constraints**: Single selected provider, bounded requests and provider limits; no
 company-source approval gates, silent provider switch, invented company claims, unverified
 issuer attribution, success-shaped failure, or removal of price authorization. ETF prices
 require an active verified catalog listing; a candidate need not have an approved industry
-representation. No new tab is required.
+representation. A timeout does not free capacity until local work has stopped, and a
+failure to stop must be explicit. No new tab is required.
 Rights must be reviewed before publication or hosting.
 
 **Scale/Scope**: One selected stock detail at a time from Discovery or Find a stock, plus
@@ -64,8 +70,9 @@ no bulk company-data cohort loading.
 | Verification and implementation order | PASS: deterministic tests first | PASS: targeted and non-live suites, lint/type checks and real browser checks are explicit release gates |
 
 No exception is proposed. PASS denotes a design assessment, not implemented or validated
-behavior. Provider-rights confirmation is a release prerequisite, not a per-source runtime
-company-evidence permission.
+behavior. Provider timeout, termination and concurrent-access verification remain an
+implementation gate; concurrency must not be enabled without them. Provider-rights
+confirmation is a release prerequisite, not a per-source runtime company-evidence permission.
 
 ## Project Structure
 
@@ -113,8 +120,11 @@ use the existing selected provider; interpret the most recent valid reported ope
 cash flow by sign, with a not-confirmed-latest partial result on one failed statement;
 do not infer moat/backlog; support independent-reference matching and developer review
 without company permission gates; preview holdings with explicit coverage limitations;
-and keep legacy evidence unread. CAP Type uses an eligible existing USD observation only.
-No provider coverage, identity availability or live latency guarantee is assumed.
+and keep legacy evidence unread. Use independently spawned, supervised company workers
+as the planned isolation approach; actual adapter behavior, disk-state safety and supported
+platform lifecycle remain verification gates. CAP Type uses an eligible existing USD
+observation only. No provider coverage, identity availability or live latency guarantee
+is assumed.
 
 ## Phase 1: Design and Implementation Sequence
 
@@ -138,11 +148,16 @@ No provider coverage, identity availability or live latency guarantee is assumed
    defined in [data-model.md](data-model.md), independently obtain selected-source profile
    and statement data, validate identity under the automatic or confirmed-reference path,
    and map annual/quarterly partial
-   results without inference. Ambiguous empty source responses are indeterminate failures;
+   results without inference. The foundation implements the actual profile, annual and
+   quarterly getter entry points before its boundary acceptance tests; story work then adds
+   evidence-specific extraction and presentation without deferring those getter calls.
+   Ambiguous empty source responses are indeterminate failures;
    do not invent a successful absence. Use fresh exact-context Streamlit caching, bounded
    request policy and generation fencing under
    [the acquisition contract](contracts/company-evidence-acquisition.md). Prove actual
-   provider timeout and partial-failure semantics before claiming the request policy works.
+   whole-request 10-second deadline, local termination, concurrent-access safety and
+   partial-failure semantics before enabling concurrent company requests or claiming the
+   request policy works. Reconcile the existing task backlog with FR-017 and SC-009 first.
 4. **Wire both views and the list.** Automatically start evidence on opening a stock from
    either entry point; progressively render each category. Remove financial scores,
    scorecards and broad financial history, stop their list cohort acquisition, and retain
@@ -159,7 +174,8 @@ No provider coverage, identity availability or live latency guarantee is assumed
    price/catalog/identity suites, Ruff, Pyright and full non-live suite when practical.
    Extend the existing controlled browser fixture; record 1440px and 390px observations
    of independent loading, failure, retry, stock switches, identity review and ETF preview.
-   Prove the 020 request limits, terminal-failure reuse and actual timeout behavior.
+   Prove the 020 request limits, terminal-failure reuse and 10-second whole-request timeout,
+   including reaped local work and safe handling of a failed stop.
    Never claim legacy code has
    been retired or browser acceptance passed from planning alone.
 
@@ -167,4 +183,7 @@ See [quickstart.md](quickstart.md) for commands, fixture requirements and releas
 
 ## Complexity Tracking
 
-No constitution exception or additional architectural layer is planned.
+No constitution exception or separate service is planned. Per-operation worker processes
+add lifecycle complexity because the installed provider's public getters cannot otherwise
+be shown to satisfy the whole-request termination requirement. They must be justified by
+the actual-boundary tests; a timed future or an unverified thread is not equivalent.

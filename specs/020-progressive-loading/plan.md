@@ -176,7 +176,8 @@ general scheduling framework.
 3. Keep profile, statements, price history and other symbols separate. A confirmed
    quote-summary 404 is terminal and non-retryable for that component's automatic attempts;
    it does not prove a listing is invalid or prevent independent statement requests.
-   Preserve successful validated evidence subject to 021 issuer corroboration.
+   Preserve successful validated evidence subject to the confirmed association rules in 021,
+   including the supported developer-confirmed reference path.
 4. On the script thread, retain terminal failure/ambiguity outcomes in session-local,
    exact-context view state separately from successful cache entries. Unchanged reruns reuse
    that display outcome without retrying; explicit retry or scoped refresh starts only the
@@ -187,10 +188,13 @@ general scheduling framework.
    independently schedulable peer from completing. The current coordinator has one worker;
    a single FIFO worker is not sufficient. Use a strictly bounded, separately controlled
    fundamentals lane with at most two active requests and a bounded queue, while preserving
-   the one-download history policy. Prove provider thread safety and timeout behavior for
-   the installed version before enabling concurrent acquisition. An application-side wait
-   timeout does not terminate a blocked thread or free its worker; if a supported way to
-   enforce the required bound is unavailable, do not claim the responsiveness gate passes.
+   the one-download history policy. Prove concurrent-access safety for the chosen isolation
+   model and the installed provider, including thread safety if provider state is shared
+   between threads, before enabling concurrent acquisition. Apply 021's 10-second
+   whole-request deadline and local-stop requirement to profile, annual and quarterly
+   company requests. An application-side wait timeout does not terminate a blocked thread
+   or free its worker; if a supported way to enforce the required bound is unavailable,
+   do not claim the responsiveness gate passes.
    Workers use no Streamlit calls, caches or session state; only the script thread publishes
    results after full context/generation checks.
 6. On both desktop and phone, exercise a held symbol, a ready peer, a component failure,

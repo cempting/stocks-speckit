@@ -31,11 +31,11 @@ and dated issuer continuity to reference and provider evidence fingerprints, dec
 (`automatic` or `developer_confirmed`), decision date and any reviewer/reference details.
 Automatic confirmation requires matching regulator IDs or independently verified company
 domains and no conflicting available evidence. Developer confirmation without that match is
-allowed only when a successfully inspected provider identity response supplies neither
-identifier nor website, an independent reference links the exact verified listing and
-company, and available evidence has no conflict. A failed provider response is not proof
-that fields are absent. Review shows evidence, gaps and conflicts; it cannot override an
-unresolved conflict or substitute ticker/name similarity.
+allowed only after a successfully inspected provider identity response, when an independent
+reference links the exact verified listing and company and available evidence has no conflict.
+This applies whether the provider supplies neither, one, or both identity fields. A failed
+provider response is not proof that fields are absent. Review shows evidence, gaps and
+conflicts; it cannot override an unresolved conflict or substitute ticker/name similarity.
 
 Persist decisions across sessions using revision-checked identity records, separate from
 legacy financial evidence. Revalidate listing activity, continuity and evidence validity
@@ -62,6 +62,19 @@ acquisition, not confirmed absence. An expired available
 value cannot become current without successful acquisition. A changed listing, issuer
 association, mapping revision, provider, or generation rejects an older result. Different
 categories are independent even if a single provider operation supplies more than one.
+
+## Company request execution
+
+Each profile, annual and quarterly operation has an exact request identity, component
+generation, queue state, execution start measured by a monotonic clock, and a 10-second
+execution deadline. Queued time does not consume that deadline. A terminal timeout is
+distinct from missing data or success and fences all later results for that generation.
+Track execution capacity separately from the visible outcome: a timed-out operation still
+occupies its slot until local termination is confirmed. An unconfirmed stop is an explicit
+execution failure if confirmation is still absent 2 seconds after expiry; cleanup continues
+and the slot is not free capacity. Retry creates a new component generation and is subject
+to the same queue and capacity limits; it does not erase unrelated results.
+These transient execution records are not a successful cache entry or durable evidence.
 
 ## Cash-flow evidence
 

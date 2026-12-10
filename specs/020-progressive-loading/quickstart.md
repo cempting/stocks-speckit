@@ -103,14 +103,17 @@ The focused tests to add must prove:
    attempt, while an internally swallowed/logged error, an empty profile and a fallback success
    are not falsely classified as confirmed 404s.
 2. A 404/profile failure does not suppress requested financial statements, price history or
-   another symbol's successful outcomes. Existing score-cohort completeness rules remain intact.
+   another symbol's successful outcomes. Attach company facts only with a still-valid
+   confirmed association under 021; financial score cohorts are retired by 021.
 3. An unchanged session rerun adds zero identical component calls; explicit retry adds one
    selected new acquisition subject to the normal bounded policy. Other completed results
    remain intact. Changed listing, mapping, permission or view context rejects stale outcomes.
 4. With one stock held, an independent peer becomes visible before the hold is released; the
    queue and active fundamentals requests stay within their documented process-wide bounds.
    The test must prove actual provider timeout and concurrency guarantees rather than treating
-   a caller-side future timeout as cancellation of a running operation.
+   a caller-side future timeout as cancellation of a running operation. For company
+   profile, annual and quarterly operations, also follow 021's 10-second whole-request
+   and confirmed-local-stop validation in [its quickstart](../021-company-evidence-reset/quickstart.md).
 5. On 1440px and 390px browser viewports, observe pending, ready, failure and retry states;
    switch selection while a request is held and verify old outcomes never appear in the new
    view. This is separate from the interim synchronous placeholder observation above.

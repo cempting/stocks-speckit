@@ -80,6 +80,33 @@ passed: **52 passed, 4 deprecation warnings**. No reset application code had bee
 implemented. Separately, the new fixture and existing progressive fixture passed six
 focused tests; this is fixture validation, not feature acceptance.
 
+### Later clarification reconciliation
+
+T004 reconciled feature 012's issuer specification, data model, plan and task guidance
+with automatic or developer-confirmed associations under 021 while retaining independent
+listing-history continuity. Feature 020's acquisition, model, plan, task guidance and
+validation guide now refer to confirmed-association and partial-outcome rules instead of
+requiring provider corroboration in every case or retaining score cohorts. Features 008
+and 010 now distinguish 021's isolated ETF preview from representation approval and
+catalog publication. Existing task markers in those four features remain unchanged; local
+file links and `git diff --check` passed. No implementation or browser acceptance is
+implied by this reconciliation.
+
+### Provider execution risk
+
+Local inspection of installed yfinance 0.2.66 found that the public `Ticker.get_info()`
+and `Ticker.get_cash_flow()` signatures do not expose a timeout argument. Its internal
+transport uses per-request timeouts and shared singleton session/cookie state; this does
+not establish a bound for an entire getter or safe concurrent access. No real-provider
+timeout or concurrency guarantee has been demonstrated. A local offline spawn experiment
+terminated and reaped held real getter invocations after synthetic responses, with a ready
+peer completing independently; it excluded worker startup and did not exercise the app,
+real network, shared disk cache or platform lifecycle. This is feasibility evidence, not
+acceptance. T007 and T016 must establish the required behavior at the actual boundary before
+concurrent company requests are enabled; do not treat a waiting future's timeout as proof
+of cancellation. T016 provides profile, annual and quarterly getter entry points for the
+T019 foundation gate; story tasks later map the returned evidence.
+
 ## Deterministic automated checks
 
 Add focused offline tests for the contracts in [the data model](data-model.md),
@@ -124,7 +151,8 @@ Prove at least:
    persistence, and rollback.
 6. Confirm matching regulator IDs and independently verified domains automatically; test
    missing and conflicting evidence, failed provider identity responses, eligible manual
-   confirmation, rejected conflict overrides, cross-session persistence, changed evidence,
+   confirmation after successful provider responses with neither, one, or both identity
+   fields, rejected conflict overrides, cross-session persistence, changed evidence,
    duplicate decisions and revision-checked writes. Verify no reference obtained solely
    from the provider or ticker/name can establish a match.
 7. Test a mapped and unmapped industry, resolved ETF and unverified candidate, price and
@@ -139,6 +167,18 @@ Prove at least:
    switching. Prove the one-history/two-company limits and actual timeout/concurrent-access
    behavior rather than inferring it from a future timeout. Report provider-invocation
    counts separately from HTTP counts.
+10. For each of profile, annual cash flow and quarterly cash flow, start the actual adapter
+    boundary against a controlled held operation and verify the deadline is 10 seconds from
+    execution start, not enqueue. Verify timeout reporting and stop initiation at 10 seconds;
+    when stop confirmation remains absent at 12 seconds, verify cleanup failure reporting,
+    continuing cleanup and no slot reuse before confirmation. Verify local termination,
+    independently ready peer progress, rejection of late results, targeted retry and
+    preserved independent successes. Exercise cancellation/termination
+    failure and escalation, queue saturation, worker startup, broken/blocked IPC, shared
+    provider-managed disk state and cleanup at shutdown; report any inability to stop work
+    explicitly. Include worker startup and response transfer in the execution budget.
+    Validate supported platforms and orphan prevention. A controlled test does not establish
+    a remote provider guarantee.
 
 Run the repository's existing relevant price, catalog, identity and UI regression suites
 as identified during implementation. A passing new suite is not evidence that these other

@@ -13,6 +13,8 @@ No implementation, user-data export/activation, branch switch, or commit is perf
 Completed T021, T027 and T029 describe the original tab/column and financial-score behavior;
 their completion is historical, not an instruction to restore it or proof of 021 acceptance.
 The current tab, table and company-evidence contracts follow 015/016, 006 and 021.
+The [021 ETF preview](../021-company-evidence-reset/contracts/etf-preview.md) is not catalog
+publication and does not complete or replace any listing or representation approval task.
 
 ## Format and Path Conventions
 

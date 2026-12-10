@@ -20,7 +20,7 @@ Retained v1 data keeps its original operational validation and classification me
 Reuse MembershipId, reviewed listing gates, immutable publication, stable scoped
 identities, existing charts, and unchanged calculation functions. Use the dedicated
 Find a stock workflow owned by 015 and separate instrument selection from industry comparison.
-Selected-company evidence uses the reviewed issuer and exact-request boundaries in
+Selected-company evidence uses the confirmed issuer and exact-request boundaries in
 [021](../021-company-evidence-reset/contracts/company-evidence-acquisition.md), not
 the superseded feature 011 acquisition model or a substituted listing-bound bundle.
 
@@ -80,7 +80,7 @@ depth cap, multiple-parent network, provider, or portfolio capability.
 | Test first / explicit errors | Pass | Each slice starts with failing unit/contract/integration/AppTest acceptance cases |
 | Incompatible-change migration | Pass | Explicit v2, strict v1 data semantics, complete reconciliation and guarded restoration |
 
-No exception is required. Company-evidence integration follows 021's reviewed issuer
+No exception is required. Company-evidence integration follows 021's confirmed issuer
 identity and acquisition rules; fixture stubs do not waive missing production identity checks.
 
 ## Project Structure
@@ -168,15 +168,15 @@ Add failing tests first in each slice; concrete IDs are in [tasks.md](tasks.md).
 | 2. Membership / dated forest | Overlap, temporal parents, exact all-depth sets, deduplicated instruments | FR-006, FR-008-FR-012; SC-002-SC-004, SC-008 |
 | 3. Migration / lifecycle | Complete reconciliation, compatible approvals, immutable history, rejected adoption, restoration | FR-018-FR-022; SC-006, SC-008 |
 | 4. Navigation / comparisons | Unassigned lookup, all paths, valid selection retention, separate industry results | FR-013-FR-016, FR-023-FR-024; SC-005, SC-007 |
-| 5. Issuer attachment | Reviewed issuer and listing identity, no enrichment reclassification; company evidence follows 021 | FR-002, FR-015-FR-017 |
+| 5. Issuer attachment | Confirmed issuer and verified listing identity, no enrichment reclassification; company evidence follows 021 | FR-002, FR-015-FR-017 |
 | 6. End-to-end / performance | Retained stories, layout, technical behavior, providers and exact membership sets | FR-001-FR-024 as amended; SC-001-SC-009 as amended |
 
 ### Feature 011 dependency reconciliation
 
 [021](../021-company-evidence-reset/spec.md) replaces 011's financial and research
-permission workflows. Its reviewed issuer binding and evidence requirements remain
-separate from membership: no symbol-only fallback or membership-as-issuer proof.
-The 021 reviewer-binding workflow is not yet resolved; no implementation is implied.
+permission workflows. Its independently supported issuer matching and evidence requirements
+remain separate from membership: no symbol-only fallback or membership-as-issuer proof.
+Automatic matching and developer review follow 021; no implementation is implied.
 
 ### Acceptance-boundary refinements (2026-11-02)
 

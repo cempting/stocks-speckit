@@ -56,6 +56,9 @@ tasks with these clarifications before implementing either change.
 - Q: What should the app show if one cash-flow request succeeds but the other fails? → A: Show the available result marked partial and not confirmed as the latest, and offer retry for the failed request.
 - Q: How should the stock list obtain company size after the old score-loading path is removed? → A: Use an existing eligible value only; do not make an extra request for company size.
 - Q: How should an ETF outside the active verified catalog be tested? → A: Require an existing verified catalog listing for price data; otherwise identify the limitation and provide verification guidance.
+- Q: How long may one company-data request run before the app stops it and reports a failure? → A: 10 seconds for the whole request after it starts.
+- Q: After a company-data request reaches its 10-second limit, how long should the app allow to confirm that its local work has stopped before reporting a cleanup failure? → A: 2 additional seconds; report the timeout and start stopping at 10 seconds, and retain the slot until the stop is confirmed.
+- Q: If the provider supplies a company identifier or website but it cannot be independently matched, should you still be able to confirm the company using an independent reference? → A: Yes, after successfully inspecting the provider response, when an independent reference links the exact verified listing and company and no available evidence conflicts.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -85,6 +88,11 @@ missing, and failed cash-flow evidence and inspect the indication and supporting
    interpretable value, **When** the result is displayed, **Then** its actual period and
    basis are shown with a partial-data warning that it is not confirmed as the latest,
    and the failed request can be retried.
+6. **Given** an annual, quarterly or company-profile request runs for 10 seconds without
+   finishing, **When** its time limit expires, **Then** the app reports a timeout, starts
+   stopping the underlying local work, and keeps independent results available. If the
+   stop is not confirmed within 2 additional seconds, it reports a cleanup failure and
+   keeps the execution slot occupied until the stop is confirmed.
 
 ### User Story 2 - Understand the Company (Priority: P1)
 
@@ -125,6 +133,10 @@ failed evidence; compare the displayed categories, source attribution, and state
 8. **Given** provider identity retrieval fails, **When** no valid confirmed association
    exists, **Then** the failure is not treated as proof that identity fields are absent and
    company facts are not attached.
+9. **Given** a successfully inspected provider identity response supplies an identifier,
+   website, or both but automatic matching cannot establish a match, **When** a developer
+   confirms an independent reference linking the exact verified listing and company,
+   **Then** the match may be accepted if no available evidence conflicts.
 
 ### User Story 3 - Use the Screener Without Financial Scores (Priority: P1)
 
@@ -188,6 +200,8 @@ confirm that the candidate is identifiable while the current mapping remains unc
   must be identified rather than guessed.
 - A valid annual or quarterly result alongside a failed counterpart may be shown only as
   partial evidence, not as the confirmed latest result or a fully successful acquisition.
+- A timed-out company-data request must not keep running unnoticed, publish a late result,
+  or have its execution slot reused before its local work has stopped.
 - Stale evidence, if presented, must be identified as stale; retrieval failure must not be
   concealed as a current successful result.
 - Evidence in one category can be unavailable without suppressing valid independent categories.
@@ -226,10 +240,11 @@ confirm that the candidate is identifiable while the current mapping remains unc
   automatically accept a listing-to-company match when a trusted independent reference
   and the provider agree on a regulator-issued company identifier or an independently
   verified company-controlled website. When evidence is missing or conflicts, it MUST show
-  the available evidence and request review rather than attach facts. A developer MAY confirm
-  a match when an independent reference links the exact verified listing to the company,
-  even if the provider supplies neither a company identifier nor a website; available
-  conflicting evidence MUST be resolved before attribution.
+  the available evidence and request review rather than attach facts. After successfully
+  inspecting the provider identity response, a developer MAY confirm a match when an
+  independent reference links the exact verified listing to the company, regardless of
+  whether the provider supplies neither, one, or both identity fields. Available conflicting
+  evidence MUST be resolved before attribution.
   Confirmed matches MUST persist across sessions and be reused only while their listing and
   supporting identity evidence remain valid; changes or conflicts MUST trigger rechecking.
   References MUST identify their independent source, asserted listing/company relationship,
@@ -273,6 +288,14 @@ confirm that the candidate is identifiable while the current mapping remains unc
   observation bound to the same verified listing and established as USD under
   [019 FR-026](../019-detail-score-reading/spec.md); otherwise it MUST be unavailable.
   The system MUST NOT add a request or convert currency solely for this label.
+- **FR-017**: Each company-profile, annual cash-flow and quarterly cash-flow request MUST
+  have a 10-second limit measured from the start of its execution, excluding time queued.
+  At expiry the system MUST report a timeout, start stopping the underlying local work,
+  reject any late result, and preserve independently available results. If the stop is
+  not confirmed within 2 additional seconds, it MUST explicitly report a cleanup failure
+  and continue cleanup. It MUST NOT reuse the execution slot until the stop is confirmed.
+  A timeout of the waiting interface alone is not proof that the work stopped, and local
+  termination does not claim that a remote provider stopped processing a request.
 
 ### Key Entities
 
@@ -307,8 +330,10 @@ confirm that the candidate is identifiable while the current mapping remains unc
   evidence is attributed to the wrong company and valid unrelated evidence remains visible.
   Controlled matching-evidence cases are accepted without manual review; missing or
   conflicting identity evidence prompts review and prevents attribution until a supported
-  match is confirmed and any conflicts resolved. Controlled tests demonstrate cross-session
-  reuse and rechecking after changes or conflicts.
+  match is confirmed and any conflicts resolved. Controlled developer-confirmation tests
+  cover successful provider responses with neither, one, and both identity fields, failed
+  responses and conflicting evidence. Controlled tests demonstrate cross-session reuse and
+  rechecking after changes or conflicts.
 - **SC-006**: In real-browser checks at 1440px desktop and 390px phone viewport widths, users
   can read and operate the affected evidence, identity-review and ETF-preview interfaces
   without clipping, page-wide horizontal scrolling or hover-only interactions.
@@ -320,6 +345,11 @@ confirm that the candidate is identifiable while the current mapping remains unc
 - **SC-008**: Controlled stock-list tests show the correct company-size category for an
   existing eligible observation and unavailable for missing, mismatched, unverified or
   non-USD observations, without a request solely for company size.
+- **SC-009**: In controlled tests of each company-profile, annual and quarterly request,
+  work still running at 10 seconds after execution starts is timed out and local stopping
+  begins; its slot is not reused until the stop is confirmed. If confirmation is absent
+  2 seconds after expiry, a cleanup failure is reported and cleanup continues. An
+  independently ready result remains visible and late results are rejected.
 
 ## Assumptions
 

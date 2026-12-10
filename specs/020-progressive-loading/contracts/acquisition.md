@@ -49,7 +49,8 @@
   proof that the logged quote-summary HTTP 404 itself received no internal retry.
 - Do not automatically suppress statement, authorized price, or other-symbol work because
   the quote-summary component failed. Publish independently validated successes alongside
-  explicit component failures, subject to 021 issuer-corroboration requirements.
+  explicit component failures, subject to 021's confirmed issuer-association rules,
+  including the supported developer-confirmed reference path.
 - Within the same session and exact current context/generation, an unchanged rerun reuses
   the terminal component outcome, including a failed outcome, without another attempt.
   A deliberate retry or scoped refresh bypasses only the selected outcome and starts a new
@@ -62,7 +63,10 @@
   restriction. Demonstrate independently ready work can finish while one request is held. Prove supported
   timeout and concurrent-access behavior for the selected provider before enabling concurrency;
   a future wait timeout or cancelled running future is not evidence that the underlying
-  operation stopped. Do not claim a provider-wide or multi-process guarantee.
+  operation stopped. The profile, annual and quarterly company requests have the whole-request
+  deadline and local-stop requirements in [021 FR-017](../../021-company-evidence-reset/spec.md);
+  this does not change the separate history-download timeout. Do not claim a provider-wide or
+  multi-process guarantee.
 
 ## Investigating a documented Yahoo access arrangement
 

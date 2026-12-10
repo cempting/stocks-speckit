@@ -14,11 +14,12 @@ explicit review/identity-limited state.
 
 Automatically confirm when provider and trusted independent evidence agree on a
 regulator-issued issuer identifier or independently verified issuer-controlled domain and
-there is no conflict. If a successful provider identity response contains neither, a
+there is no conflict. After a successful provider identity response has been inspected, a
 developer may confirm an independent reference linking the exact verified listing and
-company, only without conflicting available evidence. A failed identity response is not
-proof that its fields are absent. Review must expose source, evidence, uncertainty and
-conflict, and cannot override conflict. Ticker, exchange, name and currency are insufficient.
+company, whether neither, one, or both provider identity fields are present, only without
+conflicting available evidence. A failed identity response is not proof that its fields
+are absent. Review must expose source, evidence, uncertainty and conflict, and cannot
+override conflict. Ticker, exchange, name and currency are insufficient.
 Persist and recheck decisions and provenance as specified by the data model. Check
 continuity and current evidence before reuse; no unsupported predecessor or successor
 period may be attributed. References are independent of the runtime provider and do not
@@ -49,6 +50,27 @@ Do not use the removed company permission workflow to gate retained identity che
   indeterminate failure, not a confirmed absence or reusable successful result.
 - Results must expose source, retrieval timestamp and a reason for failure, missing data,
   or uncertain attribution. No credentials or raw sensitive request details are shown.
+- For each profile, annual and quarterly operation, measure a 10-second whole-request
+  deadline from execution start using a monotonic clock, excluding time in the queue.
+  At expiry, report the component timeout, reject any late result and initiate stopping the
+  underlying local work. If termination is not confirmed within 2 additional seconds,
+  report a cleanup failure and continue cleanup. Do not release the active slot until
+  termination is confirmed, even after a cleanup failure. Preserve
+  independently ready outcomes, and allow targeted retry subject to the capacity bound.
+  Stopping local execution makes no claim that the remote provider stopped processing it.
+- Supervise each active company operation in a separately spawned worker process; count
+  process startup and response transfer within its execution budget. Keep a worker's slot
+  until its exit is confirmed and the process is reaped. Escalate from termination to forced
+  termination where supported; if stopping or reaping cannot be confirmed, surface the
+  failure and do not claim that capacity is free. Prevent launch, IPC or cleanup of one
+  worker from blocking the monitoring and publication of independently ready work.
+  Handle startup failure, full queue, broken/blocked IPC, large results, worker crash,
+  application shutdown and orphan prevention explicitly.
+- Worker processes isolate in-memory provider state, not necessarily provider-managed
+  disk caches. Prove concurrent safety of shared disk state or use a supported isolated
+  cache location and verify cleanup, before enabling concurrent company operations.
+  Workers make no Streamlit calls or session-state changes. Only the owning application
+  process validates context and generation and publishes/cache-controls outcomes.
 - Use the existing progressive-loading policy and mechanisms where available; prove actual
   bounded attempts, concurrency and timeout behavior at the acquisition boundary. Do not
   assert a cancellable network timeout merely from a caller-side future timeout. Until

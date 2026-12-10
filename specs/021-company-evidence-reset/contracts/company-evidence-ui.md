@@ -8,6 +8,11 @@
 - Show independent loading, available, partial, unavailable, identity-limited, and failure states
   for cash flow, business, moat and orders. Explain the affected category and next action.
   A ready category remains visible when another is delayed or fails.
+- When a profile, annual or quarterly request reaches its 10-second execution deadline,
+  identify the affected request as timed out and offer a targeted retry. Do not clear
+  independent results or imply that a remote provider has stopped processing the request.
+  If local stopping is not confirmed within 2 additional seconds, explicitly report the
+  cleanup failure; do not imply its capacity is available until the stop is confirmed.
 - Cash flow displays the sign interpretation, reported value, basis, period, source,
   retrieval time, and currency or explicit unknown-currency label. Failure or missing data
   means not assessed, never a zero or positive result. When one annual/quarterly request
@@ -35,10 +40,11 @@ request or convert data solely for this label.
 
 Automatically accept qualifying independent/provider matches. For missing, failed or
 conflicting evidence, show the selected listing, issuer, source references, evidence,
-reason and next action; never attach unsupported facts. Offer developer confirmation only
-under the exact-listing-reference and no-provider-identifier-or-website conditions in
-[acquisition](company-evidence-acquisition.md). Do not offer confirmation as a conflict
-override. Persist valid decisions and visibly require rechecking when they are invalidated.
+reason and next action; never attach unsupported facts. Offer developer confirmation after
+a successfully inspected provider response and an exact-listing reference under
+[acquisition](company-evidence-acquisition.md), whether provider identity fields are absent
+or present. Do not offer confirmation as a conflict override. Persist valid decisions and
+visibly require rechecking when they are invalidated.
 
 ## ETF preview
 

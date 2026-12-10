@@ -17,6 +17,9 @@ Do not treat AppTest's final snapshot as proof of browser-visible intermediate s
 `[P]` marks work that can run concurrently with other marked work in the same test/implementation
 block after its prerequisites; it does not waive dependencies or allow concurrent edits to the
 same file. Paths are relative to the repository root.
+Issuer matching, developer review and annual/quarterly partial outcomes follow
+[021](../021-company-evidence-reset/contracts/company-evidence-acquisition.md); no
+historical task marker establishes completion of those newer requirements.
 
 ## Phase 1: Setup
 
