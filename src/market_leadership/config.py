@@ -3,8 +3,15 @@ from dataclasses import dataclass, field
 
 from dotenv import load_dotenv
 
+from market_data.config import (
+    DEFAULT_CATALOG_MANIFEST,
+    DEFAULT_COMPANY_EVIDENCE_ROOT,
+    resolve_company_evidence_root,
+)
 from market_data.config import resolve_catalog_manifest as resolve_catalog_manifest
-from market_data.config import resolve_company_evidence_root
+
+DEFAULT_SNAPSHOT_DIR = "data/snapshots"
+DEFAULT_EXPERIMENTAL_CATALOG = "data/experimental-us-industry-catalog.json"
 
 
 @dataclass(frozen=True, slots=True)
@@ -17,13 +24,13 @@ class Settings:
     provider_priorities: tuple[tuple[str, int], ...]
     retry_limit: int
     massive_api_key_reference: str = "MASSIVE_API_KEY"
-    snapshot_dir: str = ".data/snapshots"
+    snapshot_dir: str = DEFAULT_SNAPSHOT_DIR
     stock_membership_catalog: str = ""
     fundamental_display_approval: str = ""
-    experimental_universe_catalog: str = ".data/experimental-us-industry-catalog.json"
-    catalog_manifest_path: str = ".data/catalog/CURRENT.json"
+    experimental_universe_catalog: str = DEFAULT_EXPERIMENTAL_CATALOG
+    catalog_manifest_path: str = DEFAULT_CATALOG_MANIFEST
     yahoo_classification_cache_path: str = ".cache/yahoo-classifications.json"
-    company_evidence_root: str = ".data/company-evidence"
+    company_evidence_root: str = DEFAULT_COMPANY_EVIDENCE_ROOT
     sec_edgar_user_agent: str = field(default="", repr=False)
 
 
@@ -45,11 +52,11 @@ def load_settings() -> Settings:
         provider_ids=("yfinance",),
         provider_priorities=(),
         retry_limit=retry_limit,
-        snapshot_dir=os.getenv("MARKET_LEADERSHIP_SNAPSHOT_DIR", ".data/snapshots"),
+        snapshot_dir=os.getenv("MARKET_LEADERSHIP_SNAPSHOT_DIR", DEFAULT_SNAPSHOT_DIR),
         stock_membership_catalog=os.getenv("STOCK_MEMBERSHIP_CATALOG", ""),
         fundamental_display_approval=os.getenv("FUNDAMENTAL_DISPLAY_APPROVAL", ""),
         experimental_universe_catalog=os.getenv(
-            "EXPERIMENTAL_UNIVERSE_CATALOG", ".data/experimental-us-industry-catalog.json"
+            "EXPERIMENTAL_UNIVERSE_CATALOG", DEFAULT_EXPERIMENTAL_CATALOG
         ),
         catalog_manifest_path=str(resolve_catalog_manifest()),
         yahoo_classification_cache_path=os.getenv(

@@ -13,6 +13,8 @@
   independent results or imply that a remote provider has stopped processing the request.
   If local stopping is not confirmed within 2 additional seconds, explicitly report the
   cleanup failure; do not imply its capacity is available until the stop is confirmed.
+- If all 8 waiting places remain occupied after obsolete queued work is removed, show the
+  affected request as busy and offer targeted retry without clearing independent results.
 - Cash flow displays the sign interpretation, reported value, basis, period, source,
   retrieval time, and currency or explicit unknown-currency label. Failure or missing data
   means not assessed, never a zero or positive result. When one annual/quarterly request
@@ -40,11 +42,23 @@ request or convert data solely for this label.
 
 Automatically accept qualifying independent/provider matches. For missing, failed or
 conflicting evidence, show the selected listing, issuer, source references, evidence,
-reason and next action; never attach unsupported facts. Offer developer confirmation after
+reason and next action; never attach unsupported facts. Let the developer enter a new
+independent reference or select an existing one in this screen, capturing the source,
+location, asserted exact listing/company relationship, relevant dates and supporting
+identifiers or verified domain when available. Do not fetch a reference automatically
+from an external source. Offer developer confirmation after
 a successfully inspected provider response and an exact-listing reference under
 [acquisition](company-evidence-acquisition.md), whether provider identity fields are absent
 or present. Do not offer confirmation as a conflict override. Persist valid decisions and
 visibly require rechecking when they are invalidated.
+
+## First-startup cutover status
+
+When automatic backup or cleanup fails or cannot safely identify or separate a file,
+show an actionable failure and indicate that the app will retry on a later startup.
+The new company-evidence workflow remains available without reading old financial data;
+do not hide price or identity safety failures. Do not imply cutover or backup succeeded.
+See the [cutover contract](cutover.md) for recovery and shared-data safeguards.
 
 ## ETF preview
 

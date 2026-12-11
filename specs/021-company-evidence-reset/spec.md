@@ -45,6 +45,12 @@ tasks with these clarifications before implementing either change.
 
 ### Session 2026-12-10
 
+- Q: If no independent company reference is already available, should the app try to find one automatically? → A: Use existing references or let the developer enter one; do not automatically fetch references.
+- Q: Where should you be able to enter an independent company reference when a listing needs identity review? → A: In the app's identity-review screen.
+- Q: If the automatic backup or cleanup fails at startup, what should remain usable? → A: Continue the new company-evidence workflow and report the failed cleanup.
+- Q: How should the backup and removal of old company files be initiated at cutover? → A: The app performs cutover automatically on first startup.
+- Q: What should happen to the old company-evidence and financial-score files when the replacement goes live? → A: Back up and remove old company-evidence and score files during cutover, preserving shared price-authority and valid identity records.
+- Q: Which operating systems must the company-data timeout and worker-cleanup checks pass on before the new workflow is considered ready? → A: macOS, Linux and Windows must all pass.
 - Q: How should the app confirm that a stock listing belongs to the right company before showing its company evidence? → A: Accept the match automatically when independently sourced identity evidence agrees; request review when evidence is missing or conflicts.
 - Q: What should happen when you specify an ETF to test as an industry representation? → A: Test in a temporary preview; keep the current mapping unchanged until the candidate is explicitly approved.
 - Q: What should the ETF preview show you to help decide whether the ETF represents the selected industry? → A: Show price and performance together with available ETF holdings, clearly identifying missing data.
@@ -59,6 +65,7 @@ tasks with these clarifications before implementing either change.
 - Q: How long may one company-data request run before the app stops it and reports a failure? → A: 10 seconds for the whole request after it starts.
 - Q: After a company-data request reaches its 10-second limit, how long should the app allow to confirm that its local work has stopped before reporting a cleanup failure? → A: 2 additional seconds; report the timeout and start stopping at 10 seconds, and retain the slot until the stop is confirmed.
 - Q: If the provider supplies a company identifier or website but it cannot be independently matched, should you still be able to confirm the company using an independent reference? → A: Yes, after successfully inspecting the provider response, when an independent reference links the exact verified listing and company and no available evidence conflicts.
+- Q: How many company-data requests may wait when both workers are busy, and what happens when the queue is full? → A: Up to 8 per application process; remove obsolete queued work first, otherwise show an explicit busy state and offer targeted retry.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -122,8 +129,9 @@ failed evidence; compare the displayed categories, source attribution, and state
    manual review. Missing or conflicting identity evidence requires review and prevents
    attribution.
 5. **Given** a match requires review, **When** the developer inspects the available evidence
-   and supplies or confirms an independent reference, **Then** the developer can confirm a
-   supported match; conflicts must be resolved before company facts are attached.
+   and enters or selects an independent reference in the app's identity-review screen,
+   **Then** the developer can confirm a supported match; conflicts must be resolved before
+   company facts are attached.
 6. **Given** a confirmed match, **When** the developer returns in another session, **Then**
    it is reused while the listing and supporting identity evidence remain valid; a change or
    conflict requires the match to be checked again.
@@ -214,6 +222,10 @@ confirm that the candidate is identifiable while the current mapping remains unc
   and unknown completeness must not be presented as complete coverage.
 - Source rights are not an application-level company-evidence approval workflow; this does
   not authorize bypassing access controls or provider usage limits.
+- If backup or safe separation of shared records fails, cutover must report the failure
+  and must not remove the affected legacy files. The new company-evidence workflow
+  remains available without reading old financial evidence; unrelated workflows retain
+  their existing safety checks.
 
 ## Requirements *(mandatory)*
 
@@ -244,7 +256,10 @@ confirm that the candidate is identifiable while the current mapping remains unc
   inspecting the provider identity response, a developer MAY confirm a match when an
   independent reference links the exact verified listing to the company, regardless of
   whether the provider supplies neither, one, or both identity fields. Available conflicting
-  evidence MUST be resolved before attribution.
+  evidence MUST be resolved before attribution. The app's identity-review screen MUST let
+  the developer enter or select the independent reference needed for review. The system
+  MUST use existing or developer-entered references and MUST NOT automatically fetch
+  references from an external source.
   Confirmed matches MUST persist across sessions and be reused only while their listing and
   supporting identity evidence remain valid; changes or conflicts MUST trigger rechecking.
   References MUST identify their independent source, asserted listing/company relationship,
@@ -261,7 +276,14 @@ confirm that the candidate is identifiable while the current mapping remains unc
   publication or hosting remains governed by the constitution.
 - **FR-011**: The transition MUST retire the existing company-evidence acquisition, data
   model, and permission-driven logic when no longer needed, and document treatment of
-  existing stored evidence and dependent contracts before cutover. It MUST NOT silently
+  existing stored evidence and dependent contracts before cutover. On the first app
+  startup after cutover, it MUST automatically back up and remove old company-evidence
+  and financial-score files, while preserving shared price-authority and valid identity
+  records. Repeated or concurrent startups MUST NOT repeat a completed operation or
+  corrupt an in-progress operation. A failed operation MUST be retried on a later startup.
+  The backup MUST support rollback; if backup or safe separation fails, the affected files
+  MUST NOT be removed and the failure MUST be reported while the new company-evidence
+  workflow remains available without reading old financial evidence. It MUST NOT silently
   reuse incompatible old evidence.
 - **FR-012**: The system MUST preserve unrelated price and ETF retrieval, price-source
   controls, charts, catalog and classification behavior, listing identity safeguards, and
@@ -296,10 +318,27 @@ confirm that the candidate is identifiable while the current mapping remains unc
   and continue cleanup. It MUST NOT reuse the execution slot until the stop is confirmed.
   A timeout of the waiting interface alone is not proof that the work stopped, and local
   termination does not claim that a remote provider stopped processing a request.
+- **FR-018**: The company-data queue MUST hold at most 8 waiting requests per application
+  process, separate from active requests. Before reporting a full queue, the system MUST
+  remove queued work made obsolete by its own session's changed context or generation.
+  If the queue is still full, the affected request MUST show an explicit busy state with
+  targeted retry; it MUST NOT displace valid work or silently retry.
 
 ### Key Entities
 
-- **Selected stock**: The verified listing and company whose evidence is currently requested.
+- **Selected stock**: The verified listing whose company evidence is currently requested;
+  the company is not considered matched until identity checks succeed.
+- **Company (issuer)**: The organization to which company evidence is attributed. A company
+  can have more than one listing; a name or ticker alone does not establish its identity.
+- **Instrument**: A cataloged security, such as a stock or ETF, identified separately from
+  its issuer and potentially having more than one listing.
+- **Listing**: An instrument's specific trading-venue record, identified separately from
+  the instrument and its issuer.
+- **Selected market-data provider**: The single runtime source for market-data requests;
+  it is used for profile, cash-flow, price and ETF data where available.
+- **Independent reference**: Existing or developer-entered evidence from a source
+  independent of the selected market-data provider, supporting the relationship between
+  an exact listing and its issuer. It is not itself a runtime market-data provider.
 - **Cash-flow evidence**: A dated reported figure, its measure, value, units or currency,
   source, and the indication it supports.
 - **Company context**: A source-attributed business, competitive-advantage, or orders/backlog
@@ -332,8 +371,9 @@ confirm that the candidate is identifiable while the current mapping remains unc
   conflicting identity evidence prompts review and prevents attribution until a supported
   match is confirmed and any conflicts resolved. Controlled developer-confirmation tests
   cover successful provider responses with neither, one, and both identity fields, failed
-  responses and conflicting evidence. Controlled tests demonstrate cross-session reuse and
-  rechecking after changes or conflicts.
+  responses and conflicting evidence, including entering or selecting a reference in the
+  app's review screen. Controlled tests demonstrate cross-session reuse and rechecking after
+  changes or conflicts, and that no external reference lookup is performed.
 - **SC-006**: In real-browser checks at 1440px desktop and 390px phone viewport widths, users
   can read and operate the affected evidence, identity-review and ETF-preview interfaces
   without clipping, page-wide horizontal scrolling or hover-only interactions.
@@ -349,7 +389,19 @@ confirm that the candidate is identifiable while the current mapping remains unc
   work still running at 10 seconds after execution starts is timed out and local stopping
   begins; its slot is not reused until the stop is confirmed. If confirmation is absent
   2 seconds after expiry, a cleanup failure is reported and cleanup continues. An
-  independently ready result remains visible and late results are rejected.
+  independently ready result remains visible and late results are rejected. These
+  timeout and local-worker cleanup checks MUST pass on macOS, Linux and Windows before
+  the new company-data workflow is considered ready.
+- **SC-010**: Controlled queue tests fill the 8 waiting places with active requests
+  separate, demonstrate that obsolete queued work is removed before rejecting new work,
+  and verify that a still-full queue reports busy with targeted retry without displacing
+  valid work or making an automatic retry.
+- **SC-011**: Controlled cutover tests demonstrate first-startup backup and removal of
+  old company-evidence and score files, restoration from backup, preservation of shared
+  price-authority and valid identity records, and safe repeated and concurrent startups.
+  When backup or separation fails, tests verify that affected files remain, the failure is
+  reported, the new company-evidence workflow remains available without old financial
+  evidence, and a later startup retries the incomplete operation.
 
 ## Assumptions
 
@@ -364,5 +416,5 @@ confirm that the candidate is identifiable while the current mapping remains unc
   when no eligible observation is already available. Other non-score list columns remain
   unchanged. The unavailable Total Score column is a deliberate placeholder until a later
   approved redesign.
-- The implementation plan will define migration, retirement, and safe handling of prior
-  evidence without assuming that specification changes have altered running behavior.
+- The implementation plan will define backup, retirement, safe removal and rollback for
+  prior evidence without assuming that specification changes have altered running behavior.

@@ -7,7 +7,7 @@
 ## Common Inputs and Results
 
 `--manifest PATH` selects the store entry (`CURRENT.json`); otherwise use
-`MARKET_CATALOG_MANIFEST_PATH`, then `.data/catalog/CURRENT.json`.
+`MARKET_CATALOG_MANIFEST_PATH`, then `data/catalog-us-etf-clusters/CURRENT.json`.
 No database/independent stock-catalog/default instrument fallback.
 Node commands require exact `--region`, `--classification`, `--classification-version`.
 Review uses explicit `--as-of`; publication periods use explicit `--effective-from`/optional

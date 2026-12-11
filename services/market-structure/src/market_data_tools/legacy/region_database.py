@@ -30,7 +30,7 @@ from market_data.domain.local_etf_evidence import (
     validate_review,
 )
 
-DEFAULT_DATABASE_PATH = Path(".data/market-universe.sqlite")
+DEFAULT_DATABASE_PATH = Path("data/market-universe.sqlite")
 SCHEMA_VERSION = 3
 _LOGGER = logging.getLogger(__name__)
 

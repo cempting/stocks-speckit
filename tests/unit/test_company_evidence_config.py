@@ -13,7 +13,7 @@ def test_company_evidence_settings_are_additive_and_have_safe_defaults(
 
     settings = load_settings()
 
-    assert settings.company_evidence_root == ".data/company-evidence"
+    assert settings.company_evidence_root == "data/company-evidence"
     assert settings.sec_edgar_user_agent == ""
     assert settings.default_provider == "yfinance"
     assert settings.provider_ids == ("yfinance",)

@@ -1,5 +1,6 @@
 import json
 import os
+from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -21,6 +22,163 @@ def _catalog_manifest(catalog_release: Path, tmp_path: Path) -> Path:
         tmp_path / "catalog-v2",
         membership_fixture(deep_levels=4),
     )
+
+
+def _mock_answers(monkeypatch: pytest.MonkeyPatch, answers: Iterator[str]) -> None:
+    def answer(_prompt: str) -> str:
+        return next(answers)
+
+    monkeypatch.setattr("builtins.input", answer)
+
+
+def test_guided_price_review_records_explicit_approval(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "evidence"
+    answers = iter([
+        "Synthetic publisher", "https://publisher.example/terms", "reviewed coverage",
+        "test authority", "2026-01-02", "", "review evidence", "daily-history",
+        "data.example, second.example", "yes",
+    ])
+    _mock_answers(monkeypatch, answers)
+    assert main(["review-price-interactive", "--evidence-root", str(root)]) == 0
+    output = capsys.readouterr().out
+    assert str(root) in output
+    record = CompanyEvidenceFiles(root).load_source_assessment("yfinance", role="price")
+    assert record.status == "approved"
+    assert set(record.allowed_uses) == {
+        "collection", "normalized_retention", "display", "derived_use"
+    }
+    assert record.review_reference == "review evidence"
+    assert record.allowed_hosts == ("data.example", "second.example")
+
+
+def test_guided_price_review_decline_leaves_store_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "evidence"
+    answers = iter([
+        "Synthetic publisher", "https://publisher.example/terms", "reviewed coverage",
+        "test authority", "2026-01-02", "", "review evidence", "daily-history",
+        "data.example", "no",
+    ])
+    _mock_answers(monkeypatch, answers)
+    assert main(["review-price-interactive", "--evidence-root", str(root)]) == 0
+    assert "not recorded" in capsys.readouterr().out
+    assert not root.exists()
+
+
+def test_guided_price_review_authorizes_discovery_price_context(
+    tmp_path: Path, catalog_release: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from market_leadership.application.request_market_data import PriceRequestAuthority
+
+    root = tmp_path / "evidence"
+    answers = iter([
+        "Synthetic publisher", "https://publisher.example/terms", "reviewed coverage",
+        "test authority", "2026-01-02", "", "review evidence", "daily-history",
+        "data.example", "yes",
+    ])
+    _mock_answers(monkeypatch, answers)
+    assert main(["review-price-interactive", "--evidence-root", str(root)]) == 0
+    capsys.readouterr()
+
+    entry = publish_entry(catalog_release)
+    snapshot = CatalogReader().read(entry)
+    authority = PriceRequestAuthority(
+        entry, CompanyEvidenceFiles(root),
+        utcnow=lambda: datetime(2026, 10, 23, 12, 0, tzinfo=UTC),
+    )
+    contexts = authority.contexts_for(
+        snapshot, provider_id="yfinance", symbols=("TEST_ETF",), as_of=date(2026, 10, 23)
+    )
+    assert len(contexts) == 1
+    assert set(contexts[0].intended_uses) == {
+        "collection", "normalized_retention", "display", "derived_use"
+    }
+
+
+def test_guided_price_review_eof_does_not_create_assessment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "evidence"
+
+    def interrupted(_prompt: str) -> str:
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", interrupted)
+    assert main(["review-price-interactive", "--evidence-root", str(root)]) == 2
+    assert "cancelled" in capsys.readouterr().err
+    assert not root.exists()
+
+
+def test_guided_price_review_updates_existing_revision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "evidence"
+    assert main(_price_review_args(root)) == 0
+    old_revision = json.loads(capsys.readouterr().out)["result"]["revision"]
+    answers = iter([
+        "Synthetic publisher", "https://publisher.example/terms", "updated coverage",
+        "test authority", "2026-01-02", "", "new review evidence", "daily-history",
+        "data.example", "yes",
+    ])
+    _mock_answers(monkeypatch, answers)
+    assert main(["review-price-interactive", "--evidence-root", str(root)]) == 0
+    assert old_revision in capsys.readouterr().out
+    record = CompanyEvidenceFiles(root).load_source_assessment("yfinance", role="price")
+    assert record.fingerprint != old_revision
+    assert record.review_reference == "new review evidence"
+
+
+def test_guided_price_review_rejects_concurrent_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "evidence"
+    assert main(_price_review_args(root)) == 0
+    old_revision = json.loads(capsys.readouterr().out)["result"]["revision"]
+    answers = iter([
+        "Synthetic publisher", "https://publisher.example/terms", "updated coverage",
+        "test authority", "2026-01-02", "", "new review evidence", "daily-history",
+        "data.example",
+    ])
+
+    def answer(prompt: str) -> str:
+        if prompt.startswith("Confirm"):
+            assert main(_price_review_args(
+                root, status="revoked", permissions=(), expected_revision=old_revision
+            )) == 0
+            return "yes"
+        return next(answers)
+
+    monkeypatch.setattr("builtins.input", answer)
+    assert main(["review-price-interactive", "--evidence-root", str(root)]) == 2
+    assert "revision changed" in capsys.readouterr().err
+    record = CompanyEvidenceFiles(root).load_source_assessment("yfinance", role="price")
+    assert record.status == "revoked"
+
+
+def test_guided_price_review_rejects_expired_or_future_reviews(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "evidence"
+    answers = iter([
+        "Synthetic publisher", "https://publisher.example/terms", "coverage", "authority",
+        "2099-01-01", "", "evidence", "daily-history", "data.example",
+    ])
+    _mock_answers(monkeypatch, answers)
+    assert main(["review-price-interactive", "--evidence-root", str(root)]) == 2
+    assert "future" in capsys.readouterr().err
+    assert not root.exists()
+    answers = iter([
+        "Synthetic publisher", "https://publisher.example/terms", "coverage", "authority",
+        "2000-01-01", "2001-01-01", "evidence", "daily-history", "data.example",
+    ])
+    _mock_answers(monkeypatch, answers)
+    assert main(["review-price-interactive", "--evidence-root", str(root)]) == 2
+    assert "expired" in capsys.readouterr().err
+    assert not root.exists()
 
 
 def test_review_source_records_scoped_review_without_fetching_urls(

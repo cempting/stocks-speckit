@@ -9,7 +9,9 @@
 A release manifest registers physical artifacts, reviewed evidence-source metadata, regional
 classification/coverage, and optional research descriptors. A small `CURRENT.json` entry contains
 only the chosen release manifest path and checksum; it is not a second source register.
-`MARKET_CATALOG_MANIFEST_PATH` selects this entry, defaulting to `.data/catalog/CURRENT.json`.
+`MARKET_CATALOG_MANIFEST_PATH` selects this entry; the current default is
+`data/catalog-us-etf-clusters/CURRENT.json` (the original `.data/catalog/CURRENT.json`
+default is historical).
 There is no catalog SQLite, DuckDB, Parquet, index service, or alternate JSON membership authority.
 
 **Alternatives considered**: YAML adds a runtime dependency and additional coercion semantics.

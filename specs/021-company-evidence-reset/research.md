@@ -68,8 +68,16 @@ The implementation must supervise startup, result transfer and shutdown without 
 other deadlines, handle blocked/broken IPC, large payloads, worker crashes and cleanup,
 and define ownership for process/session shutdown and orphan prevention. Verify these
 properties at the actual adapter boundary, including the 10-second budget from execution
-start, on supported deployment platforms. A stopped local worker or a controlled test does
-not prove remote cancellation, provider rate-limit compliance, or live-provider behavior.
+start, on macOS, Linux and Windows before the company workflow is considered ready.
+The local synthetic cookie-cache isolation check in [quickstart](quickstart.md) shows that
+the public cache-location setter can separate two spawned macOS workers; it does not prove
+the application's adapter, cleanup, concurrency or Windows/Linux behavior. The existing
+shared evidence and catalog stores use Unix-specific `fcntl` locks; Windows startup,
+locking and any required compatible replacement must be established without weakening
+shared authority or data safety. No Linux or Windows acceptance has been recorded.
+A stopped local
+worker or a controlled test does not prove remote cancellation, provider rate-limit
+compliance, or live-provider behavior.
 
 **Alternatives considered**: A timed wait on a future or cancellation of a running thread
 does not stop its underlying getter. Individual transport timeouts do not bound an entire
@@ -103,15 +111,19 @@ automatic match when an independent reference and provider evidence agree on a r
 identifier or independently verified issuer-controlled domain without conflict. After a
 successful provider identity response has been inspected, allow developer confirmation of
 an independent reference identifying the exact listing and company whether provider identity
-fields are absent or present; conflicts must first be resolved.
-Persist decisions and supporting provenance, rechecking on changes or conflicts. Remove
-per-source company-evidence approval/permission checks and preserve shared price authority.
+fields are absent or present; conflicts must first be resolved. The app review screen
+allows entry or selection of existing independent references; do not automatically fetch
+references from external sources. Persist decisions and supporting provenance, rechecking
+on changes or conflicts. Remove per-source company-evidence approval/permission checks
+and preserve shared price authority.
 
 **Rationale**: Ticker, exchange or name alone cannot establish issuer continuity
 ([012 FR-002](../012-stock-industry-memberships/spec.md)). The existing file-backed
 binding store already supplies revision-checked identity persistence; the present
-`verify_company_association` unconditionally requires provider corroboration and must
-change. References must be independently sourced from the runtime provider and identify
+`verify_company_association` unconditionally requires provider corroboration; implement
+the new confirmation path without weakening shared listing and price behavior or assuming
+that legacy bindings meet the new provenance rules. References must be independently
+sourced from the runtime provider and identify
 their origin and evidence; operator-supplied reference records avoid a new runtime
 market-data provider. Automated matching applies when a suitable reference is already
 available; lack of one is an explicit review state, not an assurance of zero manual work.
@@ -186,17 +198,42 @@ success would misrepresent evidence.
 
 ## Cutover and old data
 
-**Decision**: Switch readers and tests to a new evidence contract, isolate shared price and
-identity dependencies, then retire only unreachable company-specific models, loaders,
-source administration, score computation, and obsolete UI. Keep old data files on disk
-without reading them; document backup, rollback and opt-in scoped cleanup.
+**Decision**: Switch readers and tests to the new evidence contract and isolate shared
+price and identity dependencies. On first startup of the cutover release, automatically
+back up and remove only inventoried legacy company-only files, with a durable recovery
+journal. Keep shared price assessments, catalog records, valid issuer bindings and price
+caches intact. If backup, ownership, safe separation or removal cannot be established,
+retain affected files, report failure and retry on a later startup; the new workflow
+continues without reading legacy financial evidence. Restore is an explicit documented
+rollback, not an automatic overwrite of newer shared records.
 
-**Rationale**: The existing loader both checks company permissions and persists financial
-snapshots (`src/market_leadership/application/load_company_evidence.py`), while the shared
-store also contains price source assessments. Old snapshots and scores do not meet the
-replacement contract. Automatic deletion would risk user data and shared price authority.
+**Rationale and existing boundaries**: At research time the evidence root defaulted to
+`.data/company-evidence`; it now defaults to `data/company-evidence`, without automatic
+migration. A configured evidence root contains shared `price-sources/` and `bindings/` alongside
+company assessment and snapshot categories. Existing evidence writes use `fcntl.flock`
+and atomic file operations, not a cross-platform, multi-file cutover transaction.
+Scorecard and fundamentals Streamlit caches are in-process, not durable files to delete;
+other price and snapshot stores must not be presumed to be company-score files. Existing
+company snapshots do not meet the replacement contract. The user explicitly selected
+automatic backup/removal, superseding the earlier retain-and-opt-in-cleanup plan.
 
-**Alternatives considered**: Reusing legacy snapshots silently would preserve incompatible
-provenance and old scoring. Deleting the whole evidence root would risk price rights,
-issuer association records and user-managed files. Indefinitely retaining obsolete runtime
-branches would leave the permission-driven system in place.
+The cutover must inventory concrete configured roots, formats, ownership and any mixed
+records before designing the exact manifest. An isolated backup with relative paths and
+content hashes is written and verified before deleting any corresponding source file.
+Use a persistent journal with durable per-file progress, replayable recovery and
+completion, explicit conflict detection, and path-containment/symlink safeguards.
+Coordinate with all cooperating legacy and new writers using an interoperable,
+cross-process lock; do not assume the existing Unix-only `fcntl` lock works on Windows.
+If exclusive safe access or ownership cannot be established, leave those files in place
+and report the limitation instead of deleting a whole root or unrelated files. Handle
+process termination, partial removal, retry and rollback without overwriting newer
+shared records. Prove these properties with temporary stores and cross-platform tests
+before enabling automatic removal. Exact existing file categories and candidate paths
+must be re-inventoried against the actual installation; no filesystem deletion is
+performed by this plan.
+
+**Alternatives considered**: Leaving all legacy files indefinitely would not meet the
+requested automatic cutover. Reusing them as new evidence would preserve incompatible
+provenance and scoring. Deleting the whole evidence or price-cache root would risk shared
+authority and user-managed data. Relying on a process-local lock, a caller-side timeout,
+or one atomic rename as a multi-file transaction would not establish safe recovery.

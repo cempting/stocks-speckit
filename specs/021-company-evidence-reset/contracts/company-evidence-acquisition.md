@@ -23,7 +23,10 @@ override conflict. Ticker, exchange, name and currency are insufficient.
 Persist and recheck decisions and provenance as specified by the data model. Check
 continuity and current evidence before reuse; no unsupported predecessor or successor
 period may be attributed. References are independent of the runtime provider and do not
-constitute a new runtime market-data provider.
+constitute a new runtime market-data provider. Select an existing reference or enter one
+in the app's review screen; do not automatically fetch independent references from an
+external source. A missing reference produces an identity-limited result, not an
+unverified match.
 
 Company-evidence acquisition and reuse have no source-rights assessment, approval, role,
 or permissions gate. This is separate from unchanged price-source authorization, operating
@@ -71,12 +74,19 @@ Do not use the removed company permission workflow to gate retained identity che
   cache location and verify cleanup, before enabling concurrent company operations.
   Workers make no Streamlit calls or session-state changes. Only the owning application
   process validates context and generation and publishes/cache-controls outcomes.
+- Before the new workflow is considered ready, the actual profile, annual and quarterly
+  deadline and local-worker cleanup acceptance checks must pass on macOS, Linux and
+  Windows. A macOS-only feasibility check is not cross-platform acceptance.
 - Use the existing progressive-loading policy and mechanisms where available; prove actual
   bounded attempts, concurrency and timeout behavior at the acquisition boundary. Do not
   assert a cancellable network timeout merely from a caller-side future timeout. Until
   integration is implemented, its existing partial status is not a passing acceptance result.
 - Enforce at most one concurrent yfinance history download and two active application-controlled
-  company-evidence requests with a bounded process-local queue, as in 020. Within the same
+  company-evidence requests with a process-local queue of at most 8 waiting requests, as in
+  020. On admission, remove work already obsolete for its own session's context/generation
+  before deciding that the queue is full; never displace valid work from any session. If
+  still full, return an explicit busy outcome with targeted retry, not an automatic retry or
+  successful cache entry. Within the same
   session and exact context/generation, retain a terminal failed outcome without another
   attempt on ordinary rerun. Targeted retry or refresh creates a new component generation;
   a changed context invalidates affected outcomes. This state is not a successful cache entry

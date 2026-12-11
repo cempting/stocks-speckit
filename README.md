@@ -92,6 +92,10 @@ yfinance on page load and refresh;
 the provider needs no API key. The first run may therefore require an internet
 connection. Stop the app with Ctrl-C in the terminal.
 
+If Discovery reports a missing reviewed price-source assessment, a trusted operator can
+use the guided command in the [price review instructions](specs/019-detail-score-reading/quickstart.md#recording-reviewed-price-permissions).
+The command records a review; it does not determine or grant provider rights.
+
 Sector performance and Industry momentum add `1 day` before `1 week`; all six horizons are
 independently available. Daily returns use exact consecutive completed US trading sessions,
 never a calendar-day offset or older available pair. The selected basis applies without
@@ -140,7 +144,17 @@ cache (defaults to the same location). `MARKET_DATA_RETRY_LIMIT` defaults to `2`
 `.cache/yahoo-classifications.json`). These paths are local runtime data, not catalog
 authority.
 
-Do not commit `.env`, credentials, published/private data, or caches. yfinance is
+The published catalog is the tracked `data/catalog-us-etf-clusters/` release. Local company
+evidence defaults to `data/company-evidence/`, snapshots to `data/snapshots/`, and the legacy
+SQLite database to `data/market-universe.sqlite`; these local paths are Git-ignored. Existing
+environment-variable and CLI path overrides still take precedence. No files are automatically
+moved from the former `.data/` location: if older data is needed, stop the app, back it up and
+explicitly migrate or configure the appropriate store after verifying its contents. Removed
+data cannot be restored by changing the default; a missing price review must be re-established
+through the reviewed price-permission procedure.
+
+Do not commit `.env`, credentials, private data, local stores, or caches. Follow the
+catalog publication procedure for reviewed release artifacts. yfinance is
 the current runtime market-data provider and needs no key. The Massive adapter is
 not enabled by the current app configuration.
 

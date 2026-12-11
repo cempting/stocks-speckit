@@ -11,8 +11,9 @@ representation roles. A local cross-file check found 65 hierarchy rows, 86 uniqu
 provider symbols, and 98 mappings (47 sector, 28 industry, 23 sub-industry); every current mapping
 reference resolved to a supplied node and listing. The data contains two active-looking custom
 scopes (`MY_TAXONOMY` and `MY_THEMES`), uses `source-1` in every file, and has no populated
-`CandidateReviewId` values. It includes no manifest, audit, benchmark, or stock artifact. The
-current default `.data/catalog/CURRENT.json` is absent in this checkout. Valid references and
+`CandidateReviewId` values. It includes no manifest, audit, benchmark, or stock artifact. At
+research time the then-default `.data/catalog/CURRENT.json` was absent; the current default is
+`data/catalog-us-etf-clusters/CURRENT.json`. Valid references and
 nonempty evidence fields do not establish that sources, suitability, or approvals exist.
 
 The implemented release-v2 schema already has custom classification metadata and the

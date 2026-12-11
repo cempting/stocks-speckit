@@ -30,8 +30,9 @@ Preserve the current app navigation and never infer stock membership or benchmar
 dependencies. No dependency or provider additions.
 
 **Storage**: Manifest-managed catalog releases and CSV/JSONL artifacts. The app reads
-`MARKET_CATALOG_MANIFEST_PATH` or `.data/catalog/CURRENT.json`; the latter is absent in this
-checkout. The `docs/markets/US/` files are not auto-discovered or read directly at runtime.
+`MARKET_CATALOG_MANIFEST_PATH` or the current default
+`data/catalog-us-etf-clusters/CURRENT.json`. The `docs/markets/US/` files are not
+auto-discovered or read directly at runtime.
 
 **Testing**: pytest, Streamlit AppTest, Ruff, strict Pyright, and an opt-in live yFinance check
 guarded by `RUN_LIVE_MARKET_DATA=1`. Default tests use synthetic releases and injected providers.

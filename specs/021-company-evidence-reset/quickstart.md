@@ -42,8 +42,9 @@ changes uncommitted. This describes existing code, not completed reset behavior.
   `src/market_leadership/application/load_stock_history.py` use price authority. Preserve
   price assessments, exact listing/issuer continuity, and their administration and cache
   checks while retiring company-only financial/research permissions and snapshots.
-- **Stored files and schemas**: `COMPANY_EVIDENCE_ROOT` defaults to
-  `.data/company-evidence`; `sources/`, `price-sources/`, and `bindings/` have hashed
+- **Stored files and schemas**: At this inventory the default was `.data/company-evidence`;
+  `COMPANY_EVIDENCE_ROOT` now defaults to `data/company-evidence`. No old data is automatically
+  migrated. `sources/`, `price-sources/`, and `bindings/` have hashed
   identities and revision pointers, while `entries/`, `snapshots/`, and `locks/` hold
   snapshot references, immutable evidence and writer locks. Formats are
   `company-source-assessments-1`, `company-issuer-bindings-1`,
@@ -107,6 +108,62 @@ concurrent company requests are enabled; do not treat a waiting future's timeout
 of cancellation. T016 provides profile, annual and quarterly getter entry points for the
 T019 foundation gate; story tasks later map the returned evidence.
 
+### Foundation progress
+
+The queue policy is 8 waiting requests per process, with active requests counted
+separately. Admission removes obsolete queued work first; if still full, the affected
+request is busy and can be retried explicitly.
+
+The shared-binding preservation tests in
+`tests/integration/test_company_evidence_reset_authority.py` cover duplicate active
+bindings, concurrent revision-checked writes and a price assessment without company
+approval. These tests cover only part of T008; they do not establish replacement
+acquisition or complete the foundation. The new authority tests, price-request-context
+tests and stock-membership integration tests passed together (**31 passed**, one
+deprecation warning).
+
+Shared-binding unit checks in `tests/unit/test_company_evidence_reset_identity.py`
+also cover matching identifiers, conflicting or missing provider evidence, listing-bound
+identifiers, nullable company IDs and binding-date validation. Together with the authority
+preservation tests, these checks passed (**12 passed**). They exercise the existing shared
+binding, not the new independent-reference workflow: T005 and T008 remain open.
+
+Additional offline checks exercise the existing price request service and persistent cache:
+revoking price authority blocks both a new request and a cache hit, while restoring the
+previous approval permits reuse of the unchanged cached price. A controlled two-thread test
+also checks that separate yfinance provider instances serialize history downloads.
+Two spawned processes using yfinance's `set_tz_cache_location` wrote and read separate
+synthetic cookie caches on macOS arm64 with Python 3.12.15 and yfinance 0.2.66.
+This tests the library's isolation mechanism, **not** the unimplemented application worker,
+its startup deadline, cache cleanup or another platform. It does not satisfy the concurrent
+company-execution gate. The foundation, authority, shared-identity and price-context tests
+passed together (**34 passed**, four dependency deprecation warnings); Ruff passed.
+T007 and T008 remain open.
+
+The standalone request/result model in
+`packages/market-data/src/market_data/domain/company_evidence_reset.py` now represents
+the selected context, independent category states, component generations and separate
+execution/slot state. Its focused tests first produced eight behavioral failures against
+a runnable permissive model; an additional boundary test failed when a result at exactly
+10 seconds was accepted. These checks cover model invariants and deadline fencing only:
+the model is not yet wired to acquisition, worker supervision or the UI, and does not
+prove that a process is stopped or reaped. T005-T009 and the actual-adapter and
+three-platform gates remain open.
+
+Independent-reference and issuer-decision records now retain provenance, fingerprints,
+nullable company identifiers and effective periods. A catalog-backed review function
+checks listing and reference context before calling its injected provider lookup; it
+supports automatic matching and conflict-safe manual review. Before implementation,
+three record-invariant tests and six review-behavior cases failed against runnable
+permissive interfaces. A further review-method test exposed three cases where an explicit
+manual confirmation was incorrectly recorded as automatic. The record, review,
+shared-domain and price-authority checks subsequently passed together (**64 passed**,
+four dependency deprecation warnings);
+Ruff and targeted Pyright passed. This is not a complete identity workflow: the function
+is not yet wired to actual supervised acquisition, persistence, revalidation, statement
+attachment or the in-app review screen. T005, T006 and T012-T014 remain open; the callback
+must not be used to bypass the worker/deadline gate.
+
 ## Deterministic automated checks
 
 Add focused offline tests for the contracts in [the data model](data-model.md),
@@ -154,7 +211,8 @@ Prove at least:
    confirmation after successful provider responses with neither, one, or both identity
    fields, rejected conflict overrides, cross-session persistence, changed evidence,
    duplicate decisions and revision-checked writes. Verify no reference obtained solely
-   from the provider or ticker/name can establish a match.
+   from the provider or ticker/name can establish a match. Enter and select references
+   through the in-app review screen and assert no automatic external-reference lookup.
 7. Test a mapped and unmapped industry, resolved ETF and unverified candidate, price and
    authorization failure, holdings with weights, established matches and nonmatches,
    unknown identities/coverage, ambiguous emptiness, targeted retry and stale generations.
@@ -177,8 +235,21 @@ Prove at least:
     failure and escalation, queue saturation, worker startup, broken/blocked IPC, shared
     provider-managed disk state and cleanup at shutdown; report any inability to stop work
     explicitly. Include worker startup and response transfer in the execution budget.
-    Validate supported platforms and orphan prevention. A controlled test does not establish
-    a remote provider guarantee.
+    Run the deadline and cleanup checks on macOS, Linux and Windows; record OS, Python,
+    provider version and results separately. Validate orphan prevention. A controlled test
+    does not establish a remote provider guarantee.
+11. Fill the process-local queue to its 8-waiting-request limit with active requests counted
+    separately. Confirm admission removes work obsolete for its own session before reporting
+    full; otherwise show a busy state and targeted retry without evicting valid work,
+    automatically retrying, or caching the busy outcome as success.
+12. With isolated temporary stores only, exercise first-startup inventory, verified backup
+    and removal, repeated and concurrent startup, interruption, recovery and safe rollback.
+    Confirm shared price authority, valid identity records, catalog and price caches stay
+    intact. Verify unknown/mixed files, symlinks, changed inputs and incompatible writers
+    are not deleted. Test backup/separation/removal failure, visible error, later-startup
+    retry and continued new evidence without old financial data. Follow the
+    [cutover contract](contracts/cutover.md); run cross-platform filesystem/coordination
+    checks on macOS, Linux and Windows before enabling automatic removal.
 
 Run the repository's existing relevant price, catalog, identity and UI regression suites
 as identified during implementation. A passing new suite is not evidence that these other
@@ -209,6 +280,13 @@ browser rendering.
 ## Publication and migration
 
 Before hosting or publishing, review and document applicable provider terms and rights.
-Keep old evidence files and shared price/identity authority intact during cutover; verify
-that old company records cannot supply the new evidence or scores. Document backup,
-rollback and any optional individually scoped cleanup before an operator takes action.
+First startup automatically backs up and removes identified company-only legacy files
+after verifying backup and safe separation. It never removes shared price/identity data
+or reads old financial evidence as a new result. If backup, ownership, coordination or
+separation cannot be established, leave affected files intact, report the failure and
+retry on a later startup; the new workflow remains available with its identity checks.
+Before shipping, document the actual configured roots and exact eligible paths, backup
+location, version impact, crash recovery and safe rollback; do not infer them from this
+guide. Verify backup restoration and failure handling with isolated fixtures, not the
+user's live data. The [cutover contract](contracts/cutover.md) specifies the required
+scope and safeguards.

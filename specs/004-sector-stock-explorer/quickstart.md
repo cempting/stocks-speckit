@@ -16,7 +16,7 @@
   represent exchange-listing candidates; S&P/Russell files are overlapping index lists, not
   complete additional exchanges. Do not assume coverage or rights have been approved. Live
   refresh stays disabled until the application's provider passes review.
-- The default local database lives under `.data/`, which is ignored by git. No
+- The current default local database lives under `data/`, where local databases are ignored by git. No
   `STOCK_MEMBERSHIP_CATALOG` environment variable is required.
 
 ## Initialize and populate the database

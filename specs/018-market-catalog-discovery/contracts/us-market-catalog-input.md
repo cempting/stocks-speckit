@@ -3,7 +3,8 @@
 ## Authority and release format
 
 `docs/markets/US/` is an authoring location, not a runtime catalog path. Discovery reads the
-active entry selected by `MARKET_CATALOG_MANIFEST_PATH` (default `.data/catalog/CURRENT.json`)
+active entry selected by `MARKET_CATALOG_MANIFEST_PATH` (default
+`data/catalog-us-etf-clusters/CURRENT.json`)
 through the existing `CatalogReader`. Do not scan directories, read candidate CSVs directly from
 the UI, or activate a release as a side effect of reading it.
 

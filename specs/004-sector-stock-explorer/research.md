@@ -142,8 +142,9 @@ a complete, effective-dated, app-authorized US membership feed.
 - The existing root application has two Streamlit tabs and uses yfinance for live Discovery.
 - The sector/industry discovery workflow currently loads representation history; it does not load
   every member-stock history or render the progressive stock tape.
-- There is no existing SQL database or SQLAlchemy dependency in the application. SQLite is
-  available through the Python standard library, and `.data/` is already ignored by git.
+- At research time there was no existing SQL database or SQLAlchemy dependency. SQLite is
+  available through the Python standard library. The current local-data root is `data/`, with
+  local stores ignored by Git; the former `.data/` location is historical.
 - The existing live membership catalog has stable instrument IDs, effective dates, source
   metadata, and explicit live-access validation. Its reviewed records can seed the database; it
   should no longer be a mandatory runtime JSON path.

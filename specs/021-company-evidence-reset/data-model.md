@@ -24,7 +24,9 @@ The source must be independent of the selected runtime provider; record why it i
 authoritative for the asserted facts (for example regulator, exchange, or verified issuer
 publication). A URL, ticker, exchange, or name by itself does not establish a trusted
 reference or company-controlled domain. Operator-supplied or previously imported reference
-records are permitted; this design does not add a runtime market-data provider.
+records are permitted and can be entered or selected in the app's review screen.
+The app does not fetch references automatically from external sources; this design does
+not add a runtime market-data provider.
 
 A match decision binds exact instrument, listing, provider and symbol, catalog identity
 and dated issuer continuity to reference and provider evidence fingerprints, decision method
@@ -75,6 +77,12 @@ execution failure if confirmation is still absent 2 seconds after expiry; cleanu
 and the slot is not free capacity. Retry creates a new component generation and is subject
 to the same queue and capacity limits; it does not erase unrelated results.
 These transient execution records are not a successful cache entry or durable evidence.
+At most 8 requests wait in the process-local queue, excluding active work. Admission first
+removes work obsolete for its own session/context/generation; it never evicts valid work.
+If all waiting places remain occupied, the request has an explicit busy outcome with
+targeted retry rather than an automatic retry or a successful cached result. Represent busy
+as a specific `failed` reason, retained for the exact session context and generation until
+targeted retry or context change; it is not a provider attempt.
 
 ## Cash-flow evidence
 
@@ -139,9 +147,31 @@ snapshots, research claims, permission decisions, or prior score caches into thi
 Failure, ambiguous empty results, and identity-limited results are not reusable successes.
 Same-session terminal failures are retained separately for the exact generation until
 explicit retry or context change, as required by 020; they are not durable negative caches.
-No new durable company-evidence store or automatic deletion of existing files is planned.
+No new durable company-evidence store is planned.
 
 Existing price-source assessments, catalog records, listing/issuer bindings required for
-identity, and price caches stay authoritative and intact. Legacy company-only files remain
-on disk but are no longer read by the replacement; the cutover guide must identify them and
-provide an opt-in, individually scoped operator cleanup after backup and explicit approval.
+identity, and price caches stay authoritative and intact. On the first app startup of the
+cutover release, automatically back up and remove only identified legacy company-only
+files; old financial evidence must never be read as a replacement result. In-process
+legacy caches expire with the old process and are not assumed to be durable files.
+
+## Cutover backup and recovery
+
+A versioned cutover record identifies the configured source root, an isolated backup,
+format version and operation status. Each inventoried candidate records a contained
+relative source path, its verified ownership/classification, source fingerprint and
+revision, backup path and digest, and its individual backup/removal progress. Never mark
+an unknown, mixed, shared, symlink-escaped or changed file as safe to remove. A durable
+manifest and journal permit a restart to distinguish completed work from interrupted
+backup or removal and to retry incomplete work without repeating a completed cutover.
+
+Transitions are `pending` -> `backing_up` -> `backup_verified` -> `removing` ->
+`complete`; a failure records an actionable reason and retains or restores affected
+files without overwriting conflicting newer data. If a candidate changes after backup,
+it is not deleted. Retry must revalidate ownership and content. Concurrent startups and
+writers require an interoperable cross-process coordination mechanism; if exclusive safe
+access cannot be established, leave affected files untouched and report failure.
+Cross-platform locking, backup integrity, crash recovery and restoration must be tested
+before the cutover is enabled. The replacement workflow remains available on failure,
+independently of legacy financial evidence, while normal price and identity safeguards
+continue. Backups and their recovery metadata are retained for documented rollback.

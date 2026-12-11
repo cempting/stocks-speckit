@@ -329,8 +329,9 @@ Any unreviewed or unmappable legacy data is explicitly quarantined rather than a
   non-overlapping assignment periods without becoming duplicate active membership.
 - The initial ETF/classification scope is reviewed US GICS. The regional file boundary does not
   imply a new international taxonomy, provider, or expanded UI feature.
-- The supplied [sector ETF CSV](../../.data/sector-etf-representations.csv) is preserved as an
-  existing input, not rewritten by specification. Its blank Sector/Industry fields mean reviewed
+- The sector ETF CSV originally supplied at `.data/sector-etf-representations.csv` was an
+  existing input, not rewritten by specification; that historical local path may no longer exist.
+  Its blank Sector/Industry fields mean reviewed
   exact GICS references are still required before it can establish representation coverage.
 - CSV files and a manifest are user-mandated artifacts, not a chosen application technology stack.
   Manifest serialization, exact column contracts, retained audit-file formats, and publication

@@ -148,10 +148,16 @@ invented.
 | Store | Contents and role | Lifetime / configuration |
 | --- | --- | --- |
 | Published catalog | Reviewed reference data, selected through a manifest. | Default: `data/catalog-us-etf-clusters/CURRENT.json`; override with `MARKET_CATALOG_MANIFEST_PATH`. Published releases are immutable. |
-| Company evidence store | Reviewed associations, source assessments and stored evidence. | Local store selected by settings; see [`config.py`](../src/market_leadership/config.py) and [`market_data/config.py`](../packages/market-data/src/market_data/config.py). |
+| Company evidence store | Reviewed associations, source assessments and stored evidence. | Default `data/company-evidence`, configurable with `COMPANY_EVIDENCE_ROOT`; local data is Git-ignored. |
 | Source price cache | Persisted daily-history records and metadata, partitioned by provider and request fingerprint. | Default `.cache/market-data`; `MARKET_DATA_SOURCE_CACHE_PATH` can override it. Freshness is one hour. |
 | Streamlit caches | In-process cached results for catalog readers, history, fundamentals and snapshot tables. | Cache behavior varies by function; member and selected-listing history use a one-hour TTL. |
-| Snapshot repository | Explicitly published, immutable Parquet tables and manifests used by snapshot workflows. | Default `.data/snapshots`, configurable with `MARKET_LEADERSHIP_SNAPSHOT_DIR`. |
+| Snapshot repository | Explicitly published, immutable Parquet tables and manifests used by snapshot workflows. | Default `data/snapshots`, configurable with `MARKET_LEADERSHIP_SNAPSHOT_DIR`. |
+
+The `data/` directory holds both the tracked, reviewed catalog and ignored local stores; do
+not commit evidence, snapshots, databases, credentials or validation releases. The former
+`.data/` root is not automatically scanned or migrated. Explicit overrides can still point
+elsewhere; back up and deliberately migrate any older stores rather than assuming they were
+copied or that deleted assessments can be recovered.
 
 The persistent price cache key includes the normalized request and listing/permission
 context. It only publishes a fetched batch when every requested history is nonempty

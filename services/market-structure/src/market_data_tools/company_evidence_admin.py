@@ -5,7 +5,7 @@ import json
 import re
 import sys
 from dataclasses import asdict, replace
-from datetime import date
+from datetime import UTC, date, datetime
 from hashlib import sha256
 from pathlib import Path
 from typing import cast
@@ -57,6 +57,11 @@ def _parser() -> argparse.ArgumentParser:
     source.add_argument("--allowed-host", action="append", default=[])
     source.add_argument("--allowed-route", action="append", default=[])
     _common_arguments(source)
+
+    guided_price = commands.add_parser(
+        "review-price-interactive", help="interactively record reviewed yfinance price uses"
+    )
+    guided_price.add_argument("--evidence-root", type=Path)
 
     binding = commands.add_parser(
         "bind-issuer", help="record a dated issuer reference for a captured listing"
@@ -168,6 +173,79 @@ def _source_assessment(arguments: argparse.Namespace) -> SourceAssessment:
     )
 
 
+def _review_price_interactive(root: Path | None) -> int:
+    resolved_root = resolve_company_evidence_root(root).expanduser().absolute()
+    store = CompanyEvidenceFiles(resolved_root)
+    assessments = [
+        item for item in store.list_source_assessments()
+        if item.source_id == "yfinance" and item.role == "price"
+    ]
+    if len(assessments) > 1:
+        raise ValueError("Multiple yfinance price assessments require manual investigation")
+    current = assessments[0] if assessments else None
+    print(f"Evidence store: {resolved_root}")
+    if current is None:
+        print("No current yfinance price assessment was found.")
+    else:
+        print(
+            f"Current assessment: {current.status}; revision: {current.fingerprint}; "
+            f"reviewed: {current.reviewed_at}; expires: {current.expires_at or 'not recorded'}"
+        )
+        print(f"Currently recorded uses: {', '.join(current.allowed_uses) or 'none'}")
+    print(
+        "A trusted operator must review the source terms, coverage, and all four uses: "
+        "collection, normalized retention, display, and derived use. "
+        "This tool records your review; it does not verify or grant provider rights."
+    )
+    arguments = argparse.Namespace(
+        source_id="yfinance",
+        role="price",
+        status="approved",
+        publisher=input("Reviewed publisher: ").strip(),
+        terms_url=input("Reviewed public terms URL: ").strip(),
+        coverage_reference=input("Reviewed coverage evidence: ").strip(),
+        authority=input("Review authority: ").strip(),
+        reviewed_at=date.fromisoformat(input("Review date (YYYY-MM-DD): ").strip()),
+        expires_at=None,
+        review_reference="",
+        structured_capability=[],
+        permission=["collection", "normalized_retention", "display", "derived_use"],
+        allowed_host=[],
+        allowed_route=[],
+    )
+    expiry = input("Expiry date (YYYY-MM-DD), or Enter if none: ").strip()
+    arguments.expires_at = date.fromisoformat(expiry) if expiry else None
+    arguments.review_reference = input("Review evidence reference: ").strip()
+    arguments.structured_capability = [input("Reviewed daily-history capability: ").strip()]
+    arguments.allowed_host = [
+        host.strip() for host in input("Reviewed data hosts (comma-separated): ").split(",")
+    ]
+    today = datetime.now(UTC).date()
+    if arguments.reviewed_at > today:
+        raise ValueError("Review date cannot be in the future")
+    if arguments.expires_at is not None and arguments.expires_at < today:
+        raise ValueError("The reviewed permission has expired")
+    assessment = _source_assessment(arguments)
+    print(
+        f"Proposed assessment: {assessment.publisher}; terms: {assessment.terms_url}; "
+        f"coverage: {assessment.coverage_reference}; authority: {assessment.authority}; "
+        f"review: {assessment.review_reference}; reviewed: {assessment.reviewed_at}; "
+        f"expires: {assessment.expires_at or 'not recorded'}; "
+        f"capabilities: {', '.join(assessment.structured_capabilities)}; "
+        f"hosts: {', '.join(assessment.allowed_hosts)}; "
+        f"uses: {', '.join(assessment.allowed_uses)}"
+    )
+    confirmation = input("Confirm you reviewed and approve these uses? Type yes to record: ")
+    if confirmation.strip().casefold() != "yes":
+        print("Assessment not recorded.")
+        return 0
+    revision = store.save_source_assessment(
+        assessment, expected_revision=current.fingerprint if current else None
+    )
+    print(f"Price assessment recorded. Revision: {revision}")
+    return 0
+
+
 def _issuer_association(arguments: argparse.Namespace) -> CompanyAssociation:
     if arguments.cik is None and arguments.issuer_domain is None:
         raise ValueError("At least one of --cik or --issuer-domain is required")
@@ -256,6 +334,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     arguments = parser.parse_args(argv)
     try:
+        if arguments.command == "review-price-interactive":
+            return _review_price_interactive(arguments.evidence_root)
         expected_revision = _expected_revision(arguments.expected_revision)
         store = _store(arguments.evidence_root)
         if arguments.command == "review-source":
@@ -297,6 +377,13 @@ def main(argv: list[str] | None = None) -> int:
             )
         )
         return 0
+    except (EOFError, KeyboardInterrupt):
+        print(
+            "Company evidence administration cancelled; check the current assessment "
+            "before retrying.",
+            file=sys.stderr,
+        )
+        return 2
     except (OSError, ValueError) as error:
         print(f"Company evidence administration failed: {error}", file=sys.stderr)
         return 2

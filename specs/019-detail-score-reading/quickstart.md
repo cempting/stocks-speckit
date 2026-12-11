@@ -141,7 +141,25 @@ store access to trusted operators; the optional quarantine workflow is not requi
 The existing maintenance tools must be installed (`uv sync --all-packages` for development or
 the app's `maintenance` extra). Run the following from the project root, replacing **every**
 angle-bracketed value with actual review details. Ensure the evidence root matches the
-`COMPANY_EVIDENCE_ROOT` used by the running application (default `.data/company-evidence`):
+`COMPANY_EVIDENCE_ROOT` used by the running application (default `data/company-evidence`):
+
+For a guided, interactive alternative, run:
+
+```bash
+uv run --no-sync python -m market_leadership.company_evidence_admin \
+  review-price-interactive --evidence-root "$PWD/data/company-evidence"
+```
+
+The command displays the target store and any existing price assessment, prompts for the
+publisher, source terms, coverage evidence, review authority, review dates and reference,
+capability and comma-separated data hosts, and shows the proposed record before requesting explicit
+confirmation. Review authority identifies the person or organization responsible for the
+review; the review reference identifies the evidence of that review. The daily-history
+capability and data host must describe what was actually reviewed. If declined, interrupted
+before saving, invalid, expired or changed concurrently, the command does not approve the
+proposed record. This tool does not verify provider terms or grant rights.
+
+For non-interactive use:
 
 ```bash
 uv run --no-sync python -m market_leadership.company_evidence_admin review-source \

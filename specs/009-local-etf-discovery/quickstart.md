@@ -29,10 +29,10 @@ After implementation, choose a new ignored local database:
 
 ```bash
 uv run python -m market_leadership.universe_admin init \
-  --database .data/local-etf-discovery-validation.sqlite
+  --database data/local-etf-discovery-validation.sqlite
 
 uv run python -m market_leadership.universe_admin collect-etf-candidates \
-  --database .data/local-etf-discovery-validation.sqlite
+  --database data/local-etf-discovery-validation.sqlite
 ```
 
 Expected: a versioned JSON inventory, all four resource statuses, candidate IDs, and exact
@@ -55,7 +55,7 @@ Use these explicit fixture roots instead of real project dependencies for contro
 
 ```bash
 uv run python -m market_leadership.universe_admin collect-etf-candidates \
-  --database .data/local-etf-discovery-validation.sqlite \
+  --database data/local-etf-discovery-validation.sqlite \
   --root sector_rotation=tests/fixtures/local_etf_discovery/sector_rotation \
   --root analyzer=tests/fixtures/local_etf_discovery/analyzer \
   --root stockfinder=tests/fixtures/local_etf_discovery/stockfinder \
@@ -72,7 +72,7 @@ listing/hierarchy evidence. Never use fixture approval references as real displa
 
 ```bash
 uv run python -m market_leadership.universe_admin import \
-  --database .data/local-etf-discovery-validation.sqlite \
+  --database data/local-etf-discovery-validation.sqlite \
   --region US --classification LOCAL-ETF-TEST --source-id local-etf-test \
   --coverage "controlled test evidence" --approval-reference test-only \
   tests/fixtures/local_etf_discovery/listings.csv
@@ -83,11 +83,11 @@ Use IDs actually returned by the commands below, not guessed classification/node
 
 ```bash
 uv run python -m market_leadership.universe_admin review-etf-candidates \
-  --database .data/local-etf-discovery-validation.sqlite \
+  --database data/local-etf-discovery-validation.sqlite \
   --region US --classification LOCAL-ETF-TEST --as-of 2026-10-30
 
 uv run python -m market_leadership.universe_admin review-listings \
-  --database .data/local-etf-discovery-validation.sqlite \
+  --database data/local-etf-discovery-validation.sqlite \
   --region US --as-of 2026-10-30
 ```
 

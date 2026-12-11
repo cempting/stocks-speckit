@@ -7,8 +7,8 @@ from typing import Protocol
 import pandas as pd
 
 from market_data.catalog import CatalogReader, CatalogSnapshot
-from market_data.domain.catalog import Listing
 from market_data.domain.company_evidence import EvidenceUse, SourceAssessment
+from market_leadership.application.catalog_listings import catalog_listings
 from market_leadership.application.market_sessions import latest_completed_us_session
 from market_leadership.application.ports import (
     DataPointRequest,
@@ -25,15 +25,6 @@ from market_leadership.infrastructure.market_data_cache import CachedMarketDataP
 
 class PriceAssessmentAuthority(Protocol):
     def list_source_assessments(self) -> tuple[SourceAssessment, ...]: ...
-
-
-def _catalog_listings(snapshot: CatalogSnapshot) -> tuple[Listing, ...]:
-    return (
-        *snapshot.listings,
-        *snapshot.regional_listings,
-        *(row.listing for row in snapshot.stocks if row.listing is not None),
-        *(listing for member in snapshot.catalog_members for listing in member.listings),
-    )
 
 
 class PriceRequestAuthority:
@@ -67,7 +58,7 @@ class PriceRequestAuthority:
         if now.tzinfo is None or now.utcoffset() != UTC.utcoffset(None):
             raise ValueError("Current price authority time must be UTC-aware")
         snapshot = self._reader.read(self._catalog_entry)
-        listings = _catalog_listings(snapshot)
+        listings = catalog_listings(snapshot)
         current_assessments = tuple(
             item
             for item in self._assessments.list_source_assessments()
@@ -109,7 +100,7 @@ class PriceRequestAuthority:
         )
         if len(assessments) != 1:
             raise PermissionError("One current reviewed price-source assessment is required")
-        listings = _catalog_listings(snapshot)
+        listings = catalog_listings(snapshot)
         contexts: list[PriceRequestContext] = []
         for symbol in symbols:
             matches = {

@@ -7,13 +7,16 @@ description: "Test-first implementation tasks for the company evidence reset"
 **Input**: [spec](spec.md), [plan](plan.md), [research](research.md),
 [data model](data-model.md), [acquisition contract](contracts/company-evidence-acquisition.md),
 [UI contract](contracts/company-evidence-ui.md), [ETF contract](contracts/etf-preview.md),
-and [quickstart](quickstart.md).
+[cutover contract](contracts/cutover.md), and [quickstart](quickstart.md).
 
 **Tests**: The specification requests controlled acceptance tests and the constitution
 requires tests first. Write each phase's tests and observe meaningful failures before
 implementing it. Use synthetic provider responses, isolated stores, a fake clock and held
 requests; do not make uncontrolled live requests. Fix fixture or collection errors rather
-than treating them as proof of the required behavior.
+than treating them as proof of the required behavior. Develop tests and minimal runnable
+interfaces in small paired increments; missing new modules do not prevent creating their
+interfaces, but are not evidence of behavioral failure. Keep the actual adapter acceptance
+gate after its entry points exist and never enable unsafe concurrency to satisfy a test.
 
 **Format**: `[P]` marks tasks that can run in the same execution wave without unfinished
 dependencies or edits to the same files. `[US1]` through `[US4]` identify the four P1
@@ -36,32 +39,42 @@ the completed historical cleanup must not be mistaken for implementation accepta
 execution before story integration. T044 is already completed historical documentation
 work; T004 is the separate, completed reconciliation for the earlier matching and preview
 requirements. The later deadline design is reconciled in the current planning artifacts;
-its execution and verification remain open.
+its execution and verification remain open. T005, T007 and T008 have partial preservation
+checks recorded in `specs/021-company-evidence-reset/quickstart.md`; they are not complete
+reset tests and their checkboxes remain open.
+
+For T007, T016 and T017, apply the 8-waiting-request process-local queue in FR-018 and
+SC-010: remove work obsolete for its own session/context/generation before rejecting
+admission; otherwise report busy and offer targeted retry without evicting valid work,
+making a provider attempt or automatically retrying. Count the two active slots separately.
+Retain busy as a session-local failure reason for the exact context/generation, never as
+a successful cached result.
 
 ### Tests first
 
 - [ ] T005 [P] Add identity tests in `tests/unit/test_company_evidence_reset_identity.py` for automatic regulator-ID and independently verified domain agreement, conflicting/missing evidence, wrong listing and ticker reuse, exact-listing references, invalid/expired dates, nullable company IDs and statement continuity.
-- [ ] T006 [P] Add match persistence and review-operation tests in `tests/integration/test_company_evidence_reset_identity.py` for successful provider responses with neither, one, or both identity fields, manual confirmation with an independent exact-listing reference and no conflicts, reference provenance, failed provider response, rejected conflicts, cross-session reuse, evidence changes, duplicate active decisions and revision-checked concurrent writes.
+- [ ] T006 [P] Add match persistence and review-operation tests in `tests/integration/test_company_evidence_reset_identity.py` for successful provider responses with neither, one, or both identity fields, manual confirmation with an independent exact-listing reference and no conflicts, reference provenance, failed provider response, rejected conflicts, cross-session reuse, evidence changes, duplicate active decisions and revision-checked concurrent writes; assert that missing references cause no automatic external-reference lookup.
 - [ ] T007 [P] Add cache and execution tests in `tests/integration/test_company_evidence_reset_foundation.py` for exact-context one-hour success caching, pre-cache identity checks, failure and ambiguous-empty non-caching, unchanged-session terminal-failure reuse, targeted retry, generation fencing, a bounded queue, at most one history download and two active company requests. At the actual adapter boundary use controlled profile, annual and quarterly invocations and a monotonic test clock to prove the 10-second whole-request deadline starts at execution rather than enqueue and includes worker startup and response transfer; assert timeout and stop initiation at 10 seconds, cleanup-failure reporting at 12 seconds if stop is unconfirmed, continued cleanup and no slot reuse before confirmed stop. Exercise real held spawned workers offline to verify termination and reaping, an independently ready peer, late-result rejection and retry without clearing successful outcomes. Cover queue saturation, startup failure/hang, blocked or broken IPC, large payloads, worker crash, ignored termination and forced-kill escalation, failed stop/reap, shutdown/orphan prevention, and provider-managed disk-cache concurrency or supported isolation and cleanup on supported platforms. Record timing and platform limits; a future timeout or synthetic transport is not proof of remote cancellation or live-provider behavior.
 - [ ] T008 [P] Add authority preservation tests in `tests/integration/test_company_evidence_reset_authority.py` proving that absent company approvals do not gate replacement evidence, while price acquisition, cached-price reuse, assessment administration, verified listing checks and rollback retain their existing safeguards.
-- [ ] T009 Run T005-T008 before implementation and record expected assertion failures and collection issues in `specs/021-company-evidence-reset/quickstart.md`.
+- [ ] T009 Run the runnable T005-T008 behavior tests before their matching implementation and record expected assertion failures in `specs/021-company-evidence-reset/quickstart.md`; develop minimal interfaces with each test slice when needed, fix fixture/collection errors, and do not claim a missing module proves the required behavior. Full actual-adapter verification follows T016 in T019.
 
 ### Implementation
 
-- [ ] T010 Define request and result types in `packages/market-data/src/market_data/domain/company_evidence_reset.py`: preserve “A nullable company identifier stays nullable”; “One selected-company request contains independently resolved `cash_flow`, `business`, `moat`, and `orders` categories”; “A result includes the selected context, provider, original retrieval time, and, for each category, a state and either evidence or a reason”; enforce “The allowed states are `loading`, `available`, `partial`, `unavailable`, `failed`, `stale`, and `identity_limited`” and “`stale` must include its age and failed-refresh context”. Represent exact request identity, component generation, queue state, monotonic execution start, 10-second deadline and local-worker termination separately from the visible outcome; “Queued time does not consume that deadline” and “A terminal timeout is distinct from missing data or success and fences all later results for that generation”.
-- [ ] T011 Define independent-reference and match-decision records in `packages/market-data/src/market_data/domain/company_evidence.py`: “An independent reference records issuer identity and its linkage to the exact listing, source and location, observed/reviewed date, effective period, supporting regulator ID or verified company-controlled domain where available, and a content revision or fingerprint”; “A match decision binds exact instrument, listing, provider and symbol, catalog identity and dated issuer continuity to reference and provider evidence fingerprints, decision method (`automatic` or `developer_confirmed`), decision date and any reviewer/reference details”; enforce the provenance and validity rules in `specs/021-company-evidence-reset/data-model.md`.
+- [X] T010 Define request and result types in `packages/market-data/src/market_data/domain/company_evidence_reset.py`: preserve “A nullable company identifier stays nullable”; “One selected-company request contains independently resolved `cash_flow`, `business`, `moat`, and `orders` categories”; “A result includes the selected context, provider, original retrieval time, and, for each category, a state and either evidence or a reason”; enforce “The allowed states are `loading`, `available`, `partial`, `unavailable`, `failed`, `stale`, and `identity_limited`” and “`stale` must include its age and failed-refresh context”. Represent exact request identity, component generation, queue state, monotonic execution start, 10-second deadline and local-worker termination separately from the visible outcome; “Queued time does not consume that deadline” and “A terminal timeout is distinct from missing data or success and fences all later results for that generation”.
+- [X] T011 Define independent-reference and match-decision records in `packages/market-data/src/market_data/domain/company_evidence.py`: “An independent reference records issuer identity and its linkage to the exact listing, source and location, observed/reviewed date, effective period, supporting regulator ID or verified company-controlled domain where available, and a content revision or fingerprint”; “A match decision binds exact instrument, listing, provider and symbol, catalog identity and dated issuer continuity to reference and provider evidence fingerprints, decision method (`automatic` or `developer_confirmed`), decision date and any reviewer/reference details”; enforce the provenance and validity rules in `specs/021-company-evidence-reset/data-model.md`.
 - [ ] T012 Implement catalog and identity matching in `src/market_leadership/application/company_evidence_reset.py`: validate listing/reference context before provider identity lookup, automatically match regulator IDs or independently verified domains with no conflicts, permit manual confirmation after a successfully inspected provider identity response and an independent exact-listing reference whether neither, one, or both provider fields are present, and never attach facts for unresolved conflicts or uncovered statement periods.
 - [ ] T013 Implement durable revision-checked identity-only reference and decision persistence in `packages/market-data/src/market_data/company_evidence.py`; detect duplicates and concurrent writes, reuse valid matches across sessions, invalidate changed listings/provider mappings/references or newly observed conflicts, and validate any legacy binding before reuse without importing legacy financial claims.
-- [ ] T014 Provide an operator path to enter or select an independent reference and confirm an eligible match in `services/market-structure/src/market_data_tools/company_evidence_admin.py`; surface provenance, gaps and conflicts, reject conflict overrides, and do not require company-source rights approval or add a runtime market-data provider.
+- [ ] T014 Provide reusable review operations for entering or selecting an independent reference and confirming an eligible match in `services/market-structure/src/market_data_tools/company_evidence_admin.py`; surface provenance, gaps and conflicts, reject conflict overrides, and do not require company-source rights approval, automatically fetch external references or add a runtime market-data provider. T039 must expose entry and selection in the app rather than requiring a command.
 - [ ] T015 Implement versioned successful company-result caching in `src/market_leadership/ui/cache.py`: “explicit one-hour lifetime”; key provider, symbol, listing/issuer binding, mapping revision, requested evidence categories and relevant parameters; exclude credentials and user selections, and never cache failures, identity-limited outcomes or ambiguous empty data as success.
 - [ ] T016 Implement selected-provider execution and supervision in `src/market_leadership/infrastructure/yfinance_company_evidence.py` and `src/market_leadership/application/progressive_loading.py`: provide the actual profile, annual and quarterly getter entry points for T007 and T019 before story-specific evidence mapping; use separately spawned workers with a bounded process-local queue, at most two active company slots and the unchanged one-history-download limit; enforce a monotonic 10-second whole-operation deadline from execution start, including startup and response transfer, but excluding queue time. On expiry report timeout, fence the generation and start stopping the local worker; escalate to forced termination where supported, confirm exit and reap before freeing the slot, and if stop remains unconfirmed at 12 seconds report a cleanup failure and continue cleanup without releasing the slot. Prevent one launch, IPC or cleanup from blocking peer supervision/publication; handle full queue, startup failure/hang, broken/blocked IPC, large payloads, worker crash, shutdown and orphan prevention. Prove provider-managed disk-cache concurrent safety or supported isolated-cache lifecycle, and keep Streamlit/cache/session operations in the parent. Do not enable concurrent company requests or claim the bound passes if actual adapter-boundary or supported-platform tests fail; record the blocker in `specs/021-company-evidence-reset/quickstart.md`.
 - [ ] T017 Wire independent component state, targeted retry and stale-generation rejection in `src/market_leadership/application/company_evidence_reset.py` and `src/market_leadership/ui/progressive_state.py`; “Transitions are `loading` to one of `available`, `partial`, `unavailable`, `failed`, or `identity_limited`; retry or a targeted refresh starts a new generation”; surface timeout and stop failures, retain the slot until cleanup succeeds, and preserve independently available results. Retain same-session terminal failures for unchanged exact context without successful or durable negative caching.
-- [ ] T018 Separate or preserve shared issuer-binding and price-source assessment dependencies in `packages/market-data/src/market_data/company_evidence.py`, `packages/market-data/src/market_data/domain/company_evidence.py`, `src/market_leadership/application/ports.py` and `services/market-structure/src/market_data_tools/company_evidence_admin.py`; do not bypass price guards or discard valid identity records.
-- [ ] T019 Run T005-T008 against T016's actual profile, annual and quarterly getter entry points and the preservation suites from T003; record 10-second timeout, 12-second unconfirmed-cleanup reporting, real local worker termination/reaping, ready-peer progress, disk-state and supported-platform results, and unresolved provider or identity limitations in `specs/021-company-evidence-reset/quickstart.md` before story implementation. Do not treat the earlier offline spawn experiment or a timed wait as acceptance; keep concurrent company requests disabled if a required boundary cannot be verified.
+- [ ] T018 Separate or preserve shared issuer-binding and price-source assessment dependencies in `packages/market-data/src/market_data/company_evidence.py`, `packages/market-data/src/market_data/domain/company_evidence.py`, `src/market_leadership/application/ports.py` and `services/market-structure/src/market_data_tools/company_evidence_admin.py`; do not bypass price guards or discard valid identity records. Address Unix-specific `fcntl` import/locking in shared evidence and `packages/market-data/src/market_data/catalog.py` with cross-platform, interoperable writer coordination tested on the current platform; retain Windows and Linux verification for T077 and do not weaken existing locking.
+- [ ] T019 Run T005-T008 against T016's actual profile, annual and quarterly getter entry points and the preservation suites from T003 on the available development platform; record 10-second timeout, 12-second unconfirmed-cleanup reporting, real local worker termination/reaping, ready-peer progress, disk-state and unresolved platform/provider/identity limitations in `specs/021-company-evidence-reset/quickstart.md`. Do not treat the earlier offline spawn experiment or a timed wait as acceptance; keep runtime concurrency disabled on an unverified platform. Story implementation may proceed with controlled fakes, but T077 separately requires macOS, Linux and Windows acceptance before the workflow is ready.
 
 **Checkpoint**: Shared boundaries and preservation tests pass; no legacy company
 permission assessment is required. Automatic matching is available when supported
-references exist, and eligible manual confirmation is possible through the operator path.
+references exist, and eligible manual confirmation is possible through the review operations;
+the in-app reference entry and selection are completed in US2.
 
 ## Phase 3: User Story 1 - See Cash-Flow Risk on Opening a Stock (P1)
 
@@ -105,7 +118,7 @@ reuse while conflicts prevent attribution.
 
 - [ ] T032 [P] [US2] Add company-context mapping tests in `tests/unit/test_company_context_reset.py` for explicit business/model, moat and orders claims, blank text, missing publication date and no inference from generic descriptions.
 - [ ] T033 [P] [US2] Add profile and identity integration tests in `tests/integration/test_company_context_reset.py` for separate profile/statement outcomes, confirmed association reuse on profile failure, no association on failed identity lookup, absent fields, conflict and no alternate provider.
-- [ ] T034 [P] [US2] Add detail and developer-review tests in `tests/app/test_company_context_reset.py` for both entry points, per-category states and attribution, profile timeout and local-stop failure, targeted retry and independent ready content, evidence/provenance display, eligible confirmation, rejected conflict override and recheck after evidence changes.
+- [ ] T034 [P] [US2] Add detail and developer-review tests in `tests/app/test_company_context_reset.py` for both entry points, per-category states and attribution, profile timeout and local-stop failure, targeted retry and independent ready content, evidence/provenance display, in-app entry and selection of exact-listing references, eligible confirmation, rejected conflict override, no automatic external-reference lookup and recheck after evidence changes.
 - [ ] T035 [US2] Run T032-T034 before story implementation and record expected failures in `specs/021-company-evidence-reset/quickstart.md`.
 
 ### Implementation
@@ -113,9 +126,9 @@ reuse while conflicts prevent attribution.
 - [ ] T036 [US2] Implement selected-provider profile extraction from T016's existing getter entry point in `src/market_leadership/infrastructure/yfinance_company_evidence.py`: retain the attributed business description, “`moat` and `orders` are source-attributed, company-specific claims only when explicitly available as such”, and treat ambiguous empty responses as indeterminate failures.
 - [ ] T037 [US2] Map company-context categories and their independent result states in `src/market_leadership/application/company_evidence_reset.py` and `packages/market-data/src/market_data/domain/company_evidence_reset.py`; “Blank, ambiguous or absent text is unavailable” and “Unknown publication date is identified as such”.
 - [ ] T038 [US2] Render automatically loaded business/model, moat and orders categories with attribution and explicit independent states in `src/market_leadership/ui/components/stock_detail.py`; identify a profile timeout or local-stop failure and offer targeted retry, preserve independent evidence, and remove company-source selector, source approval and evidence-load controls without blocking the chart.
-- [ ] T039 [US2] Implement developer identity-review controls in `src/market_leadership/ui/components/company_evidence.py`; show listing, issuer, sources, provenance, gaps and conflicts, expose the eligible reference-confirmation path from T014, disallow conflict override and clearly request rechecking for invalidated matches.
+- [ ] T039 [US2] Implement developer identity-review controls in `src/market_leadership/ui/components/company_evidence.py`; allow entry and selection of an independent reference in the app, capture source, location, exact listing/company relationship, relevant dates and supporting identifier or verified domain when available, and show listing, issuer, provenance, gaps and conflicts. Expose T014's eligible confirmation path, disallow conflict override, request rechecking for invalidated matches and never automatically fetch external references.
 - [ ] T040 [US2] Connect profile, review and category updates to `src/market_leadership/ui/workflows/discovery_page.py` and `src/market_leadership/ui/workflows/stock_lookup.py`, using the shared identity/generation boundary and allowing independently ready content to appear.
-- [ ] T041 [US2] Verify manual reference entry, conflict resolution and cross-session identity reuse through `services/market-structure/src/market_data_tools/company_evidence_admin.py` and the detail review surface; record exact commands and limitations in `specs/021-company-evidence-reset/quickstart.md`.
+- [ ] T041 [US2] Verify in-app reference entry and selection, conflict resolution and cross-session identity reuse through `src/market_leadership/ui/components/company_evidence.py` without external-reference lookup; record the exercised UI actions and limitations in `specs/021-company-evidence-reset/quickstart.md`.
 - [ ] T042 [US2] Run T032-T034 alongside the US1 suites and record identity, partial-failure and request-count results in `specs/021-company-evidence-reset/quickstart.md`.
 - [ ] T043 [US2] Exercise and record US2 independently with synthetic matched, manually confirmed, failed and conflicting evidence in `tests/fixtures/company_evidence_reset.py` and `specs/021-company-evidence-reset/quickstart.md`.
 
@@ -177,22 +190,39 @@ outcomes, and prove that every preview leaves the active representation unchange
 
 ## Phase 7: Cutover and Cross-Cutting Validation
 
-**Purpose**: Complete actual retirement and validate the full release.
+**Purpose**: Retire obsolete behavior, safely migrate legacy data and validate the release.
+All migration tests use temporary stores; no task authorizes manually deleting live data.
 
-- [ ] T064 Inventory remaining runtime and admin consumers, then retire unused company-only permission, evidence loading, storage and administration code across `src/market_leadership/application/load_company_evidence.py`, `src/market_leadership/ui/components/company_evidence.py`, `src/market_leadership/bootstrap.py`, `packages/market-data/src/market_data/company_evidence.py` and `services/market-structure/src/market_data_tools/company_evidence_admin.py`; retain shared price authority, new identity review and valid identity records.
-- [ ] T065 Verify legacy evidence and score cache namespaces cannot be read as new results, and update legacy configuration, command help and operator instructions in `src/market_leadership/config.py`, `README.md` and `docs/data-architecture.md`; preserve price-source configuration and do not automatically delete files.
-- [ ] T066 Document exact legacy paths, compatibility/version impact, identity-record validation, backup, rollback and opt-in individually scoped cleanup after explicit approval in `specs/021-company-evidence-reset/quickstart.md`; preserve old company data on disk and all shared price/identity records.
-- [ ] T067 Extend `tests/fixtures/progressive_loading_app.py` with synthetic selected-company categories, separate profile/annual/quarterly holds, releases, timeout and stop-failure states, issuer review, ETF preview and call counts; use the documented controller in `specs/021-company-evidence-reset/quickstart.md`.
-- [ ] T068 Perform and record real-browser checks at 1440px and 390px for both detail entry points, intermediate states, both cash-flow partial failures, profile and statement timeout/stop-failure states, targeted retries, held-request selection change, issuer review, ETF preview and its limitations, touch/keyboard access, chart/list preservation and unavailable scores in `specs/021-company-evidence-reset/quickstart.md`; stop the fixture server afterward.
-- [ ] T069 Run targeted new and preserved price/catalog/identity suites, `uv run --no-sync ruff check src packages services tests`, `uv run --no-sync pyright`, and `uv run --no-sync pytest -m "not live" -q`; record commands, results, existing failures and unverified gaps in `specs/021-company-evidence-reset/quickstart.md`.
-- [ ] T070 Before publication or hosting, have the deployment owner review and document applicable provider terms and display/derived-data rights in `specs/021-company-evidence-reset/quickstart.md`; do not implement a runtime company-rights gate or claim the user's rights statement is this completed review.
+### Tests first
+
+- [ ] T064 [P] Add cutover storage tests in `tests/integration/test_company_evidence_cutover.py` for empty and populated stores, ownership and mixed/shared records, path containment and symlinks, verified backup and restore, changed sources, backup/separation/removal failure, interruption at each journal boundary, retry and conflicting rollback; prove preservation of price, catalog and valid identity data.
+- [ ] T065 [P] Add startup and cutover status tests in `tests/app/test_company_evidence_cutover.py` for automatic first startup, repeated/concurrent startups and cooperating-writer contention, visible failure and later retry, continued replacement evidence without legacy financial data, and unchanged price/identity safeguards; use isolated synthetic stores.
+- [ ] T066 Run runnable T064-T065 cases and record behavioral failures in `specs/021-company-evidence-reset/quickstart.md`; develop minimal interfaces with the tests if needed, fix fixture/collection errors and do not treat absent modules as proof of behavior.
+
+### Implementation
+
+- [ ] T067 Inventory remaining runtime and admin consumers, then retire unused company-only permission, evidence loading, storage and administration code across `src/market_leadership/application/load_company_evidence.py`, `src/market_leadership/ui/components/company_evidence.py`, `src/market_leadership/bootstrap.py`, `packages/market-data/src/market_data/company_evidence.py` and `services/market-structure/src/market_data_tools/company_evidence_admin.py`; retain shared price authority, new identity review and valid identity records. Verify legacy evidence and score cache namespaces cannot supply new results.
+- [ ] T068 Implement configured-root inventory and candidate classification in `src/market_leadership/infrastructure/company_evidence_cutover.py` and test it in `tests/integration/test_company_evidence_cutover.py`; classify known company-only versus mixed/shared/unknown files, record exact contained relative paths and fingerprints, refuse symlink escapes, preserve the shared evidence root, price caches, catalog and bindings, and do not invent durable files for in-process score caches.
+- [ ] T069 Implement versioned backup manifest and durable per-file journal in `src/market_leadership/infrastructure/company_evidence_cutover.py`: record “configured source root, an isolated backup, format version and operation status” and per-file ownership, source fingerprint/revision, backup path/digest and progress; verify a complete restorable backup before source removal and enforce `pending` -> `backing_up` -> `backup_verified` -> `removing` -> `complete`.
+- [ ] T070 Implement cutover coordination in `src/market_leadership/infrastructure/company_evidence_cutover.py` using T018's interoperable cross-process writer locking; protect concurrent startup and cooperating writers on macOS, Linux and Windows, never assume Unix `fcntl` is portable, and retain affected files with an explicit failure when safe access cannot be established.
+- [ ] T071 Implement scoped removal, interruption recovery, later-startup retry and explicit safe rollback in `src/market_leadership/infrastructure/company_evidence_cutover.py`; revalidate source fingerprints before removal, never delete unknown/mixed/shared/changed files or overwrite newer records, retain failed files and backup metadata, and report conflicts. Do not remove any live files during implementation or validation.
+- [ ] T072 Wire first-startup cutover and actionable failure status in `src/market_leadership/app.py`, `src/market_leadership/bootstrap.py` and `src/market_leadership/ui/components/company_evidence.py`; keep replacement evidence available on failure without old financial data and preserve unrelated safety checks. Keep automatic removal disabled outside isolated tests until T077's three-platform gate passes.
+- [ ] T073 Run T064-T065 with current-platform temporary stores and record backup integrity, per-file progress, crash recovery, concurrency, error/status and rollback results in `specs/021-company-evidence-reset/quickstart.md`; keep any failing behavior open and automatic removal disabled.
+- [ ] T074 Document actual legacy paths and configurable roots, format/version impacts, identity eligibility, automatic first-startup backup/removal, backup location, failure recovery and safe rollback in `specs/021-company-evidence-reset/quickstart.md`, `README.md` and `docs/data-architecture.md`; update related command/configuration help in `src/market_leadership/config.py` without instructing deletion of shared data.
+- [ ] T075 Extend `tests/fixtures/progressive_loading_app.py` with synthetic selected-company categories, separate profile/annual/quarterly holds, releases, timeout and stop-failure states, in-app reference entry and selection, cutover failure, ETF preview and call counts; use the controller documented in `specs/021-company-evidence-reset/quickstart.md`.
+- [ ] T076 Perform and record real-browser checks at 1440px and 390px for both detail entry points, intermediate states, both cash-flow partial failures, profile and statement timeout/stop-failure states, targeted retries, held-request selection change, in-app identity review, cutover failure, ETF preview and limitations, touch/keyboard access, chart/list preservation and unavailable scores in `specs/021-company-evidence-reset/quickstart.md`; stop the fixture server afterward.
+- [ ] T077 Run and record actual-adapter profile, annual and quarterly 10-second timeout/cleanup, worker lifecycle and isolated cutover coordination/filesystem/restore tests on macOS, Linux and Windows in `specs/021-company-evidence-reset/quickstart.md`; add or update `.github/workflows/data-contracts.yml` or a dedicated workflow if needed. Record OS, Python and provider versions and failures; neither a single-platform result nor an isolated library-only experiment substitutes for actual-boundary tests on all three platforms. Controlled offline transport is permitted but does not prove live-provider or remote-cancellation behavior. Keep automatic removal disabled when any cutover platform gate fails and do not claim workflow readiness until all three timeout/cleanup gates pass.
+- [ ] T078 Enable the verified first-startup automatic backup/removal path in `src/market_leadership/app.py` only after T073 and T077 pass; confirm concurrent/repeated startup is safe, failures remain visible and retryable, and documented rollback works in isolated stores. No production data is manually removed by this task.
+- [ ] T079 Run targeted new and preserved price/catalog/identity suites, `uv run --no-sync ruff check src packages services tests`, `uv run --no-sync pyright`, and `uv run --no-sync pytest -m "not live" -q`; record commands, results, existing failures and unverified gaps in `specs/021-company-evidence-reset/quickstart.md`.
+- [ ] T080 Before publication or hosting, have the deployment owner review and document applicable provider terms and display/derived-data rights in `specs/021-company-evidence-reset/quickstart.md`; do not implement a runtime company-rights gate or claim the user's rights statement is this completed review.
 
 ## Dependencies & Execution Order
 
 ```text
 T044 (already complete) + Phase 1 (including T004) -> Phase 2
-Phase 2 -> US1 -> US2 -> US3 -> Phase 7 -> release
-Phase 2 -> US4 ------------------------------------^
+Phase 2 -> US1 -> US2 -> US3 -> T064-T076 -> T077 -> T078-T079 -> release
+Phase 2 -> US4 -------------------------^                           ^
+T080 (external owner rights review, before publication/hosting) -----^
 ```
 
 - US1 and US2 share the detail renderer, provider adapter and coordinator. US2's tests
@@ -204,26 +234,38 @@ Phase 2 -> US4 ------------------------------------^
 - US4 depends on the shared foundation and current catalog/price authority, not on company
   stories. Its tests and isolated adapter/domain work may proceed independently; serialize
   edits to `cache.py`, `progressive_state.py` and `discovery_page.py` with US1-US3.
-- Each test-writing wave precedes its explicit pre-implementation run. Implementation then
-  proceeds model/adapter -> coordinator -> UI -> verification, as numbered in each phase.
-  T007 and T009 precede T016; T019 gates all story implementation and concurrent company
-  execution on actual adapter-boundary, worker-lifecycle and supported-platform evidence.
+- Write the relevant behavior tests before each implementation slice. Where a new module
+  does not yet exist, create its minimal runnable interface alongside the first tests and
+  fix collection errors; do not wait for full actual-adapter acceptance before creating
+  T016's entry points. Run T005-T009 in paired slices with T010-T018; T019 then verifies
+  the actual adapter on the available development platform before dependent story runtime
+  integration. Platform-specific concurrent company execution stays disabled until the
+  actual boundary and lifecycle are verified on that platform; story work may use fakes
+  while other platforms remain pending.
   A timed-out worker continues to consume its slot until confirmed reaped, including when
   a targeted retry is queued. Real-provider cancellation or rate-limit guarantees are not
   inferred from controlled tests.
-  T067-T069 require all stories and cutover prerequisites; T070 is an external pre-publication
-  gate, not evidence that the implementation or browser validation passed.
+- T064-T066 precede their T067-T072 implementation slices; T073 validates them locally.
+  T075-T076 require all stories. T077 requires the actual T016/T072 paths and their tests,
+  and is the cross-platform acceptance gate; T078 enables automatic removal only after
+  T073 and T077 pass. T079 follows activation; T080 is an external pre-publication gate,
+  not evidence that implementation or browser validation passed.
 
 ### Parallel execution examples
 
 - **Foundation**: T005, T006, T007 and T008 can be authored concurrently after T002;
-  T009 waits for all four.
+  develop runnable interfaces in the corresponding T010-T018 slices as needed and run
+  T009's behavioral baseline incrementally.
 - **US1**: T020, T021 and T022 can be authored concurrently after T019; T023 waits for all.
 - **US2**: T032, T033 and T034 can be authored concurrently after T019; T035 waits for all.
   Serialize implementation with US1.
 - **US3**: T045 and T046 can be authored concurrently after T019; T047 waits for both.
 - **US4**: T053, T054 and T055 can be authored concurrently after T019; T056 waits for all.
   Serialize shared UI/cache edits with the company stories.
+- **Cutover**: T064 and T065 can be authored concurrently in separate test files; T066
+  records the behavioral baseline, and T067-T072 are serialized around shared runtime
+  files and writer locks. Three-OS T077 checks can run independently by platform but all
+  must pass before T078 activates automatic removal.
 
 ## Implementation Strategy
 
@@ -233,6 +275,7 @@ Phase 2 -> US4 ------------------------------------^
    reset or permission to release old financial-score behavior.
 3. Add US2 company context and review, US3 score retirement and CAP handling, and US4
    isolated ETF preview. US4 may progress in parallel within the stated file boundaries.
-4. Complete migration, legacy retirement, browser checks, non-live regressions and the
-   external provider-rights review before release. Never infer implementation success from
-   this task list or existing feature-020 planning artifacts.
+4. Complete first-startup backup/removal and safe recovery, three-platform timeout/cleanup
+   and cutover validation, browser checks and non-live regressions before release; obtain
+   the external provider-rights review before publication or hosting. Never infer
+   implementation success from this task list or existing feature-020 planning artifacts.

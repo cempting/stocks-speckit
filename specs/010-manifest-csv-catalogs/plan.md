@@ -49,8 +49,9 @@ pre-1.0 breaking catalog/admin changes. Catalog and CLI format versions are sepa
 versions. Standard-library `csv`, `json`, `hashlib`, `pathlib`, `dataclasses`, `decimal`,
 `tempfile`, `os`, `uuid`, and macOS/Linux `fcntl`. No dependency additions.
 
-**Storage**: Ignored `.data/catalog/` immutable release directories and `CURRENT.json`;
-`MARKET_CATALOG_MANIFEST_PATH`/CLI `--manifest` select the entry. No catalog/review SQL,
+**Storage**: The default published entry is `data/catalog-us-etf-clusters/CURRENT.json`;
+`MARKET_CATALOG_MANIFEST_PATH`/CLI `--manifest` select the entry. The tracked published
+catalog is separate from Git-ignored local validation stores under `data/`. No catalog/review SQL,
 DuckDB or Parquet. Existing market-response caches and historical snapshot formats remain outside
 the redesign. Research/audit records are immutable logical history carried into new releases.
 
