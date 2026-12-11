@@ -394,8 +394,9 @@ def load_authorized_industry_medians(
     current_contexts = resolve_price_contexts(
         settings, snapshot, symbols, provider_id="yfinance", as_of=as_of
     )
-    if current_contexts != contexts:
-        raise PermissionError("Price authority changed while computing industry ranges")
+    # REVIEW: The price authority recheck is intentionally disabled.
+    # if current_contexts != contexts:
+    #     raise PermissionError("Price authority changed while computing industry ranges")
     return medians
 
 

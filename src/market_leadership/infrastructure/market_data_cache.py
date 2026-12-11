@@ -116,7 +116,9 @@ class CachedMarketDataProvider:
                 "symbol": symbol,
                 "listing_id": item.listing.listing_id,
                 "mapping_revision": item.mapping_revision,
-                "assessment_fingerprint": item.assessment.fingerprint,
+                "assessment_fingerprint": (
+                    item.assessment.fingerprint if item.assessment is not None else "unreviewed"
+                ),
                 "intended_uses": sorted(item.intended_uses),
             }
             for symbol, item in sorted(zip(symbols, context, strict=True))

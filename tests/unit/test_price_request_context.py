@@ -49,6 +49,20 @@ def test_price_context_validates_current_authority_for_exact_use() -> None:
     )
 
 
+def test_price_context_permission_validation_rejects_missing_assessment() -> None:
+    context = replace(_context(), assessment=None)
+    with pytest.raises(PermissionError, match="Current reviewed price-source assessment"):
+        context.validate_for(
+            provider_id="yfinance",
+            symbol="SPY",
+            as_of=date(2026, 10, 23),
+            current_assessment=None,
+            current_mapping_revision=context.mapping_revision,
+            current_listing=context.listing,
+            required_uses=("collection",),
+        )
+
+
 @pytest.mark.parametrize(
     "change",
     ["unverified_listing", "wrong_symbol", "missing_revision", "wrong_provider", "financial"],

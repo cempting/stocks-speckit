@@ -104,19 +104,15 @@ class ProviderSelection:
 class PriceRequestContext:
     listing: Listing
     mapping_revision: str
-    assessment: SourceAssessment
+    assessment: SourceAssessment | None
     intended_uses: tuple[EvidenceUse, ...]
 
-    def validate_for(
+    def validate_listing(
         self,
         *,
-        provider_id: str,
         symbol: str,
-        as_of: date,
-        current_assessment: SourceAssessment | None,
         current_mapping_revision: str | None,
         current_listing: Listing | None,
-        required_uses: tuple[EvidenceUse, ...],
     ) -> None:
         if (
             not self.listing.eligible
@@ -129,8 +125,27 @@ class PriceRequestContext:
             or current_listing != self.listing
         ):
             raise ValueError("Price requests require the current verified listing and mapping")
+
+    def validate_for(
+        self,
+        *,
+        provider_id: str,
+        symbol: str,
+        as_of: date,
+        current_assessment: SourceAssessment | None,
+        current_mapping_revision: str | None,
+        current_listing: Listing | None,
+        required_uses: tuple[EvidenceUse, ...],
+    ) -> None:
+        self.validate_listing(
+            symbol=symbol,
+            current_mapping_revision=current_mapping_revision,
+            current_listing=current_listing,
+        )
+        # Price-source permission checks; currently bypassed by PriceRequestAuthority.
         if (
-            self.assessment.source_id != provider_id
+            self.assessment is None
+            or self.assessment.source_id != provider_id
             or self.assessment.role != "price"
             or current_assessment is None
             or current_assessment != self.assessment

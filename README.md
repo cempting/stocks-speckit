@@ -92,9 +92,11 @@ yfinance on page load and refresh;
 the provider needs no API key. The first run may therefore require an internet
 connection. Stop the app with Ctrl-C in the terminal.
 
-If Discovery reports a missing reviewed price-source assessment, a trusted operator can
-use the guided command in the [price review instructions](specs/019-detail-score-reading/quickstart.md#recording-reviewed-price-permissions).
-The command records a review; it does not determine or grant provider rights.
+Price-source permission checks are currently disabled for review. Market-data requests
+can proceed without a reviewed assessment, including after a review is revoked; the app
+logs a warning and stores these cache entries separately from reviewed entries. This
+does not grant provider rights. See the [price review instructions](specs/019-detail-score-reading/quickstart.md#recording-reviewed-price-permissions)
+for the intended review process.
 
 Sector performance and Industry momentum add `1 day` before `1 week`; all six horizons are
 independently available. Daily returns use exact consecutive completed US trading sessions,

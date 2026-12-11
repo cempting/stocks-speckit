@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime
@@ -21,6 +22,8 @@ from market_leadership.application.ports import (
     select_provider,
 )
 from market_leadership.infrastructure.market_data_cache import CachedMarketDataProvider
+
+logger = logging.getLogger(__name__)
 
 
 class PriceAssessmentAuthority(Protocol):
@@ -59,28 +62,19 @@ class PriceRequestAuthority:
             raise ValueError("Current price authority time must be UTC-aware")
         snapshot = self._reader.read(self._catalog_entry)
         listings = catalog_listings(snapshot)
-        current_assessments = tuple(
-            item
-            for item in self._assessments.list_source_assessments()
-            if item.source_id == provider_id and item.role == "price"
-        )
-        if len(current_assessments) != 1:
-            raise PermissionError("One current reviewed price-source assessment is required")
         for symbol, context in zip(symbols, contexts, strict=True):
             matches = {
                 item for item in listings if item.listing_id == context.listing.listing_id
             }
             if len(matches) != 1:
                 raise ValueError("Current catalog must contain exactly one verified listing")
-            context.validate_for(
-                provider_id=provider_id,
+            context.validate_listing(
                 symbol=symbol,
-                as_of=now.date(),
-                current_assessment=current_assessments[0],
                 current_mapping_revision=snapshot.catalog_revision,
                 current_listing=next(iter(matches)),
-                required_uses=("collection", "normalized_retention"),
             )
+            # REVIEW: PriceRequestContext.validate_for also checks current source permissions.
+            # It is intentionally not called while price-source permission checks are disabled.
 
     def contexts_for(
         self,
@@ -93,13 +87,8 @@ class PriceRequestAuthority:
             "collection", "normalized_retention", "display", "derived_use"
         ),
     ) -> tuple[PriceRequestContext, ...]:
-        assessments = tuple(
-            item
-            for item in self._assessments.list_source_assessments()
-            if item.source_id == provider_id and item.role == "price"
-        )
-        if len(assessments) != 1:
-            raise PermissionError("One current reviewed price-source assessment is required")
+        # REVIEW: Source assessment lookup and permission checks are intentionally disabled.
+        logger.warning("Price-source permission checks are disabled for provider %s", provider_id)
         listings = catalog_listings(snapshot)
         contexts: list[PriceRequestContext] = []
         for symbol in symbols:
@@ -114,7 +103,7 @@ class PriceRequestAuthority:
                 PriceRequestContext(
                     listing=next(iter(matches)),
                     mapping_revision=snapshot.catalog_revision,
-                    assessment=assessments[0],
+                    assessment=None,
                     intended_uses=intended_uses,
                 )
             )

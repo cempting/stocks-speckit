@@ -87,6 +87,72 @@ def test_price_assessment_remains_available_without_company_approval(tmp_path: P
         store.load_source_assessment(price.source_id, role="financial")
 
 
+def test_price_context_and_cache_without_source_assessment(
+    catalog_release: Path, tmp_path: Path
+) -> None:
+    entry = publish_entry(catalog_release)
+    snapshot = CatalogReader().read(entry)
+    store = CompanyEvidenceFiles(tmp_path / "authority")
+
+    def now() -> datetime:
+        return datetime(2026, 10, 26, 20, 0, tzinfo=UTC)
+
+    authority = PriceRequestAuthority(entry, store, utcnow=now)
+    context = authority.contexts_for(
+        snapshot, provider_id="yfinance", symbols=("TEST_ETF",), as_of=date(2026, 10, 23)
+    )
+    assert len(context) == 1
+    assert context[0].listing.provider_symbol == "TEST_ETF"
+    assert context[0].assessment is None
+    with pytest.raises(ValueError, match="current verified listing"):
+        authority.validate(
+            provider_id="yfinance",
+            symbols=("OTHER",),
+            contexts=context,
+        )
+    with pytest.raises(ValueError, match="Exactly one active verified listing"):
+        authority.contexts_for(
+            snapshot, provider_id="yfinance", symbols=("OTHER",), as_of=date(2026, 10, 23)
+        )
+
+    calls: list[tuple[str, ...]] = []
+
+    def download(*, tickers: list[str], **_kwargs: object) -> pd.DataFrame:
+        calls.append(tuple(tickers))
+        return pd.DataFrame(
+            {"Close": [100.0], "Volume": [1000]},
+            index=pd.DatetimeIndex(["2026-10-23"]),
+        )
+
+    provider = YFinanceProvider(downloader=download, retry_limit=0)
+    catalog = ConfiguredProviderCatalog((provider,), {"yfinance": provider.capabilities()}, {})
+    service = RequestMarketData(
+        catalog,
+        tmp_path / "cache",
+        catalog_entry=entry,
+        source_assessments=store,
+        utcnow=now,
+    )
+    request = DataPointRequest(
+        data_point="daily_history",
+        market_id="US",
+        identifiers=("TEST_ETF",),
+        frequency="1d",
+        start=date(2026, 10, 1),
+        end=date(2026, 10, 23),
+        currency="USD",
+        return_basis="adjusted",
+    )
+    first = service.execute(request, context=context)
+    second = service.execute(request, context=context)
+    assert first.data["TEST_ETF"].equals(second.data["TEST_ETF"])
+    assert calls == [("TEST_ETF",)]
+
+    reviewed_context = (replace(context[0], assessment=price_assessment()),)
+    service.execute(request, context=reviewed_context)
+    assert calls == [("TEST_ETF",), ("TEST_ETF",)]
+
+
 def test_price_acquisition_and_cache_recheck_revocation_and_rollback(
     catalog_release: Path, tmp_path: Path
 ) -> None:
