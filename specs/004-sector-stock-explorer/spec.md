@@ -63,6 +63,20 @@ the [authority map](../README.md); consolidation does not reopen tasks or verify
 
 ## Clarifications
 
+### Session 2026-12-13
+
+- The Discovery path is shown as `region / sector / industry / stock`, containing only
+  selected levels. The path identifies the active list without a separate list heading.
+- On list views, put the existing thumbnail-period and, where already offered,
+  performance-basis controls alongside the path. Do not introduce a basis control for the
+  stock list. Stock-detail control visibility and other detail behavior remain unchanged.
+- Move the existing shared source disclosure to the bottom of the applicable list, without
+  hiding warnings, errors, per-row evidence, or changing the information disclosed.
+- The single-line layout applies when space permits; on phones the path and controls may
+  wrap or stack without clipping, overlapping, or requiring page-level horizontal scrolling.
+  This approved amendment supersedes the earlier heading/control placement in FR-025 and
+  feature 016 FR-012/SC-008, but not their control, data, or interaction semantics.
+
 ### Session 2026-10-30
 
 The database and alternate-taxonomy decisions below are historical inputs superseded by 010
@@ -175,8 +189,9 @@ the 50-session average when enough history exists, and use the required directio
    insufficient, **When** its tape is displayed, **Then** the affected evidence is identified
    and is not presented as valid data.
 
-6. **Given** the sector tape on a wide viewport, **When** its heading row renders, **Then**
-   "Sector performance" is left, "Thumbnail period" is middle, and "Performance basis" is right.
+6. **Given** any Discovery list on a wide viewport, **When** its navigation row renders, **Then**
+   the selected slash-separated path and applicable thumbnail/basis controls share one line,
+   without a separate sector, industry, or contained-stocks heading.
 7. **Given** any tape, **When** the user chooses `1w`, `1m`, `3m`, `6m`, or `1y`, **Then**
    both thumbnails use that calendar window ending at the selected as-of date, retain their
    supported 50-session average and prior-close direction context, and do not change return
@@ -343,9 +358,17 @@ simple moving averages, and company evidence under 021.
   completeness state (`complete`, `partial`, or `unverified`) and MUST NOT describe partial or
   unverified results as all stocks in that region.
 
-- **FR-025**: On a wide viewport, the active tape heading, "Thumbnail period", and "Performance
-  basis" MUST appear in one row, left to right. Preserve the active-stage titles "Sector
-  performance", "Industry momentum", and "Contained stocks".
+- **FR-025**: On a wide viewport, the selected `region / sector / industry / stock` breadcrumb
+  path and applicable existing controls MUST share one row, in that order. Show only selected
+  path levels; ancestor levels remain operable. Do not render separate "Sector performance",
+  "Industry momentum", or "Contained stocks" list headings. On narrow screens the row MAY wrap
+  or stack without clipping, overlapping, inaccessible controls, or page-level horizontal
+  scrolling. Retain the existing control availability, including no performance-basis control
+  on the stock list and no thumbnail/basis controls on stock detail.
+- **FR-025a**: The shared source, requested date, observed date, and adjusted-bars disclosure
+  for sector and industry lists MUST remain visible at the bottom of the applicable list.
+  Preserve their values and availability; do not move or suppress actionable errors, stale-data
+  warnings, per-row evidence, or the stock-detail disclosures governed by feature 017.
 - **FR-026**: Thumbnail period MUST offer exactly `1w`, `1m`, `3m`, `6m`, `1y` in that order,
   defaulting to `3m`. Both thumbnails MUST include available observations from the inclusive
   calendar-window start through the selected as-of date, excluding future observations.
@@ -381,7 +404,7 @@ simple moving averages, and company evidence under 021.
 The approved 2026-11-06 amendment in [015 FR-011-FR-013](../015-dedicated-stock-lookup/spec.md)
 changes only entity-button labels: ticker (or `No ticker`) above the full wrapping name,
 at least twice the name's font size. Native selection/navigation and all other
-FR-025-FR-032 presentation invariants remain unchanged.
+FR-026-FR-032 presentation invariants remain unchanged; FR-025 is amended as above.
 
 - **FR-033**: The root interface MUST retain Discovery and Industry Deep-Dive. Feature
   [015](../015-dedicated-stock-lookup/spec.md) adds a separate Find a stock tab and supersedes

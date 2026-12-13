@@ -15,6 +15,7 @@ from market_data.catalog import CatalogSnapshot, load_release
 from market_data.company_evidence import CompanyEvidenceFiles
 from market_data.domain.company_evidence import CompanyEvidenceOutcome, CompanyEvidenceRequest
 from market_leadership.application.load_company_evidence import CompanyEvidenceLoadResult
+from market_leadership.application.ports import MarketDataContext
 from tests.company_evidence_helpers import financial_assessment, verified_association
 from tests.fixtures.catalogs.ui import publish_entry
 from tests.fixtures.progressive_loading import ControlledProvider, FixtureRateLimitError
@@ -33,8 +34,10 @@ class FixtureMarketProvider:
         start: date,
         end: date,
         force: bool = False,
+        context: tuple[MarketDataContext, ...] = (),
+        intent: str = "acquire",
     ) -> dict[str, pd.DataFrame]:
-        del force
+        del force, context, intent
         result: dict[str, pd.DataFrame] = {}
         for symbol in symbols:
             self.controls.request_if_held("history", symbol)

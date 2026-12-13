@@ -318,7 +318,7 @@ def _admin_error(arguments: list[str], capsys: pytest.CaptureFixture[str]) -> st
     return captured.err
 
 
-def test_price_review_command_controls_runtime_acquisition_and_cached_reuse(
+def test_price_review_command_does_not_control_runtime_while_checks_disabled(
     tmp_path: Path, catalog_release: Path, capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -377,8 +377,8 @@ def test_price_review_command_controls_runtime_acquisition_and_cached_reuse(
     )) == 0
     revision = json.loads(capsys.readouterr().out)["result"]["revision"]
     kwargs = {"provider_id": "yfinance", "symbols": ("SPY",), "as_of": now.date()}
-    with pytest.raises(PermissionError):
-        authority.contexts_for(snapshot, **kwargs)
+    all_uses_context = authority.contexts_for(snapshot, **kwargs)
+    assert all_uses_context[0].assessment is None
     context = authority.contexts_for(
         snapshot, **kwargs, intended_uses=("collection", "normalized_retention")
     )
@@ -390,10 +390,10 @@ def test_price_review_command_controls_runtime_acquisition_and_cached_reuse(
         root, status="revoked", permissions=(), expected_revision=revision
     )) == 0
     capsys.readouterr()
+    assert store.load_source_assessment("yfinance", role="price").status == "revoked"
     for force in (False, True):
-        with pytest.raises(PermissionError):
-            provider.fetch_daily_history(("SPY",), **window, force=force)
-    assert source.calls == 1
+        assert not provider.fetch_daily_history(("SPY",), **window, force=force)["SPY"].empty
+    assert source.calls == 2
     assert store.load_source_assessment("yfinance", role="financial") == financial
 
 

@@ -1,6 +1,7 @@
 import csv
 import json
 from copy import deepcopy
+from dataclasses import replace
 from datetime import date
 from hashlib import sha256
 from pathlib import Path
@@ -9,7 +10,9 @@ from types import SimpleNamespace
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from market_data.domain.catalog import Scope
 from market_data.domain.stock_chart import stock_detail_history_lookback_days
+from market_leadership.application.ports import PriceRequestContext, UserPriceRequestContext
 from tests.fixtures.catalogs.ui import configure_ui, edit_csv, publish_entry
 from tests.membership_helpers import build_v2_release, membership_fixture
 
@@ -143,6 +146,60 @@ def test_lookup_requires_explicit_identity_and_listing_before_automatic_loading(
     assert provider_calls
     assert all(call and all(isinstance(symbol, str) for symbol in call) for call in provider_calls)
     assert evidence_calls == []
+
+
+@pytest.mark.parametrize("context_kind", ["user_set", "wrong_listing"])
+def test_lookup_rejects_nonmatching_price_context_before_loading_history(
+    monkeypatch: pytest.MonkeyPatch,
+    catalog_release: Path,
+    tmp_path: Path,
+    context_kind: str,
+) -> None:
+    from market_leadership.bootstrap import resolve_price_contexts
+
+    app, _provider_calls, history_calls, _evidence_calls = _run_lookup(
+        monkeypatch, catalog_release, tmp_path
+    )
+
+    def resolve_incorrect_context(*args, **kwargs):
+        context = resolve_price_contexts(*args, **kwargs)[0]
+        assert isinstance(context, PriceRequestContext)
+        if context_kind == "user_set":
+            assert context.listing.provider_symbol is not None
+            return (
+                UserPriceRequestContext(
+                    scope=Scope("US", "TEST_CLASSIFICATION", "TEST_VERSION"),
+                    node_id="test-cloud",
+                    symbol=context.listing.provider_symbol,
+                    effective_from=date(2020, 1, 1),
+                    as_of=kwargs["as_of"],
+                    mapping_revision=context.mapping_revision,
+                    intended_uses=context.intended_uses,
+                ),
+            )
+        return (replace(context, listing=replace(context.listing, listing_id="different")),)
+
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.resolve_price_contexts", resolve_incorrect_context
+    )
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.load_authorized_industry_medians", lambda *_a, **_kw: None
+    )
+    app.text_input(LOOKUP_PREFIX + "lookup_query").set_value("share-class").run(timeout=20)
+    instrument_picker = app.selectbox(LOOKUP_PREFIX + "lookup_instrument")
+    instrument_picker.select(
+        next(option for option in instrument_picker.options if "share-class-b" in option)
+    ).run(timeout=20)
+    listing_picker = app.selectbox(LOOKUP_PREFIX + "lookup_listing")
+    listing_picker.select(listing_picker.options[0]).run(timeout=20)
+    history_calls.clear()
+    app.button(LOOKUP_PREFIX + "open_lookup").click().run(timeout=20)
+
+    assert not app.exception
+    assert history_calls == []
+    assert any(
+        "Price listing does not match the selected listing" in item.value for item in app.error
+    )
 
 
 def test_detail_open_automatically_loads_history_and_peer_score_once(

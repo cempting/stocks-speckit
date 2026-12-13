@@ -17,6 +17,7 @@ from market_data.domain.models import (
 from market_data.domain.proxies import DocumentedRepresentation
 from market_leadership.application.exchange_calendar import get_calendar
 from market_leadership.application.ports import (
+    MarketDataContext,
     ProviderCapability,
     WeeklyMarketInputs,
     WeeklyPriceHistory,
@@ -320,8 +321,10 @@ class FixtureProvider:
         start: date,
         end: date,
         force: bool = False,
+        context: tuple[MarketDataContext, ...] = (),
+        intent: str = "acquire",
     ) -> dict[str, pd.DataFrame]:
-        del force
+        del force, context, intent
         index = pd.bdate_range(start=start, end=end)
         session = np.arange(len(index), dtype=float)
         result: dict[str, pd.DataFrame] = {}

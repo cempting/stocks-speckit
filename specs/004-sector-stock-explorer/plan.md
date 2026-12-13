@@ -2,6 +2,66 @@
 
 **Reconciled**: 2026-11-06 | **Spec**: [spec.md](spec.md)
 
+## 2026-12-13 Discovery Navigation Layout Plan
+
+**Working branch**: `21-reboot-stock-data`; this amendment extends the existing 004
+feature rather than replacing its historical plan or the separate 021 company-evidence plan.
+
+### Summary and technical context
+
+Present the selected Discovery path as slash-separated breadcrumbs and place the existing
+list controls alongside it on wide screens. Remove redundant list headings and move the
+shared entity-list source caption below its list. Preserve navigation, state, data loading,
+error reporting and stock-detail behavior. [Research](research.md#2026-12-13-discovery-layout-decisions),
+the [view model](data-model.md#2026-12-13-discovery-navigation-view-model), and the
+[UI contract](contracts/progressive-discovery.md) specify the design.
+
+| Context | Decision |
+|---|---|
+| Language / dependencies | Python 3.12; existing Streamlit, pandas and app packages; no new dependencies. |
+| Storage | Existing namespaced session-state selection and control keys; no schema or persistent-storage change. |
+| Testing | Controlled pytest AppTest fixtures, relevant navigation/stock-detail tests, Ruff, Pyright, and real browser checks. |
+| Platform | Existing Streamlit app in desktop and phone browsers, including 1440px and 390px. |
+| Performance | Preserve existing cached-interaction p95 of at most 2 seconds for up to 100 displayed entities; no provider requests beyond existing active-view behavior. |
+| Scope | Discovery sector, industry and member-stock lists and their breadcrumb navigation; preserve selected-stock detail control visibility. No new tabs, control choices, price calculations or permissions. |
+| Responsive constraints | A single horizontal row at 1440px with controlled typical labels; wrap or stack as necessary at narrower widths without page-level scrolling or inaccessible content. |
+
+### Constitution check
+
+| Gate | Before research | After design |
+|---|---|---|
+| Simplicity, lean delivery and YAGNI | PASS: reuse the existing UI and controls. | PASS: one layout change, no new data model, configuration or dependency. |
+| Separation of concerns and coupling | PASS: presentation remains in Discovery. | PASS: existing selection callbacks and data/provider boundaries remain authoritative. |
+| Data, state and request safeguards | PASS: no new data or request behavior. | PASS: preserve session-local keys, selection invalidation, cache reuse, source disclosures and current permission behavior. |
+| Responsive and accessible UI | PASS subject to responsive design and testing. | PASS: desktop single-row and phone wrapping, keyboard/touch access, and real-browser checks are specified; implementation remains unverified. |
+| Migration and verification | PASS: no stored-data or interface migration. | PASS: update affected specs/contracts, add failing deterministic regressions first, then run focused checks and browser acceptance. |
+
+No constitutional exception is required. This is a design assessment, not a claim that the
+layout has been implemented or verified.
+
+### Implementation boundaries
+
+1. In `src/market_leadership/ui/workflows/discovery_page.py`, render the active path and
+   the applicable existing controls as one responsive visual group. Preserve stable widget
+   keys, callbacks, control options and empty-selection defaults. Render controls once per
+   rerun, not separate desktop/mobile widgets. Keep the existing behavior for empty or
+   unavailable hierarchy states; do not make a new loading request just to render navigation.
+2. Keep the source/date caption's existing content and conditional visibility; render it
+   after the sector or industry tape, including an explicit unavailable observation when
+   applicable. Keep stale-data warnings and actionable acquisition errors immediately visible.
+   Do not add a shared caption to stock detail or change per-row evidence.
+3. Update affected AppTest assertions in `tests/app/test_sector_stock_explorer.py`,
+   `tests/app/test_market_selection.py`, `tests/app/test_discovery.py`, and
+   `tests/app/test_stock_detail.py`; cover each stage, empty results, ancestor navigation,
+   selected controls, source ordering, errors, request reuse and long labels. Preserve
+   existing chart, daily-return and feature 017 assertions.
+4. Validate per [quickstart](quickstart.md#2026-12-13-discovery-layout-validation), including
+   real browser observations at 1440px and 390px and the 640/641px boundary. Do not mark
+   responsive acceptance complete based on AppTest alone. The 016 heading-placement rules
+   are superseded only for this layout; its remaining table and data requirements still apply.
+
+`tasks.md` remains a historical ledger and is not generated or modified by this planning phase.
+
 ## Scope and Current Authority
 
 [016](../016-add-daily-performance/spec.md) owns the six-return/nine-field entity interface,
@@ -15,8 +75,9 @@ momentum and the accepted chart/control baseline, incorporating former 003.
 Keep the four existing root tabs in their current order, with independent widget
 state. Discovery must not render the dedicated lookup workflow.
 012 retains exact identity/listing and membership safeguards. On 013 adoption,
-all four workflows consume one pinned validated service context; price and other applicable
-non-company source permissions remain enforced. Company evidence follows 021.
+all four workflows consume one pinned validated service context. Current price-source permission
+checks remain disabled for review as described in the [README](../../README.md); this layout
+does not alter authorization behavior. Company evidence follows 021.
 
 Catalog authority is the validated manifest-backed regional release under 010,
 with 012's explicit reviewed version boundary for overlapping memberships/deeper
@@ -31,7 +92,7 @@ the [ledger](../task-history.md).
 
 ## Implemented Sector Performance Preservation Baseline
 
-This is a preservation plan, not a UI rebuild or redesign.
+This preservation plan is amended by the approved 2026-12-13 navigation layout above.
 [Spec](spec.md) FR-025-FR-032 / SC-012-SC-015,
 [progressive UI contract](contracts/progressive-discovery.md) and the supporting
 [live UI contract](../003-industry-momentum-table/contracts/live-discovery-ui.md)
@@ -47,9 +108,9 @@ Keep the internal evidence fields, all other preservation invariants and selecti
 
 ### Implementation invariants
 
-- `discovery_page.render_discovery` uses `st.columns((2, 2, 2))` for heading,
-  Thumbnail period and Performance basis, left to right. Preserve active-stage
-  titles, selectors, coverage, provenance, refresh and insufficiency messages.
+- `discovery_page.render_discovery` uses the responsive breadcrumb/control group specified
+  above instead of a separate list heading. Preserve selectors, coverage, provenance,
+  refresh and insufficiency messages.
 - Segmented-control keys remain
   `market_leadership.progressive_discovery.thumbnail_period` and
   `market_leadership.progressive_discovery.performance_basis`.

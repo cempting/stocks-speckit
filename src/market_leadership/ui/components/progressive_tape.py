@@ -183,9 +183,6 @@ def attach_chart_series(
         volume_series.append(volume)
     result.insert(0, "Price chart", price_series)
     result.insert(1, "Volume chart", volume_series)
-    result.attrs["volume_legend"] = (
-        "Green/red/neutral bars indicate price direction, not verified buyer or seller activity."
-    )
     return result
 
 
@@ -259,9 +256,6 @@ def build_stock_tape_frame(
             }
             for row in rows
         ]
-    )
-    frame.attrs["volume_legend"] = (
-        "Green/red/neutral bars indicate price direction, not verified buyer or seller activity."
     )
     return frame
 
@@ -540,11 +534,11 @@ def _render_visual_tape(
                     )
                 else:
                     st.write(value)
-        if entity_details is not None:
-            ticker, help_text = entity_details
-            with st.container(key=f"tape_details_{key}_{row_index}"):
-                with st.expander(f"Full name and evidence: {ticker}"):
-                    st.text(help_text)
+        #if entity_details is not None:
+        #    ticker, help_text = entity_details
+        #    with st.container(key=f"tape_details_{key}_{row_index}"):
+        #        with st.expander(f"Full name and evidence: {ticker}"):
+        #            st.text(help_text)
     return tuple(selected_rows)
 
 

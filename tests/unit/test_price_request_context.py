@@ -64,6 +64,40 @@ def test_price_context_permission_validation_rejects_missing_assessment() -> Non
 
 
 @pytest.mark.parametrize(
+    "assessment",
+    [
+        financial_assessment(),
+        price_assessment(status="unreviewed"),
+        price_assessment(status="denied"),
+        price_assessment(status="revoked"),
+        price_assessment(expires_at=date(2026, 10, 22)),
+        replace(price_assessment(), source_id="different-source"),
+        *[
+            replace(
+                price_assessment(),
+                allowed_uses=tuple(
+                    use for use in price_assessment().allowed_uses if use != omitted
+                ),
+            )
+            for omitted in ("collection", "normalized_retention", "display", "derived_use")
+        ],
+    ],
+)
+def test_permission_validator_rejects_invalid_assessments(assessment) -> None:
+    context = replace(_context(), assessment=assessment)
+    with pytest.raises(PermissionError):
+        context.validate_for(
+            provider_id="yfinance",
+            symbol="SPY",
+            as_of=date(2026, 10, 23),
+            current_assessment=assessment,
+            current_mapping_revision=context.mapping_revision,
+            current_listing=context.listing,
+            required_uses=("collection", "normalized_retention"),
+        )
+
+
+@pytest.mark.parametrize(
     "change",
     ["unverified_listing", "wrong_symbol", "missing_revision", "wrong_provider", "financial"],
 )

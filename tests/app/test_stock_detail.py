@@ -104,6 +104,9 @@ def test_stock_detail_uses_stable_identity_and_returns_to_industry(
         button.key == "market_leadership.progressive_discovery.breadcrumb_sectors"
         for button in app.button
     )
+    assert app.button("market_leadership.progressive_discovery.breadcrumb_sectors").label == "US"
+    assert sum(item.value == "/" for item in app.caption) == 3
+    assert not any(widget.label == "Performance basis" for widget in app.segmented_control)
     assert not any(item.value == "Contained stocks" for item in app.subheader)
     assert not any(widget.label == "Thumbnail period" for widget in app.segmented_control)
     assert not any(button.label == "Refresh selected listing history" for button in app.button)
@@ -118,7 +121,7 @@ def test_stock_detail_uses_stable_identity_and_returns_to_industry(
     return_button.click().run(timeout=20)
 
     assert not app.exception
-    assert any(item.value == "Contained stocks" for item in app.subheader)
+    assert not any(item.value == "Contained stocks" for item in app.subheader)
     assert app.session_state["market_leadership.progressive_discovery.sector"] == "test-technology"
     assert not any(
         widget.key
@@ -242,7 +245,7 @@ def test_changing_sector_clears_the_stock_and_industry_tape(
     ).click().run(timeout=20)
 
     assert not app.exception
-    assert any(item.value == "Industry momentum" for item in app.subheader)
+    assert not any(item.value == "Industry momentum" for item in app.subheader)
     assert not any(item.value == "Contained stocks" for item in app.subheader)
     assert any(
         button.key == "market_leadership.progressive_discovery.industry_tape_select_test-hardware"

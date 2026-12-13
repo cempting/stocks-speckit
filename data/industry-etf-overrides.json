@@ -390,7 +390,7 @@
       "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
       "classification_version": "2026-10-31.v1",
       "node_id": "subgroup-verified-entertainment",
-      "symbol": "IEME",
+      "symbol": "GGME",
       "effective_from": "2026-12-10"
     },
     {
@@ -526,7 +526,7 @@
       "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
       "classification_version": "2026-10-31.v1",
       "node_id": "subgroup-verified-internet-media-services",
-      "symbol": "XWEB",
+      "symbol": "FDN",
       "effective_from": "2026-12-10"
     },
     {

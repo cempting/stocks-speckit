@@ -46,6 +46,8 @@ def test_local_data_is_ignored_but_published_catalog_remains_trackable() -> None
         "data/company-evidence/price-sources/CURRENT.json",
         "data/snapshots/example.json",
         "data/market-universe.sqlite",
+        "data/industry-etf-overrides.json",
+        "data/industry-etf-overrides.json.lock",
         "data/experimental-us-industry-catalog.json",
         "data/catalog-validation/CURRENT.json",
         "data/catalog-us-etf-clusters/.writer.lock",

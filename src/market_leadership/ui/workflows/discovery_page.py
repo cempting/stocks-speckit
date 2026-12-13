@@ -154,12 +154,12 @@ _DISCOVERY_HEADER_STYLE = """
 
 _ENTITY_PERFORMANCE_CONTROL_STYLE = """
 <style>
-@media (max-width: 640px) {
+@media (min-width: 641px) {
     .st-key-entity_performance_controls > [data-testid="stLayoutWrapper"] >
     [data-testid="stHorizontalBlock"] {
         display: grid !important;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        gap: 0.5rem;
+        grid-template-columns: minmax(0, 1fr) max-content max-content;
+        gap: 1rem;
         align-items: center;
     }
     .st-key-entity_performance_controls > [data-testid="stLayoutWrapper"] >
@@ -167,65 +167,61 @@ _ENTITY_PERFORMANCE_CONTROL_STYLE = """
         width: 100% !important;
         min-width: 0 !important;
     }
+}
+@media (max-width: 640px) {
     .st-key-entity_performance_controls > [data-testid="stLayoutWrapper"] >
-    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(1) {
-        grid-column: 1;
-        grid-row: 1 / span 2;
+    [data-testid="stHorizontalBlock"] {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.5rem;
+        align-items: start;
     }
-    .st-key-entity_performance_controls > [data-testid="stLayoutWrapper"] >
-    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2) {
-        grid-column: 2;
-        grid-row: 1;
-    }
-    .st-key-entity_performance_controls > [data-testid="stLayoutWrapper"] >
-    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(3) {
-        grid-column: 2;
-        grid-row: 2;
-    }
-    .st-key-entity_performance_controls h3,
-    .st-key-entity_performance_controls [data-testid="stMarkdownContainer"] p {
-        overflow-wrap: anywhere;
-        white-space: normal;
-    }
-    .st-key-entity_performance_controls button {
-        white-space: normal;
-        height: auto;
-        min-height: 2.5rem;
-    }
+}
+.st-key-entity_performance_controls [data-testid="stMarkdownContainer"] p {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+.st-key-entity_performance_controls button {
+    white-space: normal;
+    height: auto;
+    min-height: 2.5rem;
 }
 </style>
 """
 
 _CONTAINED_STOCKS_CONTROL_STYLE = """
 <style>
-@media (max-width: 640px) {
+@media (min-width: 641px) {
     .st-key-contained_stocks_controls > [data-testid="stLayoutWrapper"] >
     [data-testid="stHorizontalBlock"] {
         display: grid !important;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        gap: 0.5rem;
-        align-items: start;
+        grid-template-columns: minmax(0, 1fr) max-content;
+        gap: 1rem;
+        align-items: center;
     }
     .st-key-contained_stocks_controls > [data-testid="stLayoutWrapper"] >
     [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
         width: 100% !important;
         min-width: 0 !important;
     }
+}
+@media (max-width: 640px) {
     .st-key-contained_stocks_controls > [data-testid="stLayoutWrapper"] >
-    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(1) {
-        grid-column: 1;
-        grid-row: 1;
+    [data-testid="stHorizontalBlock"] {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.5rem;
+        align-items: start;
     }
-    .st-key-contained_stocks_controls > [data-testid="stLayoutWrapper"] >
-    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2) {
-        grid-column: 2;
-        grid-row: 1;
-    }
-    .st-key-contained_stocks_controls h3,
-    .st-key-contained_stocks_controls [data-testid="stMarkdownContainer"] p {
-        overflow-wrap: anywhere;
-        white-space: normal;
-    }
+}
+.st-key-contained_stocks_controls [data-testid="stMarkdownContainer"] p {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+.st-key-contained_stocks_controls button {
+    white-space: normal;
+    height: auto;
+    min-height: 2.5rem;
 }
 </style>
 """
@@ -277,7 +273,7 @@ def _render_breadcrumbs(
 ) -> None:
     crumbs: list[tuple[str, str, Callable[[], None] | None]] = [
         (
-            f"{region_id} sectors",
+            region_id,
             "sectors",
             _clear_region_descendants if sector_name is not None else None,
         )
@@ -299,15 +295,16 @@ def _render_breadcrumbs(
     with st.container(horizontal=True, vertical_alignment="center", key=_PREFIX + "breadcrumbs"):
         for index, (label, key, on_return) in enumerate(crumbs):
             if index:
-                st.caption(">")
+                st.caption("/", width="content")
             if on_return is None:
-                st.caption(label)
+                st.caption(label, width="content")
             else:
                 st.button(
                     label,
                     key=_PREFIX + "breadcrumb_" + key,
                     help=f"Return to {label}",
                     on_click=on_return,
+                    wrap=True,
                 )
 
 
@@ -1288,7 +1285,6 @@ def render_discovery(
                 region_id=selected_region_id,
                 sector_name=sector_names[selected_sector_id],
             )
-            st.subheader("Industry momentum")
             st.info("The selected sector has no active industries.")
             return
         selected_industry_id = st.session_state.get(_INDUSTRY_KEY)
@@ -1307,14 +1303,38 @@ def render_discovery(
             )
             if member is not None:
                 stock_label = _stock_label(member, requested_as_of)
-    _render_breadcrumbs(
-        region_id=selected_region_id,
-        sector_name=sector_names[selected_sector_id] if selected_sector_id is not None else None,
-        industry_name=industry_names[selected_industry_id]
-        if selected_industry_id is not None
-        else None,
-        stock_label=stock_label,
-    )
+    period_column = None
+    basis_column = None
+    if stock_label is None:
+        is_entity_tape = selected_industry_id is None
+        st.html(
+            _ENTITY_PERFORMANCE_CONTROL_STYLE if is_entity_tape else _CONTAINED_STOCKS_CONTROL_STYLE
+        )
+        controls_key = (
+            "entity_performance_controls" if is_entity_tape else "contained_stocks_controls"
+        )
+        with st.container(key=controls_key):
+            if is_entity_tape:
+                breadcrumb_column, period_column, basis_column = st.columns((2, 2, 2))
+            else:
+                breadcrumb_column, period_column = st.columns((2, 2))
+        with breadcrumb_column:
+            _render_breadcrumbs(
+                region_id=selected_region_id,
+                sector_name=sector_names[selected_sector_id]
+                if selected_sector_id is not None else None,
+                industry_name=industry_names[selected_industry_id]
+                if selected_industry_id is not None else None,
+            )
+    else:
+        _render_breadcrumbs(
+            region_id=selected_region_id,
+            sector_name=sector_names[selected_sector_id]
+            if selected_sector_id is not None else None,
+            industry_name=industry_names[selected_industry_id]
+            if selected_industry_id is not None else None,
+            stock_label=stock_label,
+        )
 
     selected_entities = (
         tuple((industry.node_id, industry_names[industry.node_id]) for industry in industries)
@@ -1438,11 +1458,6 @@ def render_discovery(
         if not discovery_loaded:
             loading_host.empty()
     observed = discovery.benchmark_as_of
-    if selected_industry_id is None:
-        st.caption(
-            f"SOURCE YFINANCE · REQUESTED {requested_as_of.isoformat()} · "
-            f"OBSERVED {observed.isoformat() if observed else 'UNAVAILABLE'} · ADJUSTED DAILY BARS"
-        )
     if observed != latest_completed_us_session(requested_as_of):
         st.warning(
             "The latest completed benchmark session is unavailable; "
@@ -1466,49 +1481,25 @@ def render_discovery(
     thumbnail_period = st.session_state.get(_PREFIX + "thumbnail_period", "3m")
     if thumbnail_period not in thumbnail_periods:
         thumbnail_period = "3m"
-    if stock_label is None:
-        if is_entity_tape:
-            st.html(_ENTITY_PERFORMANCE_CONTROL_STYLE)
-            controls_key = "entity_performance_controls"
-        else:
-            st.html(_CONTAINED_STOCKS_CONTROL_STYLE)
-            controls_key = "contained_stocks_controls"
-        with st.container(key=controls_key):
-            basis_column = None
-            if is_entity_tape:
-                title_column, period_column, basis_column = st.columns((2, 2, 2))
-            else:
-                title_column, period_column = st.columns((2, 2))
-            with title_column:
-                st.subheader(
-                    "Sector performance"
-                    if selected_sector_id is None
-                    else "Industry momentum"
-                    if is_entity_tape
-                    else "Contained stocks"
-                )
-                if selected_industry_id is not None:
-                    st.caption(industry_names[selected_industry_id])
-            with period_column:
-                thumbnail_period = st.segmented_control(
-                    "Thumbnail period",
-                    options=list(thumbnail_periods),
-                    default="3m",
-                    selection_mode="single",
-                    key=_PREFIX + "thumbnail_period",
-                )
-            if basis_column is not None:
-                with basis_column:
-                    performance_mode = st.segmented_control(
-                        "Performance basis",
-                        options=["Absolute", "vs S&P 500"],
-                        default="Absolute",
-                        selection_mode="single",
-                        key=_PERFORMANCE_BASIS_KEY,
-                    )
-                    st.session_state[_PERFORMANCE_BASIS_STATE_KEY] = (
-                        performance_mode or "Absolute"
-                    )
+    if period_column is not None:
+        with period_column:
+            thumbnail_period = st.segmented_control(
+                "Thumbnail period",
+                options=list(thumbnail_periods),
+                default="3m",
+                selection_mode="single",
+                key=_PREFIX + "thumbnail_period",
+            )
+    if basis_column is not None:
+        with basis_column:
+            performance_mode = st.segmented_control(
+                "Performance basis",
+                options=["Absolute", "vs S&P 500"],
+                default="Absolute",
+                selection_mode="single",
+                key=_PERFORMANCE_BASIS_KEY,
+            )
+            st.session_state[_PERFORMANCE_BASIS_STATE_KEY] = performance_mode or "Absolute"
     period_offsets = {
         "1w": pd.DateOffset(weeks=1),
         "1m": pd.DateOffset(months=1),
@@ -1542,15 +1533,6 @@ def render_discovery(
         finally:
             loading_host.empty()
     elif selected_industry_id is None:
-        if any(isinstance(item, UserEtfRepresentation) for item in visible_representations):
-            st.caption(
-                "Industries marked USER SET use local ticker selections, "
-                "not reviewed ETF mappings."
-            )
-        st.caption(
-            "Basket returns are weighted constituent returns. Basket price and volume charts "
-            "are unavailable because a basket is not a traded ETF."
-        )
         try:
             benchmark_history = history.get(
                 discovery.comparison_symbol or "", pd.DataFrame(columns=["close"])
@@ -1588,6 +1570,12 @@ def render_discovery(
             )
         finally:
             loading_host.empty()
+
+    if selected_industry_id is None:
+        st.caption(
+            f"SOURCE YFINANCE · REQUESTED {requested_as_of.isoformat()} · "
+            f"OBSERVED {observed.isoformat() if observed else 'UNAVAILABLE'} · ADJUSTED DAILY BARS"
+        )
 
 
 if __name__ == "__main__":

@@ -13,6 +13,11 @@ ROOT = Path(__file__).parents[2]
 PAGE = ROOT / "src/market_leadership/ui/workflows/discovery_page.py"
 DEEP = ROOT / "src/market_leadership/ui/workflows/industry_deep_dive.py"
 PREFIX = "market_leadership.progressive_discovery."
+LIST_HEADINGS = {"Sector performance", "Industry momentum", "Contained stocks"}
+
+
+def _assert_no_list_heading(app):
+    assert not any(item.value in LIST_HEADINGS for item in app.subheader)
 
 
 def _run(monkeypatch, catalog_release):
@@ -63,7 +68,8 @@ def test_clickable_sector_and_industry_names_open_their_child_tapes(
     assert app.session_state[PREFIX + "sector"] == "test-sector"
     assert not any(widget.key == PREFIX + "sector" for widget in app.selectbox)
     assert not any(widget.key == PREFIX + "industry" for widget in app.selectbox)
-    assert any(item.value == "Industry momentum" for item in app.subheader)
+    _assert_no_list_heading(app)
+    assert any(item.value == "/" for item in app.caption)
     assert not any(item.value in {"Status", "Representation"} for item in app.caption)
     assert not any(item.value == "Representation type" for item in app.caption)
     button = app.button(PREFIX + "industry_tape_select_" + industry)
@@ -72,7 +78,8 @@ def test_clickable_sector_and_industry_names_open_their_child_tapes(
     assert not any(item.value == "ETF" for item in app.caption)
     button.click().run()
     assert not app.exception
-    assert any(item.value == "Contained stocks" for item in app.subheader)
+    _assert_no_list_heading(app)
+    assert sum(item.value == "/" for item in app.caption) == 2
     assert not any(widget.key == PREFIX + "industry" for widget in app.selectbox)
     if industry == "test-empty":
         assert any("no active stock memberships" in item.value for item in app.info)
@@ -110,11 +117,15 @@ def test_breadcrumbs_return_to_ancestors_and_preserve_controls(
     else:
         app.button(PREFIX + "stock_tape_select_test-stock-1").click().run()
     assert not app.exception
-    assert app.button(PREFIX + "breadcrumb_sectors").label == "US sectors"
+    assert app.button(PREFIX + "breadcrumb_sectors").label == "US"
+    assert sum(item.value == "/" for item in app.caption) == 3
     assert any("Test stock" in item.value for item in app.caption)
     app.button(PREFIX + "breadcrumb_" + target).click().run()
     assert not app.exception
-    assert any(item.value == heading for item in app.subheader)
+    _assert_no_list_heading(app)
+    assert sum(item.value == "/" for item in app.caption) == {
+        "Sector performance": 0, "Industry momentum": 1, "Contained stocks": 2
+    }[heading]
     if sector is not None:
         assert app.session_state[PREFIX + "sector"] == sector
         assert not any(widget.key == PREFIX + "industry" for widget in app.selectbox)
@@ -136,7 +147,7 @@ def test_breadcrumbs_return_to_ancestors_and_preserve_controls(
 
 def test_breadcrumbs_allow_return_from_industry_and_empty_stock_lists(monkeypatch, catalog_release):
     app = _run(monkeypatch, catalog_release)
-    assert any(item.value == "US sectors" for item in app.caption)
+    assert any(item.value == "US" for item in app.caption)
     app.button(PREFIX + "sector_tape_select_test-sector").click().run()
     app.button(PREFIX + "breadcrumb_sectors").click().run()
     assert not app.exception
@@ -146,7 +157,7 @@ def test_breadcrumbs_allow_return_from_industry_and_empty_stock_lists(monkeypatc
     assert any("no active stock memberships" in item.value for item in app.info)
     app.button(PREFIX + "breadcrumb_sector").click().run()
     assert not app.exception
-    assert any(item.value == "Industry momentum" for item in app.subheader)
+    _assert_no_list_heading(app)
     assert app.session_state[PREFIX + "sector"] == "test-sector"
     assert not any(widget.key == PREFIX + "industry" for widget in app.selectbox)
 
@@ -154,10 +165,7 @@ def test_breadcrumbs_allow_return_from_industry_and_empty_stock_lists(monkeypatc
 def test_discovery_shows_only_sector_tape_until_sector_is_selected(monkeypatch, catalog_release):
     app = _run(monkeypatch, catalog_release)
     assert not app.exception
-    assert any(item.value == "Sector performance" for item in app.subheader)
-    assert not any(
-        item.value in {"Industry momentum", "Contained stocks"} for item in app.subheader
-    )
+    _assert_no_list_heading(app)
     assert not any(widget.key == PREFIX + "sector" for widget in app.selectbox)
     assert any("Price + 50 MA" in item.value for item in app.caption)
     assert any("Volume by price direction" in item.value for item in app.caption)
@@ -174,12 +182,11 @@ def test_sector_and_industry_selection_replaces_tape_and_shows_all_members(
     app = _run(monkeypatch, catalog_release)
     app.button(PREFIX + "sector_tape_select_test-sector").click().run(timeout=20)
     assert not app.exception
-    assert any(item.value == "Industry momentum" for item in app.subheader)
-    assert not any(item.value == "Sector performance" for item in app.subheader)
+    _assert_no_list_heading(app)
     assert not any(widget.key == PREFIX + "industry" for widget in app.selectbox)
     _select_industry(app, PREFIX, "test-cloud").run(timeout=20)
     assert not app.exception
-    assert any(item.value == "Contained stocks" for item in app.subheader)
+    _assert_no_list_heading(app)
     assert not any(widget.key == PREFIX + "industry" for widget in app.selectbox)
     assert any(item.label == "**TEST\\_STOCK\\_1**  \nTest stock 1" for item in app.button)
     assert any("Unresolved placeholder" in item.label for item in app.button)
@@ -197,11 +204,11 @@ def test_industry_selector_is_not_rendered_in_discovery(monkeypatch, catalog_rel
     app = _run(monkeypatch, catalog_release)
     app.button(PREFIX + "sector_tape_select_test-sector").click().run()
 
-    assert any(item.value == "Industry momentum" for item in app.subheader)
+    _assert_no_list_heading(app)
     assert not any(widget.key == PREFIX + "industry" for widget in app.selectbox)
 
     app.button(PREFIX + "industry_tape_select_test-cloud").click().run()
-    assert any(item.value == "Contained stocks" for item in app.subheader)
+    _assert_no_list_heading(app)
     assert not any(widget.key == PREFIX + "industry" for widget in app.selectbox)
 
 
@@ -217,6 +224,13 @@ def test_contained_stocks_keeps_breadcrumbs_without_selection_controls(
     )
     assert not any(widget.label == "Performance basis" for widget in app.segmented_control)
     assert any(widget.label == "Thumbnail period" for widget in app.segmented_control)
+    row = next(
+        block for block in app.get("flex_container")
+        if any(child.type == "column" for child in block.children.values())
+        and any(widget.key == PREFIX + "thumbnail_period" for widget in block.segmented_control)
+        and any(button.key == PREFIX + "breadcrumb_sector" for button in block.button)
+    )
+    assert len(row.segmented_control) == 1
     assert not any(button.label == "Load peer scores" for button in app.button)
     assert any("cloud" in item.value.lower() for item in app.caption)
     assert not any("source" in item.value.lower() for item in app.caption)
@@ -226,9 +240,8 @@ def test_contained_stocks_keeps_breadcrumbs_without_selection_controls(
         for element in app.get("html")
         if ".st-key-contained_stocks_controls" in element.proto.body
     )
+    assert "grid-template-columns: minmax(0, 1fr) max-content" in style
     assert "@media (max-width: 640px)" in style
-    assert "grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)" in style
-    assert "grid-column: 2;" in style and "grid-row: 1;" in style
 
 
 def test_thumbnail_period_and_performance_basis_persist_across_tapes(monkeypatch, catalog_release):
@@ -621,7 +634,7 @@ def test_stock_views_do_not_request_hidden_industry_proxy(monkeypatch, catalog_r
     assert all(set(symbols) <= {"TEST_ETF", "TEST_STOCK_1"} for symbols in calls)
     next(item for item in app.button if item.label == "Back to Discovery").click().run()
     assert not app.exception
-    assert any(item.value == "Contained stocks" for item in app.subheader)
+    _assert_no_list_heading(app)
 
 
 def test_discovery_and_deep_dive_ignore_future_classification(monkeypatch, catalog_release):
@@ -829,7 +842,7 @@ def test_multiple_regions_default_to_us_and_clear_descendants_on_switch(
     app.button(PREFIX + "sector_tape_select_ca-sector").click().run()
     assert not app.exception
     assert any("no active industries" in item.value for item in app.info)
-    assert app.button(PREFIX + "breadcrumb_sectors").label == "CA sectors"
+    assert app.button(PREFIX + "breadcrumb_sectors").label == "CA"
     app.button(PREFIX + "breadcrumb_sectors").click().run()
     assert not app.exception
     assert app.selectbox(PREFIX + "region").value == "CA"

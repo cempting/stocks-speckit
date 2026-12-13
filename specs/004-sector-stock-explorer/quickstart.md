@@ -1,5 +1,82 @@
 # Quickstart: Sector-to-Stock Explorer
 
+## 2026-12-13 Discovery layout validation
+
+Follow the [navigation contract](contracts/progressive-discovery.md)
+and [view model](data-model.md#2026-12-13-discovery-navigation-view-model).
+
+Prerequisites: Python 3.12 and the existing `uv` environment. Run from the repository root.
+Automated tests use controlled catalog/provider fixtures and do not require live data:
+
+```bash
+uv run --no-sync pytest -q tests/app/test_sector_stock_explorer.py \
+  tests/app/test_market_selection.py tests/app/test_discovery.py tests/app/test_stock_detail.py \
+  tests/app/test_progressive_tabs.py
+uv run --no-sync ruff check src packages services tests
+uv run --no-sync pyright
+```
+
+Before implementation, add or revise focused tests and confirm they fail against the old
+layout. After implementation they must pass, including assertions for slash-separated
+selected levels, ancestor callbacks and state, no list headings, correct control visibility,
+source-after-list order, empty and error states, and no extra provider calls on normal reruns.
+
+Run the app with `uv run --no-sync streamlit run streamlit_app.py` using an appropriate
+reviewed catalog and permitted market data. In an actual browser, record results and any
+gaps for:
+
+1. At 1440px, sector and industry lists show breadcrumb, thumbnail period and performance
+   basis in one row; the stock list shows breadcrumb and thumbnail period without a basis
+   selector. No redundant list headings are shown. The entity-list source caption appears
+   after the list.
+2. Select sector, industry and a stock; verify each path component and slash separator,
+   use every ancestor action, and confirm valid date, period, basis and loaded context are
+   preserved. Stock detail retains its existing control and disclosure behavior.
+3. At 390px and the 640/641px boundary, exercise long names and both themes. Confirm that
+   wrapped/stacked path and controls remain readable, keyboard- and touch-operable, with no
+   clipping, overlap or page-level horizontal scrolling. Tables may scroll locally.
+4. Verify empty sectors/industries, unavailable observations and a controlled failed load;
+   warnings and errors remain visible, and provenance is not fabricated. Viewport changes
+   and unchanged reruns do not add market-data requests.
+
+### Recorded validation
+
+- Before the layout implementation, eight selected regression cases failed as expected
+  because of the old list headings, the `US sectors` breadcrumb and source placement.
+- On 2026-12-13, an offline Streamlit browser fixture was checked at 1440, 390, 640
+  and 641 CSS pixels, in light and dark themes, at sector, industry, stock-list and
+  stock-detail stages. Typical labels and controls fit on one row at 1440px and
+  reflowed at narrow widths without page-level horizontal overflow or clipped buttons.
+  Sector and industry price/volume charts were visually inspected at desktop size,
+  and the sector chart at 390px. At 390px, the table displayed a swipe/Tab hint; its
+  horizontal scroll position was moved from 0 to 174px programmatically while the
+  document remained 390px wide.
+- Mobile touch navigation covered sector to an empty industry and sector to industry
+  to stock; keyboard Enter returned from stock detail and the empty list. A controlled
+  provider failure displayed the live-data error. Automated tests checked source
+  placement, unavailable observed dates, stale warnings and unchanged-rerun reuse of
+  the production price cache with controlled provider data.
+- Limitations: the long unbroken breadcrumb label was injected into the rendered DOM
+  at 390px rather than loaded from a catalog; full long-label coverage across the
+  matrix, an empty-sector browser scenario, physical swipe/Tab table scrolling, and
+  browser-level production-cache request reuse remain unverified. The fixture provider
+  itself is not cached, so its rerun call counts are not proof of production reuse.
+- A controlled 100-sector Streamlit `AppTest` run used the production price cache and
+  a deterministic upstream provider. For 20 alternating thumbnail-period changes,
+  median was 1.339s, nearest-rank p95 was **1.780s**, maximum was 1.819s, and there
+  were zero additional upstream calls after warming the cache. This measures server
+  test interactions, not end-to-end browser rendering or live-network latency.
+- The final focused suite passed 158 tests; Ruff and Pyright passed. The full offline
+  suite passed 1,572 tests with one deselected before the final cache regression test
+  was added; that additional test passed in the final focused suite.
+- Follow-up responsive check: at 1440, 1024, 900, 768 and 641 CSS pixels, sector
+  and industry breadcrumbs and both controls occupied one row, and stock-list
+  breadcrumbs shared a row with the thumbnail control. At 640 and 390 pixels the
+  controls stacked; no navigation buttons were clipped and the page did not scroll
+  horizontally in these fixture checks. Breadcrumb text may wrap within its column.
+
+The existing guide below is historical; do not run its legacy database setup for this change.
+
 > **2026-10-31 — pre-cutover guide:** Database setup/import examples and old test outcomes
 > below describe implemented legacy behavior. [Feature 010](../010-manifest-csv-catalogs/spec.md)
 > targets file-only catalog/review records and one manifest-backed regional stock CSV/hierarchy

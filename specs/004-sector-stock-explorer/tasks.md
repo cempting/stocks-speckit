@@ -207,3 +207,101 @@ phase does not authorize enabling it or selecting a new provider.
   component, and AppTest selectors for each affected behavior, then Ruff, Pyright, and the
   non-live regression suite. Use temporary databases and injected providers/clocks; never
   delete or rebuild a user's populated database as a test shortcut.
+
+## Phase 9: Discovery Navigation Layout Amendment (2026-12-13)
+
+**Scope**: Implement only the approved layout amendment in
+[plan](plan.md#2026-12-13-discovery-navigation-layout-plan), [spec](spec.md),
+[view model](data-model.md#2026-12-13-discovery-navigation-view-model), and
+[UI contract](contracts/progressive-discovery.md). Existing T001-T047 and their
+completion markers remain historical evidence, not instructions to restore superseded
+headings or rerun retired database work. The original US1-US3 labels below map to this
+feature's existing user stories; no new user story is implied.
+
+### Phase 9.1: Setup
+
+The existing Python 3.12/Streamlit environment, test tooling, catalog fixtures and provider
+fixtures are sufficient. No project initialization, package installation, database change,
+or additional dependency is required.
+
+### Phase 9.2: Foundational regressions (all stories)
+
+Write the shared regressions below before editing the application. Each task modifies a
+different test file and can be performed in parallel. Use controlled fixtures, not a live
+provider or user-owned data.
+
+- [X] T048 [P] Update `tests/app/test_sector_stock_explorer.py` to assert the selected `Region / Sector / Industry / Stock` path and slash separators, current-level text and clickable ancestors, no separate list headings, empty and unresolved states, stable-ID descendant clearing, and preservation of date, period, basis and loaded context on return.
+- [X] T049 [P] Update `tests/app/test_market_selection.py` to assert that the existing controls are in the same navigation group as breadcrumbs, appear once per rerun, retain `1w`, `1m`, `3m`, `6m`, `1y` / `3m` and `Absolute`, `vs S&P 500` / `Absolute`, and retain state across list navigation, cleared selections and reruns.
+- [X] T050 [P] Update `tests/app/test_discovery.py` to assert source, requested date, observed date or `UNAVAILABLE`, and adjusted-bars disclosure follow the applicable sector/industry list; verify stale warnings, controlled load errors, per-row evidence and no extra provider calls on an unchanged rerun.
+- [X] T051 [P] Update `tests/app/test_stock_detail.py` to verify full selected-stock breadcrumb and ancestor return while thumbnail period, performance basis, shared source caption and list headings remain hidden in stock detail; preserve existing chart, company evidence, continuity and failure assertions.
+- [X] T052 Run the focused new or revised layout cases in `tests/app/test_sector_stock_explorer.py`, `tests/app/test_market_selection.py`, `tests/app/test_discovery.py`, and `tests/app/test_stock_detail.py` against the pre-change implementation; record that the intended new layout assertions fail for the expected reasons before starting T053-T056, without treating unrelated failures as expected.
+
+### Phase 9.3: User Story 1 - Explore Market Leadership by Hierarchy (P1, MVP)
+
+**Goal**: Make the selected path identify the current list without a separate list heading,
+while keeping existing navigation and state semantics.
+
+**Independent test**: Navigate a controlled region through sector, industry, stock and each
+ancestor, including a sector without industries and an empty or unresolved stock list.
+Verify the correct slash-separated path, one active view, stable selections and no stale rows.
+
+- [X] T053 [US1] Update breadcrumb/list rendering in `src/market_leadership/ui/workflows/discovery_page.py` so that `region` is “always present for an active path”, `sector` “requires region”, `industry` “requires sector”, and `stock` “requires industry”; show only selected levels in region/sector/industry/stock order with `/` separators, preserve full catalog labels and native ancestor callbacks, and remove `Sector performance`, `Industry momentum`, and `Contained stocks` list headings in all normal and empty-list branches.
+
+**Checkpoint**: The path alone identifies each list, ancestors clear only invalid descendants,
+and list membership and selected-stock identity remain unchanged.
+
+### Phase 9.4: User Story 2 - Compare Sector, Industry, and Stock Evidence (P1)
+
+**Goal**: Align the applicable existing controls with the path and move informational
+provenance below entity lists without changing evidence, calculations or error handling.
+
+**Independent test**: With controlled histories, switch period and basis on each applicable
+list, navigate away and back, and inspect results, source ordering, stale/error states and
+provider calls; compare controls and displayed evidence against the pre-change behavior.
+
+- [X] T054 [US2] Integrate the breadcrumb and existing controls into one responsive group in `src/market_leadership/ui/workflows/discovery_page.py`: `thumbnail_period` is “available on lists where currently rendered; default `3m`”, and `performance_basis` is “rendered on sector/industry lists only; preserved across the stock list, default `Absolute`”; retain keys, choices, callbacks, empty-selection defaults, return calculations and a single native widget instance, with one row at 1440px for typical labels and accessible wrapping/stacking on narrow screens.
+- [X] T055 [US2] Relocate the existing shared source caption in `src/market_leadership/ui/workflows/discovery_page.py` so `source_disclosure` contains “source, requested date, observed date or unavailable state, and adjusted-bars text” and is “displayed after the applicable entity list”; retain its existing conditional visibility, per-row evidence, immediate actionable errors and stale warnings, cache semantics, provider requests and disabled price-permission behavior.
+
+**Checkpoint**: Sector/industry lists have both controls; the stock list has only its
+existing thumbnail control. Lists, performance values and availability disclosures retain
+their established semantics.
+
+### Phase 9.5: User Story 3 - Inspect an Individual Stock (P2)
+
+**Goal**: Keep stock detail and return navigation intact under the revised breadcrumb layout.
+
+**Independent test**: Open a verified and an unresolved stock, inspect the full selected
+path and detail/error states, then return to industry, sector and region; verify detail
+controls, charts, evidence, and valid prior selections remain unchanged.
+
+- [X] T056 [US3] Integrate and verify the selected-stock path through `src/market_leadership/ui/workflows/discovery_page.py` and `tests/app/test_stock_detail.py`: keep stock as the non-clickable current level, preserve each ancestor return action and loaded context, and retain existing hidden list controls and shared caption, chart, company evidence, continuity and failure behavior; change only wiring needed by T053-T055.
+
+**Checkpoint**: Detail remains usable and no stock-detail control or disclosure is added.
+
+### Phase 9.6: Polish and cross-cutting validation
+
+- [X] T057 Run the focused test command in `specs/004-sector-stock-explorer/quickstart.md`, including `tests/app/test_progressive_tabs.py`, and fix layout-caused failures without weakening unchanged chart, detail, loading, price-authority or navigation coverage.
+- [X] T058 Run the Ruff, Pyright and offline pytest commands in `.github/workflows/data-contracts.yml` against the changed `src/market_leadership/ui/workflows/discovery_page.py` and test suite; address layout-caused failures and report any pre-existing failures explicitly.
+- [ ] T059 Execute the real-browser matrix in `specs/004-sector-stock-explorer/quickstart.md` at 1440px, 390px, 640px and 641px in both themes: verify the desktop single row, narrow reflow, full long labels, touch/keyboard actions, chart readability, no page-level horizontal scrolling, local table scrolling, empty/error states, unchanged controls, source placement and request reuse; record actual viewport, workflow, result and unresolved gaps in that guide.
+- [X] T060 Measure cached navigation/control interaction p95 with up to 100 displayed entities using controlled catalog/provider data as required by `specs/004-sector-stock-explorer/plan.md`; verify p95 is at most 2 seconds and requests do not exceed existing active-view behavior, and record method, sample count, result and any limitation in `specs/004-sector-stock-explorer/quickstart.md`.
+
+### Dependencies and parallel execution
+
+- T048-T051 are independent, touch different test files, and may run in parallel. T052
+  follows all four and blocks source edits; do not mark it complete without observed
+  pre-implementation failures attributable to the new requirements.
+- T053 follows T052. T054 follows T053 because it composes the active path with controls;
+  T055 follows T054 to avoid overlapping edits to the same workflow. T056 follows T053-T055
+  and must retain stock-detail behavior rather than adding new features.
+- T057 follows T053-T056; T058 follows T057. T059 and T060 follow T057 and may run
+  independently only if their fixtures and result recording do not collide. Both are
+  required before claiming responsive and performance acceptance.
+- Example parallel test batch: T048, T049, T050 and T051. Runtime work in T053-T056 is
+  sequential because it touches the same workflow file; never parallelize those edits.
+
+### Implementation strategy
+
+Deliver the US1 path and navigation first as the MVP, followed by US2 control/provenance
+placement and US3 stock-detail continuity. Run the independent tests at each checkpoint,
+then complete the full quality, real-browser and performance gates. Do not report the
+amendment as complete when a required viewport or performance measurement is unavailable.

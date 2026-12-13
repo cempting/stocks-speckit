@@ -1,5 +1,25 @@
 # Data Model: Sector-to-Stock Explorer
 
+## 2026-12-13 Discovery navigation view model
+
+This amendment adds no persistent entity, schema, cache key, or migration. The following
+is a transient projection of existing session state and the active catalog:
+
+| Field | Source and invariant |
+|---|---|
+| `region` | Current region ID and displayed region label; always present for an active path. |
+| `sector` | Optional selected stable sector ID and current catalog label; requires region. |
+| `industry` | Optional selected stable node ID and full path label; requires sector. |
+| `stock` | Optional selected instrument ID and display label; requires industry. |
+| `thumbnail_period` | Existing namespaced control, available on lists where currently rendered; default `3m`. |
+| `performance_basis` | Existing namespaced control, rendered on sector/industry lists only; preserved across the stock list, default `Absolute`. |
+| `source_disclosure` | Existing source, requested date, observed date or unavailable state, and adjusted-bars text; displayed after the applicable entity list. |
+
+Only selected path levels are displayed, ordered region, sector, industry, stock. Each
+ancestor action clears invalid descendants only; the current level is not a navigation
+action. Stock detail retains its existing hidden list controls. Re-rendering or viewport
+changes must not change these identities, choices or request parameters.
+
 > **2026-10-31 alignment — migration reference:** The SQL records and `database_revision`
 > below document pre-cutover storage, not current target authority.
 > [Feature 010](../010-manifest-csv-catalogs/spec.md) requires one regional stock CSV with exact

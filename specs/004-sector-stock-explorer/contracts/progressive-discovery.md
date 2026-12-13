@@ -37,7 +37,7 @@ thumbnail options, stock columns, ranking, hidden metadata and loading remain pr
 - Do not add a separate Fundamental Grading root tab or a route solely for stock details.
 - A selected parent controls the visible child set. Clear invalid descendants before rendering
   their widgets, and explain when a selection was cleared.
-- Discovery shows breadcrumbs in the order `Region sectors > Sector > Industry > Stock`.
+- Discovery shows selected breadcrumbs in the order `Region / Sector / Industry / Stock`.
   The current level is plain text; each ancestor is clickable and returns to its tape, clearing
   only descendant selections. Keep the selected region, as-of date, thumbnail period, and
   performance basis. Returning from stock detail to its industry preserves valid loaded chart data.
@@ -59,8 +59,12 @@ thumbnail options, stock columns, ranking, hidden metadata and loading remain pr
   industry ETF evidence shows `No ticker`, never a node ID. Preserve stable keys,
   callbacks, native keyboard activation, tooltips and navigation; all other
   chart/control/table invariants below remain unchanged.
-- On wide screens, keep one row: active tape heading left, `Thumbnail period` middle,
-  `Performance basis` right.
+- On wide screens, show the selected breadcrumb path followed by the applicable controls in
+  one row; omit the separate list headings. Sector and industry lists show both controls,
+  stock lists show the thumbnail control only, and stock-detail control visibility is unchanged.
+  At narrow widths the path and controls may wrap or stack without clipping, overlap, loss of
+  operability, or page-level horizontal scrolling. The source caption for sector and industry
+  lists appears after the list; keep warnings and failures visible where they occur.
 - Period options/default: `1w`, `1m`, `3m`, `6m`, `1y` / `3m`. Basis options/default:
   `Absolute`, `vs S&P 500` / `Absolute`. Choices survive hierarchy navigation; empty choices
   use defaults. Relative performance subtracts the matching-period return of the manifest's
@@ -140,7 +144,8 @@ thumbnail options, stock columns, ranking, hidden metadata and loading remain pr
 - Baseline: five exact calendar windows, both thumbnail branches at 84-pixel height,
   retained SMA warmup/direction, empty-window states, ordered labels, per-sign heatmap
   colors/formatting, persistent controls, and returns unchanged by preview selection.
-- Wide-screen browser checks verify heading/control alignment and actual chart geometry.
+- Browser checks verify breadcrumb/control alignment, responsive wrapping, and actual chart
+  geometry, including the 1440px and 390px viewports.
   Track missing permanent coverage explicitly; manual checks are not automated tests.
 
 - AppTest: initial state, each stage transition, parent invalidation, no stale rows, row-to-detail

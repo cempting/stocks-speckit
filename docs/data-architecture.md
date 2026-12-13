@@ -162,8 +162,10 @@ copied or that deleted assessments can be recovered.
 The persistent price cache key includes the normalized request and listing/permission
 context. It only publishes a fetched batch when every requested history is nonempty
 and reaches the requested end session. A forced refresh bypasses the ordinary cache
-lookup; it does not bypass current identity or permission checks. Streamlit history
-caches only seed available results, not unavailable or incomplete results.
+lookup; it does not bypass current identity checks. Price-source permission checks are
+currently disabled for review, including for cached and forced requests. See the
+[app setup notes](../README.md) for the resulting limitations. Streamlit history caches
+only seed available results, not unavailable or incomplete results.
 
 Snapshots are distinct from the source cache. The daily input snapshot builder in
 [`build_snapshot.py`](../src/market_leadership/application/build_snapshot.py)

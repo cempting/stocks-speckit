@@ -1,5 +1,44 @@
 # Research: Sector-to-Stock Explorer
 
+## 2026-12-13 Discovery layout decisions
+
+### Reuse the current navigation state
+
+**Decision**: Compose the selected region, sector, industry and stock labels with `/`
+separators; keep ancestor buttons and the existing stable-ID callbacks.
+
+**Rationale**: `_render_breadcrumbs` already derives the active path and clears only
+dependent selections. The path identifies the active list without a second heading.
+
+**Alternatives considered**: Derive state from displayed labels or replace breadcrumbs with
+new dropdowns. Both create unnecessary identity or navigation risks.
+
+### Adapt the group to available width
+
+**Decision**: Place the path and existing controls in one horizontal group on a typical
+1440px desktop; allow wrapping or stacking for long labels or a 390px phone. Keep one
+instance of each existing native control and preserve the absence of basis on stock lists
+and both controls on stock detail.
+
+**Rationale**: A permanently unwrapped line cannot reliably accommodate long names and
+touch-sized controls on a phone. The constitution requires accessible reflow rather than
+page-level horizontal scrolling.
+
+**Alternatives considered**: Force a single line at every width or render parallel mobile
+widgets. These respectively risk clipping and introduce duplicated widget state.
+
+### Relocate informational provenance, not failures
+
+**Decision**: Move the existing shared source/requested/observed/adjusted-bars caption
+below the applicable sector or industry list. Keep stale-data warnings, failures and
+per-item evidence visible in their existing roles.
+
+**Rationale**: The caption is informational; moving it reduces header clutter without
+changing evidence, suppressing errors or creating misleading successful outcomes.
+
+**Alternatives considered**: Remove provenance entirely, or move all warnings to the
+bottom. Either would weaken the existing information and failure contract.
+
 > **2026-10-31 alignment:** The SQLite/initialization/seed decisions below are historical
 > rationale. [Feature 010](../010-manifest-csv-catalogs/spec.md) supersedes them with file-only
 > manifest authority and one stock CSV per region. Source coverage, listing verification,

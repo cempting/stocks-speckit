@@ -80,6 +80,11 @@ Calculation/result shapes and migration are defined in [data-model.md](../data-m
 
 ## Entity Heading and Controls
 
+> **2026-12-13 precedence:** The heading and placement rules in this section are superseded
+> by the [Discovery breadcrumb/control contract](../../004-sector-stock-explorer/contracts/progressive-discovery.md).
+> Their control semantics, accessible operation, state preservation, and request invariants
+> still apply; the separate list heading is no longer rendered.
+
 FR-012/SC-008 apply only to the Sector performance and Industry momentum heading/control groups,
 not the Discovery title/date/refresh/theme header or Contained stocks.
 

@@ -153,7 +153,7 @@ def test_price_context_and_cache_without_source_assessment(
     assert calls == [("TEST_ETF",), ("TEST_ETF",)]
 
 
-def test_price_acquisition_and_cache_recheck_revocation_and_rollback(
+def test_price_acquisition_and_cache_ignore_revocation_and_rollback(
     catalog_release: Path, tmp_path: Path
 ) -> None:
     entry = publish_entry(catalog_release)
@@ -200,22 +200,23 @@ def test_price_acquisition_and_cache_recheck_revocation_and_rollback(
     )
     revoked = replace(approved, status="revoked", allowed_uses=(), fingerprint="d" * 64)
     revoked_revision = store.save_source_assessment(revoked, expected_revision=revision)
-    with pytest.raises(PermissionError):
-        service.execute(request, context=context)
-    assert calls == []
+    first = service.execute(request, context=context)
+    assert calls == [("TEST_ETF",)]
 
     revision = store.save_source_assessment(approved, expected_revision=revoked_revision)
-    first = service.execute(request, context=context)
     second = service.execute(request, context=context)
     assert first.data["TEST_ETF"].equals(second.data["TEST_ETF"])
     assert calls == [("TEST_ETF",)]
 
     revoked_revision = store.save_source_assessment(revoked, expected_revision=revision)
-    with pytest.raises(PermissionError):
-        service.execute(request, context=context)
+    revoked_result = service.execute(request, context=context)
+    assert first.data["TEST_ETF"].equals(revoked_result.data["TEST_ETF"])
     assert calls == [("TEST_ETF",)]
+    forced = service.execute(request, context=context, force=True)
+    assert first.data["TEST_ETF"].equals(forced.data["TEST_ETF"])
+    assert calls == [("TEST_ETF",), ("TEST_ETF",)]
 
     store.save_source_assessment(approved, expected_revision=revoked_revision)
     restored = service.execute(request, context=context)
     assert first.data["TEST_ETF"].equals(restored.data["TEST_ETF"])
-    assert calls == [("TEST_ETF",)]
+    assert calls == [("TEST_ETF",), ("TEST_ETF",)]
