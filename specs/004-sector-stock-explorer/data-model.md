@@ -1,5 +1,28 @@
 # Data Model: Sector-to-Stock Explorer
 
+## 2026-12-13 Stock pagination view model
+
+No persisted records or catalog format change. A session-local projection contains:
+
+| Field | Invariant |
+|---|---|
+| `pagination_context` | Active region/classification, industry node and requested date; a change resets page to 1. |
+| `page_size` | One of `20`, `50`, `100`, `All`; initial value `20`, retained across contexts during the session. |
+| `page` | One-based positive integer; clamped to the last valid page after membership changes. |
+| `members` | Complete deduplicated `StockRow` tuple in existing stable instrument-ID order; authority for selection and total count. |
+| `visible_members` | Contiguous slice of `members`; only its eligible symbols are requested for list chart history. |
+| `page_count`, `range` | Derived from total and size; `All` gives one page for nonempty membership, while an empty membership has no page/range. |
+| `selected_stock` | Stable instrument ID checked against all `members`, not the visible slice's ordinal; detail return retains a valid page. |
+
+For numeric size `s`, nonempty total `n`, and one-based page `p`, the slice is
+`members[(p-1)*s : min(p*s, n)]` and the page count is `ceil(n/s)`. For a page-size
+change, derive the old first offset `(p-1)*s` (zero for `All`); use
+`floor(offset/new_size)+1` for numeric sizes or page 1 for `All`, then clamp. For example,
+page 3 at 20 starts at index 40, so changing to 50 selects page 1 (indices 0–49).
+Changing membership keeps the prior numeric page where valid and otherwise clamps; no
+claim is made that an old offset still identifies the same member in a changed catalog.
+Selection is independently revalidated against full membership.
+
 ## 2026-12-13 Discovery navigation view model
 
 This amendment adds no persistent entity, schema, cache key, or migration. The following

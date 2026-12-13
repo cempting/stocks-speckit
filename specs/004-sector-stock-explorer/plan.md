@@ -2,6 +2,69 @@
 
 **Reconciled**: 2026-11-06 | **Spec**: [spec.md](spec.md)
 
+## 2026-12-13 Discovery Stock Pagination Plan
+
+**Working branch**: `21-reboot-stock-data`; this is an amendment to feature 004.
+
+### Summary and technical context
+
+Paginate the Discovery industry member-stock tape with `20`, `50`, `100`, `All`
+(default `20`). Slice the existing deduplicated stable member order before member-chart
+loading and row rendering. A size change keeps the first visible item in view. Find a
+stock and all other lists are unchanged. See [research](research.md#2026-12-13-stock-pagination-decisions),
+[data model](data-model.md#2026-12-13-stock-pagination-view-model),
+[UI contract](contracts/progressive-discovery.md#stock-list-pagination-planned),
+and [validation](quickstart.md#2026-12-13-stock-pagination-validation-planned).
+
+| Context | Decision |
+|---|---|
+| Language / dependencies | Python 3.12 and existing Streamlit/pandas; no new dependencies. |
+| State / storage | Two namespaced session-local pagination values plus context/size reconciliation; no persistent schema or migration. |
+| Platform | Existing native-tab Streamlit UI; desktop and phone browsers. |
+| Integration | `discovery_page._render_member_tape`, `load_member_history`, `_load_verified_window`, `render_selectable_stock_tape`, and existing detail and catalog membership paths. |
+| Testing | Controlled membership/provider AppTests and unit tests, stock-detail/cache regression tests, CI Ruff/Pyright/offline suite, and browser validation. |
+| Performance | At most the visible eligible stock symbols enter list chart acquisition; existing per-symbol cache is reused. `All` is deliberately unbounded and can be slower. No new latency guarantee is assumed for an arbitrary `All` cohort. |
+| Scope | Discovery stock list and its direct detail handoff only; no lookup, sector/industry tape, new provider, source-permission, calculation, or stored-data change. |
+
+### Constitution check
+
+| Gate | Before research | After design |
+|---|---|---|
+| Simple, lean, YAGNI | PASS: reuse native widgets and membership order. | PASS: no pagination framework, persistent schema, or lookup changes. |
+| Separation and stable identities | PASS subject to detail/row-index design. | PASS: pagination is a presentation projection; the full catalog remains identity authority and selection is by instrument ID. |
+| Data and request safeguards | PASS subject to acquisition analysis. | PASS: list chart requests are page-scoped, existing cache/failure handling remains, and permissions are unchanged. |
+| Responsive and accessible UI | PASS subject to browser checks. | PASS by design: keyboard/touch controls, boundaries and 1440/390 browser verification are specified; implementation is not yet verified. |
+| Testing and migration | PASS subject to tests. | PASS: test-first fixtures cover page transitions, errors, identities and request sets; no persisted-data migration. |
+
+Existing code currently invokes `_load_contained_score` for a full cohort, while feature 021
+requires Total Score to be unavailable and forbids old cohort scoring. This pre-existing
+cross-feature discrepancy is **not resolved by pagination**: do not infer that page-limited
+chart loading limits other existing evidence requests, redefine scores, or claim 021
+compliance. Follow 021 where applicable and track any remaining discrepancy separately.
+No new constitutional exception is introduced by this design.
+
+### Implementation boundaries
+
+1. Reconcile scoped page state before widget construction, slice `membership_result.members`
+   in its existing stable order, and use that page for stock loading placeholders, list
+   chart symbol acquisition, verified-window calls, row construction and tape rendering.
+   Resolve the selected stock against the **full** membership first; detail loading must
+   target that stock without loading every other page row.
+2. Resolve a clicked row through its page's stable instrument ID, not through the full
+   membership's same numeric offset. Keep unresolved members visible and never request
+   their prices. Retain the full cohort for any existing comparison identity semantics;
+   never treat one page as a peer cohort or change score calculations as a pagination side effect.
+3. Use page-size change callbacks/state to preserve the old first-row offset, clamp after
+   dataset changes, and retain the page through detail return. Scope resets to
+   region/classification/industry/date, not every ordinary rerun. Keep cache keys tied to
+   existing source/symbol/date/context, not page number; explicit refresh affects the
+   visible stock page rather than unseen stock charts.
+4. Add failing regressions first in the existing stock-explorer, discovery and stock-detail
+   tests, with controlled multi-page memberships and recorded provider calls. Exercise
+   the unchanged lookup workflow and actual browser checks per quickstart.
+
+`tasks.md` is not generated or modified by this planning phase.
+
 ## 2026-12-13 Discovery Navigation Layout Plan
 
 **Working branch**: `21-reboot-stock-data`; this amendment extends the existing 004

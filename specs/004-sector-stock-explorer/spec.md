@@ -63,6 +63,50 @@ the [authority map](../README.md); consolidation does not reopen tasks or verify
 
 ## Clarifications
 
+### Session 2026-12-13: Stock-list pagination
+
+- Paginate only the Discovery industry stock list. The separate Find a stock identity
+  dropdown, sector and industry tapes, and stock-detail controls are outside this change.
+- Offer `20`, `50`, `100`, and `All` stocks per page, defaulting to `20`. `All` means the
+  complete eligible list, without a hidden cap.
+- Load member-stock chart history only for the visible page. Preserve existing benchmark,
+  entity, selected-detail and non-chart evidence behavior; pagination does not redefine
+  financial scoring or company-evidence requirements.
+- When changing page size, keep the first previously visible stock on the new page. Keep
+  the chosen size during the session, reset the page when the active industry context
+  changes, and return to the same valid page after closing stock detail.
+
+### Pagination acceptance requirements
+
+- **FR-P01**: Display each deduplicated effective industry member exactly once across all
+  pages in the existing stable instrument-ID order. Earlier requirements that the tape
+  contains *all* available members mean all members are reachable across pages, not that
+  they must be rendered simultaneously.
+- **FR-P02**: Provide labeled, keyboard- and touch-operable page-size and previous/next
+  controls, an accurate page and item-range/total indication, and disabled boundary actions.
+  For an empty list show the existing empty state without a misleading page or range; for
+  `All`, show all members on a single page.
+- **FR-P03**: Preserve the first visible item's position within the newly selected page
+  after a size change. Clamp invalid page indices after membership changes; never duplicate,
+  skip, or select a different instrument because a page-local row index changed.
+- **FR-P04**: Request and render stock chart/loading rows for the current page only. No
+  unverified placeholder may cause a price request. On page navigation reuse valid
+  per-symbol cached history, preserve retry/failure disclosures, and never fabricate data.
+  Stock detail loads the selected stock under the existing detail contract, independently
+  of page-local indices.
+- **FR-P05**: Preserve the selected date, thumbnail period, breadcrumb navigation, detail
+  identity, and valid page and page-size state through ordinary reruns and a detail return.
+  New region, classification, industry, or requested date resets the page to the first;
+  retaining the chosen size is session-local. A changed catalog/membership clamps the page
+  and revalidates the selected identity against the full eligible membership.
+- **FR-P06**: Keep pagination operable without clipping or page-level horizontal scrolling
+  at 1440px and 390px. The stock tape's existing local scrolling and evidence access remain
+  intact. Pagination widgets are not rendered on sector/industry lists or stock detail.
+
+These are planned requirements, not evidence of implementation. They amend FR-003 and the
+all-members-visible wording in User Story 1 only as necessary to permit pagination; the
+full membership, stable identity, placeholder, and reviewed-coverage requirements remain.
+
 ### Session 2026-12-13
 
 - The Discovery path is shown as `region / sector / industry / stock`, containing only

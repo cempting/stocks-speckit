@@ -443,7 +443,7 @@ def _render_visual_tape(
     )
     selected_rows: list[int] = []
     for row_index, (_, row) in enumerate(frame.iterrows()):
-        entity_details: tuple[str, str] | None = None
+        # entity_details: tuple[str, str] | None = None
         cells = st.columns(weights)
         with cells[0]:
             chart = build_price_thumbnail(
@@ -493,7 +493,7 @@ def _render_visual_tape(
                             button_name += " (USER SET)"
                     if context := frame.attrs.get("evidence_context"):
                         help_text += f"\n\n{context}"
-                    entity_details = (ticker, help_text)
+                    # entity_details = (ticker, help_text)
                     button_key = f"{key}_select_{row['Node ID']}"
                     with st.container(key=f"tape_entity_fixed_{button_key}"):
                         st.button(

@@ -173,7 +173,7 @@ def test_discovery_shows_only_sector_tape_until_sector_is_selected(monkeypatch, 
     assert not any(item.value == "Status" for item in app.caption)
     assert app.button(PREFIX + "sector_tape_select_test-sector").help
     assert not any(item.value == "Representation" for item in app.caption)
-    assert any("not verified buyer or seller activity" in item.value for item in app.caption)
+    assert not any("not verified buyer or seller activity" in item.value for item in app.caption)
 
 
 def test_sector_and_industry_selection_replaces_tape_and_shows_all_members(

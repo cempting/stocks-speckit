@@ -305,3 +305,100 @@ Deliver the US1 path and navigation first as the MVP, followed by US2 control/pr
 placement and US3 stock-detail continuity. Run the independent tests at each checkpoint,
 then complete the full quality, real-browser and performance gates. Do not report the
 amendment as complete when a required viewport or performance measurement is unavailable.
+
+## Phase 10: Discovery Stock Pagination Amendment (2026-12-13)
+
+**Scope**: Implement the pagination requirements in [spec](spec.md#pagination-acceptance-requirements),
+[plan](plan.md#2026-12-13-discovery-stock-pagination-plan),
+[data model](data-model.md#2026-12-13-stock-pagination-view-model),
+[UI contract](contracts/progressive-discovery.md#stock-list-pagination-planned), and
+[quickstart](quickstart.md#2026-12-13-stock-pagination-validation-planned). Preserve the
+T001-T060 history, including the unresolved T059 layout-browser acceptance gap. This
+amendment applies only to Discovery's industry stock list; Find a stock, sector and industry
+tapes, and stock-detail controls do not gain pagination. Do not alter source-permission
+checks or claim to resolve the separately documented feature 021 cohort-scoring discrepancy.
+
+### Phase 10.1: Setup
+
+The existing Python 3.12 environment, Streamlit and test tooling are sufficient. No new
+dependency, catalog migration, external service, or user-owned data mutation is required.
+
+### Phase 10.2: Foundational fixtures and test-first regressions
+
+- [ ] T061 Extend `tests/fixtures/catalogs/ui.py` with an opt-in temporary reviewed catalog fixture builder for configurable member counts including at least 121 distinct, stably ordered instrument IDs, unique verified provider symbols and unresolved placeholders; use existing catalog publication helpers, deterministic dates, and no user-owned files or live data.
+- [ ] T062 Extend `tests/fixtures/progressive_loading_app.py` to opt into T061's multi-page catalog for browser validation without changing its default fixture behavior; retain isolated temporary files and network-disabled controlled providers.
+- [ ] T063 [P] Add pagination contract regressions to `tests/app/test_sector_stock_explorer.py` using T061: verify `20`, `50`, `100`, `All` in order with default `20`; 0, 1, 20, 21, 50, 100 and 121 members; exact ordered, deduplicated coverage across pages; inclusive ranges/totals; empty state; boundary actions; uncapped `All`; page-size first-visible anchoring including page 3 at 20 to page 1 at 50; context reset, membership shrink/clamp, reruns, and no controls on sector/industry lists.
+- [ ] T064 [P] Add recorded-provider pagination regressions to `tests/app/test_discovery.py` using T061: assert loading placeholders, batch history and verified listing-window requests include only eligible visible-page symbols; placeholders make no price requests; next/previous, overlapping sizes, warmed-page return, explicit refresh, controlled failure and retry preserve cache/error semantics; distinguish benchmark, selected-detail and non-chart calls from list chart requests.
+- [ ] T065 [P] Add multi-page stable-identity and detail-return regressions to `tests/app/test_stock_detail.py` using T061: open a verified member and an unresolved placeholder from later pages, assert the correct instrument rather than a full-list row offset, verify full-membership revalidation, page/size/date/period preservation on return, invalid-descendant clearing, and unchanged detail chart, evidence and failure behavior.
+- [ ] T066 [P] Add or extend `tests/app/test_stock_lookup.py` to verify Find a stock keeps its existing query, identity/listing selection and detail behavior without pagination controls or new chart prefetch; do not change the lookup workflow.
+- [ ] T067 Run the new T063-T065 cases against the pre-pagination implementation in `tests/app/test_sector_stock_explorer.py`, `tests/app/test_discovery.py`, and `tests/app/test_stock_detail.py`; record in `specs/004-sector-stock-explorer/quickstart.md` which cases fail specifically because pagination or page-scoped loading is missing, and resolve unrelated fixture failures before application edits.
+
+### Phase 10.3: User Story 1 - Explore Market Leadership by Hierarchy (P1, MVP)
+
+**Goal**: Navigate the complete reviewed stock membership through native page controls
+without changing hierarchy identity, ordering or non-stock views.
+
+**Independent test**: For a controlled 121-member industry, traverse every page and each
+page size, check first-visible anchoring and context reset/clamping, and compare the
+concatenated stable IDs against the complete reviewed membership.
+
+- [ ] T068 [US1] Implement native list pagination and namespaced session-state reconciliation in `src/market_leadership/ui/workflows/discovery_page.py`: `pagination_context` is “Active region/classification, industry node and requested date; a change resets page to 1”; `page_size` is “One of `20`, `50`, `100`, `All`; initial value `20`, retained across contexts during the session”; and `page` is “One-based positive integer; clamped to the last valid page after membership changes”; use the existing stable instrument-ID order, offset formula in `specs/004-sector-stock-explorer/data-model.md`, one set of labeled page-size/previous/next widgets, accurate inclusive range/total and disabled boundaries, no bogus empty range, and responsive reflow.
+
+**Checkpoint**: All members are reachable exactly once in stable order, size changes keep
+the old first-visible member in view, and empty or changed contexts cannot leave stale pages.
+
+### Phase 10.4: User Story 2 - Compare Sector, Industry, and Stock Evidence (P1)
+
+**Goal**: Load list chart evidence only for visible members, retaining existing caching,
+chart quality, error reporting and unrelated evidence semantics.
+
+**Independent test**: Record list-history and verified-window symbol sets while visiting,
+revisiting and refreshing pages containing eligible and unresolved members; compare
+against the visible slice and verify failures are explicit and retryable.
+
+- [ ] T069 [US2] Update `src/market_leadership/ui/workflows/discovery_page.py` to derive `members` as “Complete deduplicated `StockRow` tuple in existing stable instrument-ID order; authority for selection and total count” and `visible_members` as “Contiguous slice of `members`; only its eligible symbols are requested for list chart history”; use the slice for `stock_loading_rows`, `load_member_history`, `_load_verified_window`, `StockTapeRow` construction and tape rendering, retain per-symbol/context caching and explicit failure/retry behavior, refresh only visible list charts, and never request an unresolved placeholder or treat a page as the full peer cohort.
+
+**Checkpoint**: Chart requests and loading rows follow the visible page, without changing
+the existing benchmark/entity, non-chart evidence, or score-comparison contracts.
+
+### Phase 10.5: User Story 3 - Inspect an Individual Stock (P2)
+
+**Goal**: Open the exact stock from any page and return to the same valid list context.
+
+**Independent test**: Open a verified member and an unresolved placeholder on a later
+page, check their identity and detail states, then return and confirm page, size, date,
+thumbnail period and valid cached history remain.
+
+- [ ] T070 [US3] Update `src/market_leadership/ui/workflows/discovery_page.py` to keep `selected_stock` as “Stable instrument ID checked against all `members`, not the visible slice's ordinal; detail return retains a valid page”; resolve clicks through the visible member ID, validate a selected stock against full membership before page-local rendering, load detail only for the selected stock under existing detail rules, and preserve return, chart, company-evidence and error behavior.
+
+**Checkpoint**: Page-local row positions cannot select another stock, including after a
+size or catalog change; returning from detail retains the valid page.
+
+### Phase 10.6: Polish and cross-cutting validation
+
+- [ ] T071 Run the focused automated command in `specs/004-sector-stock-explorer/quickstart.md` after T068-T070, including `tests/app/test_stock_lookup.py` and `tests/unit/ui/test_progressive_tape.py`; fix pagination-caused failures without weakening unchanged coverage.
+- [ ] T072 Run Ruff, Pyright, the non-live pytest suite and wheel builds from `.github/workflows/data-contracts.yml` against the final changes; report any pre-existing failures and the separately documented 021 discrepancy rather than expanding this scope.
+- [ ] T073 Execute the actual-browser pagination matrix in `specs/004-sector-stock-explorer/quickstart.md` using the opt-in controlled fixture in `tests/fixtures/progressive_loading_app.py`: at 1440px and 390px in both themes verify page-size/previous/next controls, ranges, later-page detail return, keyboard and touch, long labels, charts, local table scrolling, empty and failed-load states, and no clipped controls or page-level horizontal overflow; record actual observations and unresolved gaps in the guide.
+- [ ] T074 Update `specs/004-sector-stock-explorer/quickstart.md` with completed automated and browser evidence, including viewport, workflow, request/cache observations and any gaps; distinguish list chart requests from benchmark, selected-detail and other evidence requests, and do not claim browser or feature 021 acceptance without evidence.
+
+### Dependencies and parallel execution
+
+- T061 precedes T062-T065 because they use the shared controlled catalog; T062 enables
+  the later browser check. Once T061 is complete, T063-T066 touch different files and can
+  run in parallel. T067 follows T063-T065 and blocks T068-T070 until the intended
+  pre-implementation failures are recorded. T066 is an independent scope guard.
+- T068 precedes T069 and T070: the visible slice and pagination state must exist before
+  acquisition and detail integration. T069 precedes T070 because both edit the same
+  workflow and the detail branch must not repeat list-wide chart loading.
+- T071 follows T068-T070 and T066; T072 and T073 follow T071. Run T072 and T073 in
+  parallel only when test/browser processes and temporary fixtures are isolated. T074
+  follows both, and T073/T074 must not edit the guide concurrently.
+- Parallel example after T061: T063, T064, T065, T066. All source edits T068-T070 are
+  sequential because they modify `src/market_leadership/ui/workflows/discovery_page.py`.
+
+### Implementation strategy
+
+Deliver US1's page navigation as the MVP increment, then complete US2's page-scoped
+acquisition and US3's stable detail handoff before claiming the pagination feature is
+ready. Run the focused regression, CI and real-browser gates; leave incomplete browser
+checks unchecked and report their gaps. Preserve the existing T059 status separately.

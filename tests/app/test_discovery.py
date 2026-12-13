@@ -223,15 +223,13 @@ def test_stock_loading_rows_exist_before_member_fetch(monkeypatch, catalog_relea
     assert any("TEST\\_STOCK\\_1" in item.label for item in app.button)
 
 
-def test_entity_details_expose_dates_without_changing_state_or_requests(
+def test_entity_tooltip_exposes_dates_without_changing_state_or_requests(
     monkeypatch, catalog_release
 ):
     calls = configure_ui(monkeypatch, catalog_release)
     app = AppTest.from_file(APP).run(timeout=20)
     before = list(calls)
-    details = app.get("expander")
-    assert details
-    text = "\n".join(element.value for details_row in details for element in details_row.text)
+    text = app.button(_PREFIX + "sector_tape_select_test-sector").help
     assert "SOURCE YFINANCE" in text and "REQUESTED" in text and "OBSERVED" in text
     assert calls == before
     period = app.segmented_control("market_leadership.progressive_discovery.thumbnail_period")

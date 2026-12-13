@@ -1,5 +1,65 @@
 # Research: Sector-to-Stock Explorer
 
+## 2026-12-13 Stock pagination decisions
+
+### Scope and membership order
+
+**Decision**: Paginate Discovery's selected-industry stock tape only; retain Find a stock's
+search dropdown. Slice `load_region_membership`'s existing deduplicated members, which
+`CatalogSnapshot.members` returns in sorted stable instrument-ID order.
+
+**Rationale**: The user excluded lookup after seeing that it is an identity dropdown.
+Preserving the current ordering avoids changing ranking or introducing page-boundary drift.
+
+**Alternatives considered**: Paginate lookup results, or re-sort by ticker/score. The first
+changes an explicitly excluded workflow; the second changes existing ordering and identity
+semantics.
+
+### Session state and first-visible anchor
+
+**Decision**: Use namespaced page-size, page number and scoped context state. On a size
+change compute the old first item's zero-based offset and choose the page containing that
+offset under the new size. `All` has one page, so its first visible offset is zero.
+Reset on region/classification/industry/date changes; clamp after membership changes; retain
+the chosen size and the valid page when returning from detail.
+
+**Rationale**: This preserves the user's place without relying on unstable page-local
+positions or persisting selections across users.
+
+**Alternatives considered**: Always return to page 1 on size change, or store only a row
+index across a changed cohort. The first conflicts with the user's choice and the second
+can identify a different stock after membership changes.
+
+### Page-scoped chart acquisition
+
+**Decision**: Determine the visible member slice before stock placeholders, chart-history
+batch requests, individual verified-history windows and stock-row construction. Reuse
+existing symbol/context caches. Resolve detail against the complete cohort and load the
+selected stock under its existing detail rules.
+
+**Rationale**: The current `_render_member_tape` obtains all industry symbols and loops
+over every member for verified windows, even before detail; merely slicing the rendered
+frame would not limit chart requests. Existing cached member history is already keyed per
+symbol, making overlapping pages reusable.
+
+**Alternatives considered**: Render-only pagination, prefetch all pages, or page-local
+peer scoring. These respectively fail the requested request scope, add unrequested data
+traffic, or change scoring meaning. Existing non-chart cohort scoring versus 021's
+retirement contract is a separate recorded discrepancy, not solved or endorsed here.
+
+### Controls and responsive behavior
+
+**Decision**: Provide one native page-size selector and previous/next actions with an
+accurate page and range/total summary. `All` is uncapped and has one page. Empty membership
+uses the existing empty message. Controls may reflow on phones without page-level scrolling.
+
+**Rationale**: Native controls preserve accessible input and minimize dependencies; explicit
+counts and disabled boundaries prevent ambiguous navigation.
+
+**Alternatives considered**: Infinite scrolling, arbitrary caps on `All`, duplicate
+desktop/mobile widgets. These complicate state, violate the requested option, or risk
+inconsistent controls.
+
 ## 2026-12-13 Discovery layout decisions
 
 ### Reuse the current navigation state

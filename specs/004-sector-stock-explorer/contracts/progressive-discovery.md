@@ -14,6 +14,40 @@ change the five-column stock table, explicit load behavior, or ETF approvals.
 Lookup placement follows [015](../../015-dedicated-stock-lookup/spec.md); identity/listing
 safeguards remain 012's. On 013 adoption every root workflow uses one validated service context.
 
+## Stock-list pagination (planned)
+
+This amendment applies only to Discovery's industry stock list. Existing references in
+this contract to *every* industry member mean membership across the complete set of pages,
+not necessarily simultaneously visible rows. Sector/industry tapes, Find a stock, and
+detail-view controls do not acquire pagination.
+
+- Provide one session-local page-size control with `20`, `50`, `100`, `All`, initially
+  `20`; `All` has no hidden maximum. Show the current page and inclusive range versus
+  total, with clearly labeled previous/next actions disabled at the appropriate boundaries.
+  Empty membership keeps the existing empty message and does not display a bogus range.
+- Preserve the current stable instrument-ID ordering and full deduplicated membership.
+  Every stock, including an unresolved placeholder, appears on exactly one numeric page.
+  Changing the page size keeps the previous first visible member within the new page;
+  switching to `All` shows the entire cohort. The
+  [view model](../data-model.md#2026-12-13-stock-pagination-view-model) defines the offset
+  and clamping rules.
+- A new region/classification/industry/date starts at page 1 while retaining the selected
+  size. Ordinary reruns, stock-detail entry and return keep the valid current page. If
+  membership changes, clamp the page and revalidate stock selection against the **full**
+  effective membership. Activating any visible row opens that same stable instrument,
+  even on later pages, after a size change, or after a return from detail.
+- Load stock list placeholders, member chart batches, verified listing history and row
+  charts only for visible members. Placeholders without verified symbols never trigger
+  market-data requests. Existing per-symbol cached history is reused across pages; a
+  failed member load remains explicit and retryable. Benchmark/entity requests and
+  selected-stock detail loading remain governed by their existing contracts.
+- Pagination does not alter peer/cohort semantics or permit a page to be presented as a
+  complete peer cohort. The existing code's cohort-scoring discrepancy with 021 is
+  documented in the [plan](../plan.md#2026-12-13-discovery-stock-pagination-plan).
+- Controls have readable labels, usable focus and touch targets, and work at desktop and
+  390px phone widths without clipping or page-level horizontal overflow. Existing
+  table-local scrolling and stock evidence remain usable.
+
 ## Root and stages
 
 [016's UI contract](../../016-add-daily-performance/contracts/daily-performance-ui.md) defines

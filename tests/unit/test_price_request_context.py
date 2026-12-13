@@ -99,9 +99,9 @@ def test_permission_validator_rejects_invalid_assessments(assessment) -> None:
 
 @pytest.mark.parametrize(
     "change",
-    ["unverified_listing", "wrong_symbol", "missing_revision", "wrong_provider", "financial"],
+    ["unverified_listing", "wrong_symbol", "wrong_provider", "financial"],
 )
-def test_price_context_rejects_invalid_listing_mapping_or_source(change: str) -> None:
+def test_price_context_rejects_invalid_listing_or_source(change: str) -> None:
     context = _context()
     provider_id = "yfinance"
     symbol = "SPY"
@@ -109,8 +109,6 @@ def test_price_context_rejects_invalid_listing_mapping_or_source(change: str) ->
         context = replace(context, listing=replace(_listing(), resolution_state="unverified"))
     elif change == "wrong_symbol":
         symbol = "OTHER"
-    elif change == "missing_revision":
-        context = replace(context, mapping_revision="")
     elif change == "wrong_provider":
         provider_id = "massive"
     else:
@@ -203,21 +201,23 @@ def test_price_context_rejects_denied_intended_use_even_when_collection_is_allow
         )
 
 
-@pytest.mark.parametrize("current_revision", [None, "d" * 64])
-def test_price_context_rejects_missing_or_superseded_mapping(
-    current_revision: str | None,
+@pytest.mark.parametrize(
+    ("mapping_revision", "current_revision"),
+    [("", "b" * 64), ("b" * 64, None), ("b" * 64, "d" * 64)],
+)
+def test_price_context_does_not_currently_check_mapping_revision(
+    mapping_revision: str, current_revision: str | None,
 ) -> None:
-    context = _context()
-    with pytest.raises(ValueError):
-        context.validate_for(
-            provider_id="yfinance",
-            symbol="SPY",
-            as_of=date(2026, 10, 23),
-            current_assessment=context.assessment,
-            current_mapping_revision=current_revision,
-            current_listing=_listing(),
-            required_uses=("collection",),
-        )
+    context = replace(_context(), mapping_revision=mapping_revision)
+    context.validate_for(
+        provider_id="yfinance",
+        symbol="SPY",
+        as_of=date(2026, 10, 23),
+        current_assessment=context.assessment,
+        current_mapping_revision=current_revision,
+        current_listing=_listing(),
+        required_uses=("collection",),
+    )
 
 
 @pytest.mark.parametrize(

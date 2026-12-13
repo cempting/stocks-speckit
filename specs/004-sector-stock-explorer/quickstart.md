@@ -1,5 +1,51 @@
 # Quickstart: Sector-to-Stock Explorer
 
+## 2026-12-13 Stock pagination validation (planned)
+
+Prerequisites: Python 3.12 and the existing `uv` environment. Run from the repository
+root. Implement the test cases before implementation and verify that they fail against
+the current all-members renderer for the intended missing-pagination reasons.
+
+```bash
+uv run --no-sync pytest -q tests/app/test_sector_stock_explorer.py \
+  tests/app/test_discovery.py tests/app/test_stock_detail.py tests/app/test_stock_lookup.py \
+  tests/unit/ui/test_progressive_tape.py
+uv run --no-sync ruff check src packages services tests
+uv run --no-sync pyright
+uv run --no-sync pytest -m "not live" -q
+```
+
+Use controlled reviewed catalogs and a recording provider, with at least 121 distinct
+members and a mixture of verified listings and unresolved placeholders. Test the
+[pagination contract](contracts/progressive-discovery.md#stock-list-pagination-planned)
+and [state model](data-model.md#2026-12-13-stock-pagination-view-model):
+
+1. Default to 20; verify counts, first/last page and range summaries, boundaries, and
+   complete nonduplicated membership across pages. Check 0, 1, 20, 21, 50, 100 and 121
+   members, including an incomplete last page. `All` displays every member with no cap.
+2. At 121 members, page 3 of 20 begins at the 41st member; switch to 50 and verify page 1
+   contains that same member. Exercise transitions to/from `100` and `All`, and verify
+   ordinary reruns and page changes do not reset the size. Change industry/date, shrink a
+   membership, and verify reset or clamping and full-membership identity revalidation.
+3. Select a verified stock and an unresolved placeholder from later pages; confirm the
+   correct stable instrument opens, its existing evidence/placeholder state remains
+   accurate, and return preserves the valid page, size, date and thumbnail period. Check
+   that changing parents clears invalid descendant selection.
+4. Record actual list chart-history and verified-window request symbols: they must be
+   eligible members of the visible page only, with no placeholder request. Visit another
+   page, revisit a warmed page, refresh, and test a controlled provider failure/retry;
+   verify cache reuse and explicit errors. Treat existing benchmark, detail and other
+   non-chart evidence calls separately rather than counting them as list chart requests.
+   Do not claim that pagination alone fixes the separate feature 021 scoring discrepancy.
+5. Confirm Find a stock retains its existing query, identity/listing selection and detail
+   behavior. Confirm sector and industry lists do not gain pagination controls.
+
+In a real browser, record actual results and gaps at 1440px and 390px, including page
+size, previous/next and detail-return flows, keyboard and touch interaction, page/range
+text, chart readability, and local table scrolling. Verify no clipped controls or
+page-level horizontal overflow. Check long labels, dark/light themes, empty results and
+a failed chart load. The planned checks are not evidence that pagination is implemented.
+
 ## 2026-12-13 Discovery layout validation
 
 Follow the [navigation contract](contracts/progressive-discovery.md)
