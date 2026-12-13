@@ -17,6 +17,7 @@ from market_leadership.application.score_industry import (
     PeerComparisonContext,
     StockScoreEvidence,
 )
+from market_leadership.bootstrap import build_request_provider
 from tests.company_evidence_helpers import (
     financial_assessment,
     price_assessment,
@@ -24,6 +25,7 @@ from tests.company_evidence_helpers import (
 )
 from tests.fixtures.catalogs.ui import (
     DailyProvider,
+    configure_pagination_ui,
     configure_ui,
     detail_release,
     edit_csv,
@@ -36,19 +38,158 @@ _MA_WARMUP_DAYS = ceil(150 * 365.25 / 252)
 APP = Path(__file__).parents[2] / "src/market_leadership/ui/workflows/discovery_page.py"
 
 
-def test_discovery_uses_one_yfinance_path_and_discloses_dates(monkeypatch, catalog_release):
+def test_member_chart_requests_follow_visible_page(monkeypatch, catalog_release):
+    from market_leadership.ui.components.loading_placeholders import stock_loading_rows
+
+    calls, verified = configure_pagination_ui(monkeypatch, catalog_release, 22)
+    loading_ids: list[tuple[str, ...]] = []
+
+    def record_loading(members, *, as_of):
+        loading_ids.append(tuple(member.instrument_id for member in members))
+        return stock_loading_rows(members, as_of=as_of)
+
+    monkeypatch.setattr(
+        "market_leadership.ui.components.loading_placeholders.stock_loading_rows", record_loading
+    )
+    app = AppTest.from_file(APP).run(timeout=30)
+    app.button(_PREFIX + "sector_tape_select_test-sector").click().run(timeout=30)
+    calls.clear()
+    app.button(_PREFIX + "industry_tape_select_test-cloud").click().run(timeout=30)
+    assert not app.exception
+    expected = tuple(f"PAGE{i:03d}" for i in range(20))
+    assert loading_ids[-1] == tuple(f"page-stock-{i:03d}" for i in range(20))
+    member_calls = [call for call in calls if any(symbol.startswith("PAGE") for symbol in call)]
+    assert member_calls == [expected]
+    assert verified == list(expected)
+    calls.clear()
+    verified.clear()
+    app.button(_PREFIX + "page_next").click().run(timeout=30)
+    assert not app.exception
+    assert [call for call in calls if any(symbol.startswith("PAGE") for symbol in call)] == [
+        ("PAGE020",)
+    ]
+    assert verified == ["PAGE020"]
+    assert loading_ids[-1] == ("page-stock-020", "page-stock-021")
+    calls.clear()
+    verified.clear()
+    app.button(_PREFIX + "page_previous").click().run(timeout=30)
+    assert not [call for call in calls if any(symbol.startswith("PAGE") for symbol in call)]
+    assert not verified
+    next(button for button in app.button if button.label == "Refresh data").click().run(timeout=30)
+    assert not app.exception
+    assert [call for call in calls if any(symbol.startswith("PAGE") for symbol in call)] == [
+        expected
+    ]
+    assert verified == list(expected)
+    calls.clear()
+    verified.clear()
+    app.selectbox(_PREFIX + "page_size").select("50").run(timeout=30)
+    assert not [call for call in calls if any(symbol.startswith("PAGE") for symbol in call)]
+    assert not verified
+
+
+def test_member_page_failure_is_visible_and_retryable(monkeypatch, catalog_release):
+    calls, _verified = configure_pagination_ui(monkeypatch, catalog_release, 22)
+    failed = False
+
+    class FailOnceProvider(DailyProvider):
+        def fetch_daily_history(
+            self, symbols, *, start, end, force=False, context=(), intent="acquire"
+        ):
+            nonlocal failed
+            if len(symbols) > 1 and symbols[0].startswith("PAGE") and not failed:
+                failed = True
+                raise ValueError("controlled member failure")
+            return super().fetch_daily_history(
+                symbols, start=start, end=end, force=force, context=context, intent=intent
+            )
+
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.build_request_provider",
+        lambda *_args, **_kwargs: FailOnceProvider(calls),
+    )
+    app = AppTest.from_file(APP).run(timeout=30)
+    app.button(_PREFIX + "sector_tape_select_test-sector").click().run(timeout=30)
+    app.button(_PREFIX + "industry_tape_select_test-cloud").click().run(timeout=30)
+    assert any("controlled member failure" in error.value for error in app.error)
+    app.run(timeout=30)
+    assert not app.exception
+    assert not any("controlled member failure" in error.value for error in app.error)
+    assert any(call == tuple(f"PAGE{i:03d}" for i in range(20)) for call in calls)
+
+
+@pytest.mark.parametrize("industry", [False, True])
+def test_discovery_uses_one_yfinance_path_and_discloses_dates(
+    monkeypatch, catalog_release, industry
+):
     calls = configure_ui(monkeypatch, catalog_release)
     app = AppTest.from_file(APP).run(timeout=20)
+    if industry:
+        app.button(_PREFIX + "sector_tape_select_test-sector").click().run(timeout=20)
     assert not app.exception
     text = " ".join(str(item.value) for item in (*app.caption, *app.markdown))
     assert "SOURCE YFINANCE" in text
-    assert "REQUESTED" in text and "OBSERVED" in text
+    assert "REQUESTED" in text and "OBSERVED" in text and "ADJUSTED DAILY BARS" in text
+    elements = list(app)
+    source_index = next(
+        index for index, item in enumerate(elements)
+        if item.type == "caption" and item.value.startswith("SOURCE YFINANCE")
+    )
+    tape_index = next(
+        index for index, item in enumerate(elements)
+        if item.type == "button"
+        and item.key == _PREFIX + (
+            "industry_tape_select_test-cloud" if industry else "sector_tape_select_test-sector"
+        )
+    )
+    assert source_index > tape_index
     assert not any(widget.label in {"Discovery mode", "Data provider"} for widget in app.selectbox)
     assert not any(widget.label == "Search retained stock identities" for widget in app.text_input)
-    assert calls == [("TEST_ETF",)]
+    expected_calls = [("TEST_ETF",)]
+    if industry:
+        expected_calls.append(("TEST_ETF", "TEST_INVENTORY"))
+    assert calls == expected_calls
+    app.run(timeout=20)
+    assert calls == [*expected_calls, expected_calls[-1]]
 
 
-def test_missing_price_approval_shows_actionable_error_without_fetching(
+def test_unchanged_discovery_rerun_reuses_production_price_cache(
+    monkeypatch, catalog_release
+):
+    calls = configure_ui(monkeypatch, catalog_release)
+
+    class BoundedDailyProvider(DailyProvider):
+        def fetch_daily_history(
+            self, symbols, *, start, end, force=False, context=(), intent="acquire"
+        ):
+            histories = super().fetch_daily_history(
+                symbols, start=start, end=end, force=force, context=context, intent=intent
+            )
+            return {
+                symbol: frame.loc[frame.index.date >= start]
+                for symbol, frame in histories.items()
+            }
+
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.build_request_provider", build_request_provider
+    )
+    monkeypatch.setattr(
+        "market_leadership.bootstrap._build_provider_adapter",
+        lambda *_args, **_kwargs: BoundedDailyProvider(calls),
+    )
+    app = AppTest.from_file(APP).run(timeout=20)
+    app.date_input[0].set_value(date(2026, 12, 11)).run(timeout=20)
+    assert not app.exception
+    before = list(calls)
+    assert before
+
+    app.run(timeout=20)
+
+    assert not app.exception
+    assert calls == before
+
+
+def test_missing_price_approval_still_loads_discovery_data(
     monkeypatch, catalog_release, tmp_path
 ):
     calls = configure_ui(monkeypatch, catalog_release)
@@ -57,12 +198,43 @@ def test_missing_price_approval_shows_actionable_error_without_fetching(
     app = AppTest.from_file(APP).run(timeout=20)
 
     assert not app.exception
-    assert any("current reviewed price-source assessment" in item.value for item in app.error)
-    assert any(
-        "COMPANY_EVIDENCE_ROOT" in item.value and "yfinance" in item.value for item in app.info
-    )
-    assert calls == []
+    assert not app.error
+    assert calls == [("TEST_ETF",)]
     assert not any("Loading ETF" in item.value for item in app.caption)
+
+
+def test_missing_observed_date_is_disclosed_after_the_list(monkeypatch, catalog_release):
+    configure_ui(monkeypatch, catalog_release)
+
+    class EmptyProvider:
+        def fetch_daily_history(self, symbols, *, start, end, force=False, context=()):
+            return {
+                symbol: pd.DataFrame(
+                    {"close": pd.Series(dtype=float), "volume": pd.Series(dtype=float)},
+                    index=pd.DatetimeIndex([]),
+                )
+                for symbol in symbols
+            }
+
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.build_request_provider",
+        lambda *args, **kwargs: EmptyProvider(),
+    )
+    app = AppTest.from_file(APP).run(timeout=20)
+
+    assert not app.exception
+    assert any("stale or insufficient" in item.value for item in app.warning)
+    elements = list(app)
+    source_index = next(
+        index for index, item in enumerate(elements)
+        if item.type == "caption" and item.value.startswith("SOURCE YFINANCE")
+    )
+    tape_index = next(
+        index for index, item in enumerate(elements)
+        if item.type == "button" and item.key == _PREFIX + "sector_tape_select_test-sector"
+    )
+    assert "OBSERVED UNAVAILABLE" in elements[source_index].value
+    assert source_index > tape_index
 
 
 def test_etf_loading_rows_exist_before_fetch_and_clear_on_failure(monkeypatch, catalog_release):
@@ -132,15 +304,13 @@ def test_stock_loading_rows_exist_before_member_fetch(monkeypatch, catalog_relea
     assert any("TEST\\_STOCK\\_1" in item.label for item in app.button)
 
 
-def test_entity_details_expose_dates_without_changing_state_or_requests(
+def test_entity_tooltip_exposes_dates_without_changing_state_or_requests(
     monkeypatch, catalog_release
 ):
     calls = configure_ui(monkeypatch, catalog_release)
     app = AppTest.from_file(APP).run(timeout=20)
     before = list(calls)
-    details = app.get("expander")
-    assert details
-    text = "\n".join(element.value for details_row in details for element in details_row.text)
+    text = app.button(_PREFIX + "sector_tape_select_test-sector").help
     assert "SOURCE YFINANCE" in text and "REQUESTED" in text and "OBSERVED" in text
     assert calls == before
     period = app.segmented_control("market_leadership.progressive_discovery.thumbnail_period")

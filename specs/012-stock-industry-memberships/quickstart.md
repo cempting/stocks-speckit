@@ -9,13 +9,14 @@ activation, source collection, or rights approval has occurred.
 
 Lookup placement now follows 015's dedicated Find a stock tab, not inline Discovery.
 Current checks preserve all four root workflows and their independent state; on 013
-adoption they share one validated service context. Earlier results below remain historical
-evidence, not proof that the revised integration or migration tasks are complete.
+adoption they share one validated service context. Earlier results below, including former
+explicit company-load and permission checks, remain historical evidence, not proof of 021
+or revised integration or migration acceptance.
 
 ## Prerequisites
 
 Python 3.12, existing development environment, synthetic reviewed fixture inputs in
-temporary stores, and completed test-first v2/011 prerequisites. No production
+temporary stores, and the applicable test-first v2/021 identity prerequisites. No production
 CURRENT, secrets, live market services or actual source approvals in acceptance tests.
 See [catalog](contracts/catalog-v2.md), [migration](contracts/membership-migration.md)
 and [navigation/peers](contracts/navigation-peer-context.md).
@@ -163,9 +164,8 @@ cache API with controlled binding/policy fingerprints: cohort A made two first
 requests, B made only its one new request, and returning to A made no repeats.
 Separate cache regressions cover binding, source-policy, mode and TTL changes.
 However, peer scoring still does not invoke the reviewed association and issuer-fact
-attachment composition for its requests. T036/T039 and the dependent US3 acceptance
-gate remain incomplete; no production issuer-fact reuse or permission revalidation
-in peer scoring is claimed here.
+attachment composition for its requests. T036/T039 have since been superseded (not completed) by 021; no production
+implementation of the replacement is claimed here.
 
 ## Prospective automated acceptance
 
@@ -177,10 +177,9 @@ After new focused test files and behavior are implemented:
 
 `tests/unit/test_catalog_memberships.py` and `tests/contract/test_catalog_v2.py`
 are present; the migration and lookup acceptance files are still planned. Extend existing
-tests/integration/test_stock_evidence.py, tests/integration/test_fundamental_cache.py,
-tests/unit/domain/test_peer_scores.py, tests/app/test_progressive_tabs.py and
-tests/app/test_stock_detail.py for coupled regressions. Add the minimum 011 reviewed
-issuer/profile/reuse integration tests; stubs alone cannot prove production acceptance.
+tests/integration/test_stock_evidence.py, tests/app/test_progressive_tabs.py and
+tests/app/test_stock_detail.py for retained identity and membership regressions.
+Company-evidence acceptance follows 021; stubs alone cannot prove production acceptance.
 
 | Controlled case | Required result |
 |---|---|
@@ -189,21 +188,14 @@ issuer/profile/reuse integration tests; stubs alone cannot prove production acce
 | Dated reparenting | Original date results; actual cycles/orphans/period gaps rejected |
 | Multiple listings/share classes | One stock per instrument, two share classes, independent histories |
 | Reused ticker spanning two issuers | Exclude predecessor observations before charts/calculations; unknown continuity unavailable, not membership-clipped |
-| Stored business-model/moat claims | Both verified share classes reuse permitted claims with provenance; financial-only/denied/revoked permissions and post-cutoff captures blocked |
+| Company evidence | Verified issuer identity and provenance follow 021; unsupported claims remain unavailable |
 | Unassigned/unlisted lookup | Correct retained detail, no fabricated membership/unverified request |
-| Industry A -> B -> A | Separate contexts; zero repeats per valid issuer/request; previously unrequested peers load only explicitly, no universe prefetch |
-| Missing vintages/cap/issuer gate | Explicit unavailable/insufficient, not invented financial success |
+| Industry A -> B -> A | Separate membership contexts and valid selection retention; no company cohort prefetch |
+| Missing issuer evidence | Explicit unavailable/insufficient, not invented company evidence |
 | Draft or changed unreviewed mapping | No activation; compatible approval lineage traceable |
 | Valid/stale migration | Complete reconciliation; CURRENT changes only on valid commit |
 | V1 -> v2 -> restored v1 | Original data semantics and full audit/archive/report history |
 | Enrichment/unrelated edit | Zero classification changes; no needless requests/selection clearing |
-
-For the qualitative cases, use typed stored snapshots under
-`tests/fixtures/acceptance/company_evidence/disclosures/reviewed_claim_snapshots.json`
-with simulated independent research approvals, no document fetch/import or new
-collectors. Cover valid shared claims, financial-only grants, denial/revocation/
-expiry and captures on/beyond the requested historical UTC day's end. Assert
-original claim source, kind, qualifications, capture and provenance in both details.
 
 For ticker reuse, return one synthetic provider response containing predecessor,
 successor and unverifiable dates. Check observations immediately before/on/after
@@ -211,11 +203,8 @@ reviewed continuity boundaries, including cached responses; assert exact eligibl
 close/volume rows used by charts/calculations and explicit missing intervals.
 Vary membership dates without changing the permitted history.
 
-For A -> B -> A, keep a ledger per issuer/evidence request and distinguish valid
-repeats from necessary first requests and unrelated acquisitions. Assert zero
-repeats while bindings/permissions/freshness remain valid, zero new peer calls
-before explicit loading, and only the active view's required calls afterward.
-Preloading both cohorts or the universe on navigation is not a passing strategy.
+For A -> B -> A, verify the membership and selection context for each view without
+triggering a company-evidence cohort load.
 
 ## Prospective CLI/UI walkthrough
 
@@ -256,7 +245,7 @@ MARKET_CATALOG_MANIFEST_PATH=/absolute/temp/store/CURRENT.json \
 ```
 
 This is not an offline switch: startup retains existing market-price behavior.
-Check lookup, deep paths, unavailable peers, unchanged tabs/columns and selections.
+Check lookup, deep paths, unavailable technical evidence, unchanged tabs/columns and selections.
 Restore explicitly with recover-catalog's known target-manifest and expected-entry
 SHA-256 flags, not direct CURRENT editing.
 
@@ -271,5 +260,5 @@ catalog/UI/evidence changes and:
 ```
 
 Record exact set/count/identity checks, source-call counters, cold/warm phase timings,
-memory and truthful failure states. Full acceptance requires SC-001-SC-009, including
-composed production issuer gate/reuse behavior, not merely passing catalog tests.
+memory and truthful failure states. Full acceptance requires the retained SC-001-SC-009
+criteria as amended by 021, including reviewed issuer identity, not merely passing catalog tests.

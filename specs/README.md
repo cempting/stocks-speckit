@@ -19,6 +19,16 @@ modelling, not financial advice.
 
 ## Current Application Authority (2026-11-06)
 
+**Reset amendment (2026-12-06):** [021: Company evidence reset](021-company-evidence-reset/spec.md)
+defines the draft replacement for company-evidence acquisition and its permission-driven logic.
+It supersedes conflicting company-evidence and financial-scoring requirements, including
+the financial scorecards, broader financial metrics, and Total Score calculation; the Total
+Score column remains explicitly unavailable until a later redesign. Cash-flow risk evidence
+and company context are retained. The older references and ownership descriptions below must
+be read subject to this amendment. This is a specification change, not an implementation or
+data migration; price retrieval and its controls are outside the reset. Feature 021 is the
+active feature pointer for planning.
+
 The numbered feature specifications define the implemented or accepted screener scope; the
 domain aspects describe broader educational concepts, not permission to add portfolio, coaching,
 trading, international-taxonomy, or automatic-proxy capabilities to this release.
@@ -26,34 +36,36 @@ The [constitution](../.specify/memory/constitution.md) governs development.
 For overlapping application requirements, use the following explicit authority map rather than
 treating every historical plan as a simultaneous implementation instruction:
 
-There are **thirteen active application/service specifications**. Overlapping features 003, 005, and 007
-have been merged into 004, 006, and 008 respectively; their original paths now redirect to the
-owning specification and map every original functional requirement. Distinct features remain
-separate. Educational aspects and their decisions have not been merged into application scope.
+Features 003, 005, and 007 redirect to their consolidated owners. Features 002, 011, and 014
+are superseded by 021; their historical documents redirect to the replacement and to immutable
+Git records. Educational aspects do not independently authorize application scope.
 
 | Active feature | Sole ownership | Dependencies and boundaries |
 |---|---|---|
-| [001: Technical analysis and component scores](001-market-leadership-screener/spec.md) | Technical criteria, adaptive consolidation heuristic, financial metric definitions and peer percentiles | No root navigation, index controls, or table layout; score-methodology evaluation follows 014 and cohort context follows 012 on adoption |
-| [002: Fundamental matrix](002-fundamental-grading-layout/spec.md) | Three-column/eight-metric layout, commentary, EPS consistency and quarterly history | Rendered on current stock surfaces, not an additional root tab; does not redefine 001 scores or 011 risk warnings |
+| [001: Technical analysis](001-market-leadership-screener/spec.md) | Technical criteria and adaptive consolidation heuristic | Financial scores are superseded by 021; no root navigation, index controls, or table layout |
 | [004: Live Discovery and explorer](004-sector-stock-explorer/spec.md) | Discovery and Industry Deep-Dive workflows, yfinance-only live path, progressive tapes, industry momentum, chart/control baseline and stable navigation; absorbs 003 | Consumes 006 table, 008 representations and 010 releases; 012 defines identity lookup safeguards and 015 owns the dedicated lookup workflow |
-| [006: Stock comparison table](006-stock-table-columns/spec.md) | Exactly five columns, CAP Type thresholds, Total Score presentation, explicit loading and evidence states; absorbs 005 | Component formulas remain 001; aggregate calculation is subject to evaluation and approved changes under 014; peer membership/context follows 012, without hidden loads |
+| [006: Stock comparison table](006-stock-table-columns/spec.md) | Five columns and CAP Type presentation; absorbs 005 | 021 retains the Total Score column as unavailable and retires its financial calculation |
 | [008: Industry representations and momentum](008-industry-representation-tools/spec.md) | Exact approved ETF/basket momentum, all active-node statuses, review worklists, weights, dates and approval provenance; absorbs 007 | 004 owns display controls, 009 collects candidates, 010 publishes files; new custom scopes need reviewed applicability |
 | [009: Local ETF research](009-local-etf-discovery/spec.md) | Safe literal collection, immutable occurrences/decisions, conflicts/currentness and provenance | Candidate research is not representation approval; optional failures do not remove unrelated approved coverage |
 | [010: Manifest CSV catalogs](010-manifest-csv-catalogs/spec.md) | File/source authority, file-only review storage, release validation/publication and safe legacy cutover | Lifecycle/file foundation and runtime snapshot consumption exist; governed review, reconciliation and retirement are not claimed complete |
-| [011: Company-risk evidence](011-company-risk-evidence/spec.md) | Cash-flow risk warnings, structured issuer evidence, business/moat/orders, source permissions and safe acquisition | Preserves raw evidence, identity and source permissions; cash-flow warnings coordinate with 014; enrichment never approves or changes classification |
 | [012: Stock identity and memberships](012-stock-industry-memberships/spec.md) | Custom overlapping stock memberships, deeper single-parent hierarchy, identity ownership, deduplicated rollups, contextual peers and migration | Bounded versioned revision of 010 cardinality/hierarchy; reviewed migration remains required, not implied by documentation or partial code |
-| [013: Market structure service and observation cache](013-market-structure-service/spec.md) | Independent structure delivery, app-owned durable observation coverage, on-demand bootstrap, incremental reuse and offline cached browsing | Revises the runtime delivery boundary across all four current tabs, not 010 publication integrity, 012 identity/membership, 011 source rights, or 004/006/015 UI and explicit-load behavior; workspace/foundation implemented, service/cache integration pending |
-| [014: Fundamental score evaluation](014-fundamental-score-evaluation/spec.md) | Evaluation of Quality, Growth, Cash Flow, and stock-list Total Score methodology; score consistency, interpretation, and risk disclosures | Evaluates 001 component definitions and 006 aggregate semantics; changes require documented findings, explicit approval, and versioning; 011 retains issuer evidence and cash-flow warning ownership |
+| [013: Market structure service and observation cache](013-market-structure-service/spec.md) | Independent structure delivery, app-owned durable observation coverage, on-demand bootstrap, incremental reuse and offline cached browsing | Preserves 010 publication and 012 identity/membership; company evidence follows 021, and price authority remains unchanged |
 | [015: Dedicated stock lookup](015-dedicated-stock-lookup/spec.md) | Placement of retained-stock lookup and its existing detail/history workflow in the dedicated Find a stock tab | Preserves 012 identity and listing verification rules; supersedes 004's exact two-tab limit for this tab and relocates 012's former within-Discovery lookup |
 | [016: Daily sector/industry performance](016-add-daily-performance/spec.md) | Six-period entity display, exact daily evidence, responsive Discovery header/rows and non-hover details | Preserves reviewed evidence, internal period keys, thumbnail/ranking defaults and stock columns. Implementation through T033 and focused automated checks are complete; touch-dependent and final cross-surface acceptance remain pending T034/T029 |
+| [017: Stock detail analysis](017-stock-detail-analysis/spec.md) | Stock chart and technical detail | Company evidence and financial-score retirement follow 021 |
+| [018: US industry and theme discovery](018-market-catalog-discovery/spec.md) | Reviewed industry/theme hierarchy and ETF discovery | Catalog publication follows 010 and identity/membership follows 012 |
+| [019: Stock detail and fetching](019-detail-score-reading/spec.md) | Retained price-fetching and stock-list quarantine behavior | Financial scoring and company evidence follow 021; price-source authority is unchanged |
+| [020: Progressive loading](020-progressive-loading/spec.md) | Independently visible loading and bounded requests | Retained loading and price policies apply; retired company-score requirements follow 021 |
+| [021: Company evidence reset](021-company-evidence-reset/spec.md) | Replacement cash-flow and company context, retirement of financial scores and company source-rights gates | Draft; implementation and migration remain pending; issuer and price safeguards are preserved |
 
 ### Consolidation and precedence
 
 | Replaced feature | Active owner | Preserved traceability |
 |---|---|---|
 | [003: Industry momentum](003-industry-momentum-table/spec.md) | [004](004-sector-stock-explorer/spec.md) | FR/SC mappings in redirect; completed T001-T011 in [ledger](task-history.md) |
-| [005: Contained stock score](005-contained-stock-score/spec.md) | [006](006-stock-table-columns/spec.md) | FR/SC mappings in redirect; completed T001-T006 in [ledger](task-history.md) |
+| [005: Contained stock score](005-contained-stock-score/spec.md) | [006](006-stock-table-columns/spec.md) / [021](021-company-evidence-reset/spec.md) | Retained table behavior follows 006; financial scoring is retired by 021. Original traceability and completed T001-T006 remain in historical records and the [ledger](task-history.md) |
 | [007: Industry ETF momentum](007-industry-etf-momentum/spec.md) | [008](008-industry-representation-tools/spec.md) | FR/SC mappings in redirect; superseded, not completed, T001-T011 in [ledger](task-history.md) |
+| [002: Fundamental matrix](002-fundamental-grading-layout/spec.md), [011: Company-risk evidence](011-company-risk-evidence/spec.md), [014: Fundamental score evaluation](014-fundamental-score-evaluation/spec.md) | [021](021-company-evidence-reset/spec.md) | Historical records and task status remain in [ledger](task-history.md); issuer and price safeguards remain in force |
 
 1. The constitution governs development; this map assigns requirement ownership, not new scope.
 2. Read the active owner for overlapping behavior. Replaced feature IDs remain historical
@@ -83,17 +95,17 @@ separate. Educational aspects and their decisions have not been merged into appl
    classification authority. This is the next delivery boundary, not a completed migration.
 
 Feature 012 is the active specification for the mapping revision. It requires a reviewed,
-versioned migration rather than silently changing existing releases. The unchanged issuer-evidence
-safeguards in [feature 011](011-company-risk-evidence/spec.md) remain a separate dependency;
+versioned migration rather than silently changing existing releases. Issuer-evidence
+safeguards in [feature 021](021-company-evidence-reset/contracts/company-evidence-acquisition.md) remain a separate dependency;
 company enrichment does not authorize classification changes. Feature 012 has an
 [implementation plan](012-stock-industry-memberships/plan.md), [research](012-stock-industry-memberships/research.md),
 [data model](012-stock-industry-memberships/data-model.md),
 [migration/interface contracts](012-stock-industry-memberships/contracts/), and
 [test-first implementation tasks](012-stock-industry-memberships/tasks.md).
-The approved 2026-11-02 refinements define per-request evidence reuse, separately
-permitted stored business/moat sharing, and listing/issuer-bounded history observations.
-The [active feature pointer](../.specify/feature.json) now selects
-[015](015-dedicated-stock-lookup/spec.md). Feature 012's
+The approved 2026-11-02 refinements retain listing/issuer-bounded history observations;
+company-evidence reuse and acquisition follow 021. The
+[active feature pointer](../.specify/feature.json) now selects
+[021](021-company-evidence-reset/spec.md). Feature 012's
 unfinished tasks and migration obligations remain intact; moving the pointer neither completes
 them nor implements the service. Feature 013 now has an
 [implementation plan](013-market-structure-service/plan.md),
@@ -112,7 +124,8 @@ The 2026-11-06 execution reconciliation preserves completed feature-001 IDs in
 [the consolidated ledger](task-history.md) and
 starts [its current backlog](001-market-leadership-screener/tasks.md) at T099.
 Unbuilt weekly/multi-market/flow scope and 002's multi-sector T005-T008 are explicitly
-superseded, not completed. Pending tasks use current shared-package/tools owners.
+superseded, not completed. Pending unrelated tasks use current shared-package/tools owners; superseded financial-scoring
+tasks are not executable.
 013's remaining integration tasks include Discovery, Industry Deep-Dive, Yahoo
 Classification Preview and Find a stock under one pinned context and permission gate.
 Lookup placement remains 015's; identity/listing safeguards remain 012's.

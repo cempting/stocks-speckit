@@ -11,19 +11,19 @@ status: draft
 
 ## 1. Purpose
 
-Turns analysis into decisions on individual instruments. It drills down from a green industry to a basket and then to holdings, applies the mandatory survival veto (incl. the independent debt veto, D-R23, D-R30) and the optional Quality / Growth / Cash Flow scorecard (D-C03, D-C18, D-R28), and maintains watchlists. It evaluates the entry checklist (breakout on ≥2× volume, above a rising 50-SMA, never below the 150-SMA; D-C06), and it creates the ExitPlan before the buy. It also runs all exit triggers: trend exit, protective stop, profit-taking, and first-to-fire precedence (D-X, D-C26).
+Turns analysis into decisions on individual instruments. It drills down from a green industry to a basket and then to holdings and maintains watchlists. The educational survival veto (including its debt veto) is not a requirement for the company-evidence reset. [021](../../021-company-evidence-reset/spec.md) replaces the former financial-scorecard model on stock surfaces. This context also describes entry checklists, exit plans and exit triggers.
 
 ## 2. Aspects in this context
 
 | Aspect | Title | Rules | Processes | Examples |
 |---|---|---|---|---|
-| [A05](../A05-security-selection.md) | Security Selection | 48 | 4 | 15 |
+| [A05](../A05-security-selection.md) | Security Selection | See aspect | See aspect | See aspect |
 | [A06](../A06-entry-rules.md) | Entry Rules | 38 | 3 | 18 |
 | [A07](../A07-exit-selling.md) | Exit & Selling | 43 | 6 | 30 |
 
 ## 3. Entities owned or primarily shaped here
 
-`Industry`, `Basket`, `Company`, `FundamentalCheck`, `Scorecard`, `ScorecardCriterion`, `ScorecardResult`, `ValuationContext`, `ExternalScore`, `ResearchReport`, `TechnicalSetup`, `Watchlist`, `WatchlistEntry`, `EntryChecklist`, `Signal`, `Order`, `StopOrder`, `ExitPlan`, `Position`, `ExitTrigger`, `Alert`
+`Industry`, `Basket`, `Company`, `FundamentalCheck`, `ValuationContext`, `ResearchReport`, `TechnicalSetup`, `Watchlist`, `WatchlistEntry`, `EntryChecklist`, `Signal`, `Order`, `StopOrder`, `ExitPlan`, `Position`, `ExitTrigger`, `Alert`
 
 The full attribute tables are in the aspect specs (section 3 of each).
 

@@ -1,36 +1,7 @@
 # Specification Quality Checklist: Fundamental Score Evaluation
 
-**Purpose**: Validate specification completeness and quality before proceeding to planning
-**Created**: 2026-11-05
-**Feature**: [spec.md](../spec.md)
+**Status: Superseded by [021: Company evidence reset](../../021-company-evidence-reset/spec.md).**
 
-## Content Quality
+Former company-evidence and financial-scoring requirements in this document are retired; do not use them as an implementation backlog or active contract. Feature 021 defines the replacement. This documentation change does not claim that existing application behavior or stored data has been migrated.
 
-- [x] No implementation details (languages, frameworks, APIs)
-- [x] Focused on user value and business needs
-- [x] Written for non-technical stakeholders
-- [x] All mandatory sections completed
-
-## Requirement Completeness
-
-- [x] No [NEEDS CLARIFICATION] markers remain
-- [x] Requirements are testable and unambiguous
-- [x] Success criteria are measurable
-- [x] Success criteria are technology-agnostic (no implementation details)
-- [x] All acceptance scenarios are defined
-- [x] Edge cases are identified
-- [x] Scope is clearly bounded
-- [x] Dependencies and assumptions identified
-
-## Feature Readiness
-
-- [x] All functional requirements have clear acceptance criteria
-- [x] User scenarios cover primary flows
-- [x] Feature meets measurable outcomes defined in Success Criteria
-- [x] No implementation details leak into specification
-
-## Notes
-
-- The current 001 component-score and 006 Total Score rules are baselines for evaluation, not automatic permission to change score formulas or weights.
-- Missing cash-flow evidence remains a high-priority warning; score interpretation must distinguish relative rankings from absolute financial risk.
-- No clarification blockers remain; ready for `/speckit-clarify` or `/speckit-plan`.
+The [original document at the pre-cleanup revision](https://github.com/cempting/stocks-speckit/blob/f535385a1cfa28aa19937600f187a5e721aac161/specs/014-fundamental-score-evaluation/checklists/requirements.md) remains available for historical traceability. Completed and superseded task status is recorded in the [task history](../../task-history.md).

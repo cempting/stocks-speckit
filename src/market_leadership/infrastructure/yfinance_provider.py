@@ -10,7 +10,7 @@ import pandas as pd
 
 from market_leadership.application.ports import (
     DataPointRequest,
-    PriceRequestContext,
+    MarketDataContext,
     PriceRequestIntent,
     ProviderCapability,
 )
@@ -81,7 +81,7 @@ class YFinanceProvider:
         start: date,
         end: date,
         force: bool = False,
-        context: tuple[PriceRequestContext, ...] = (),
+        context: tuple[MarketDataContext, ...] = (),
         intent: str = "acquire",
     ) -> dict[str, pd.DataFrame]:
         del force, context

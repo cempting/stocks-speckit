@@ -3,6 +3,11 @@
 **Feature**: `016-add-daily-performance` | **Working branch**: `016-add-daily-performance` | **Date**: 2026-11-12
 **Authority**: [spec.md](spec.md), [UI contract](contracts/daily-performance-ui.md), constitution 4.1.0.
 
+> **2026-12-13 Discovery layout amendment:** The heading/control placement described below
+> is historical and is superseded by the [004 Discovery layout plan](../004-sector-stock-explorer/plan.md#2026-12-13-discovery-navigation-layout-plan).
+> Preserve the daily calculations, controls, state, accessibility and remaining responsive
+> table requirements. The amendment is planned, not yet implemented.
+
 ## Summary
 
 Retain the approved daily calculations, caption migration, phone table scrolling and evidence

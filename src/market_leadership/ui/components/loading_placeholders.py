@@ -7,12 +7,12 @@ import pandas as pd
 import streamlit as st
 
 from market_data.domain.catalog import StockRow
-from market_data.domain.industry_representations import ReviewedRepresentation
+from market_data.domain.industry_representations import Representation
 
 
 def entity_loading_rows(
     entities: tuple[tuple[str, str], ...],
-    representations: dict[str, ReviewedRepresentation],
+    representations: dict[str, Representation],
     *,
     label: Literal["Sector", "Industry"],
 ) -> pd.DataFrame:

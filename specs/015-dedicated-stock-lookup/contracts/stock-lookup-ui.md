@@ -31,8 +31,10 @@ Historical 015 validation does not close that feature's pending acceptance.
 
 ## Detail and Data Requests
 
-- Opening a stock detail does not prefetch market history or issuer evidence.
-- History load and refresh are explicit user actions.
+- Search and tab rendering alone do not prefetch market history or company evidence.
+- Opening a valid selected-listing detail automatically requests or reuses chart history under
+  [017](../../017-stock-detail-analysis/spec.md) and selected-company evidence under
+  [021](../../021-company-evidence-reset/spec.md). Refresh remains explicit.
 - Failures and incomplete history remain visible and are not represented as a fresh successful
   result.
 - Changes to region, date, or catalog revision clear or revalidate dependent query results,

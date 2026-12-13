@@ -1,5 +1,10 @@
 # Feature Specification: Progressive Loading and Bounded Batches
 
+> **021 reset precedence:** Company-score and superseded company-evidence portions of this
+> feature follow [021](../021-company-evidence-reset/spec.md). Preserve independent progressive
+> loading behavior, price-source controls, bounded request concurrency and unchanged-session
+> terminal-failure reuse; the reset is not yet implemented.
+
 **Feature Branch**: `019-detail-score-reading` (existing working branch)
 
 **Created**: 2026-11-23
@@ -96,8 +101,8 @@ rate-limited loads; verify batching, limits, retries, and independent results.
   and metrics where their readiness differs. Show a table-level placeholder before identities
   are known.
 - **FR-002**: Show an individual placeholder for each independently loading stock-detail
-  element, including chart, score, profile, and requested evidence sections, for both Discovery
-  and Find a stock.
+  element, including chart and the 021 company-evidence categories, for both Discovery and
+  Find a stock. Do not show a financial-score loading state.
 - **FR-003**: Render ready elements independently and replace only their corresponding
   placeholders; preserve labels, ordering, selection, and existing displayed values.
 - **FR-004**: Replace a finished placeholder with the actual value, an explicit unavailable or
@@ -117,8 +122,8 @@ rate-limited loads; verify batching, limits, retries, and independent results.
   selections, and prevent obsolete in-flight results from replacing the current context.
 - **FR-010**: Make loading, failure, empty, and unavailable states distinguishable without
   relying on color alone and usable at desktop and phone widths.
-- **FR-011**: Preserve explicitly requested loading controls, the current stock score and
-  screening rules, and the existing user-facing behavior except for the loading presentation.
+- **FR-011**: Preserve applicable explicit price-loading controls and technical screening
+  rules. Company evidence loads automatically and financial scores are retired under 021.
 
 ### Key Entities
 
@@ -148,8 +153,9 @@ rate-limited loads; verify batching, limits, retries, and independent results.
 
 ## Assumptions
 
-- Existing selected-provider, freshness, explicit refresh, evidence permissions, and selection
-  contracts continue to apply; no new provider, feature tab, or scoring formula is introduced.
+- Existing selected-provider, freshness, explicit refresh, price-source permissions and selection
+  contracts continue to apply; company evidence follows 021 without a company-source rights
+  gate. No new provider, feature tab, or scoring formula is introduced.
 - A placeholder is required only while a specific element has actually been requested or is
   being rendered; optional evidence not requested retains its existing call to action.
 - Batching reduces request pressure but cannot guarantee a third-party provider will never

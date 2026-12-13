@@ -38,9 +38,8 @@ implementation and migration inputs, not the future runtime authority.
 Preserve the accepted chart/control baseline. [Feature 006](../006-stock-table-columns/spec.md)
 owns the five-column stock comparison and Total Score; [feature 008](../008-industry-representation-tools/spec.md)
 owns exact ETF/basket evidence. [Feature 001](../001-market-leadership-screener/spec.md) owns
-technical criteria and financial score formulas, [002](../002-fundamental-grading-layout/spec.md)
-owns the financial matrix, and [011](../011-company-risk-evidence/spec.md) owns company-risk
-enrichment. Those features do not add root tabs, table columns, or runtime data modes.
+technical criteria. [021](../021-company-evidence-reset/spec.md) supersedes company scoring,
+the financial matrix and company-specific source-rights gates, without adding root tabs.
 
 [Feature 012](../012-stock-industry-memberships/spec.md) separately defines the versioned custom
 multi-industry revision, nested descendant rollups, contextual peers, listing/issuer continuity,
@@ -63,6 +62,64 @@ implementation evidence. Before further execution, reconcile them with this spec
 the [authority map](../README.md); consolidation does not reopen tasks or verify implementation.
 
 ## Clarifications
+
+### Session 2026-12-13: Stock-list pagination
+
+- Paginate only the Discovery industry stock list. The separate Find a stock identity
+  dropdown, sector and industry tapes, and stock-detail controls are outside this change.
+- Offer `20`, `50`, `100`, and `All` stocks per page, defaulting to `20`. `All` means the
+  complete eligible list, without a hidden cap.
+- Load member-stock chart history only for the visible page. Preserve existing benchmark,
+  entity, selected-detail and non-chart evidence behavior; pagination does not redefine
+  financial scoring or company-evidence requirements.
+- When changing page size, keep the first previously visible stock on the new page. Keep
+  the chosen size during the session, reset the page when the active industry context
+  changes, and return to the same valid page after closing stock detail.
+
+### Pagination acceptance requirements
+
+- **FR-P01**: Display each deduplicated effective industry member exactly once across all
+  pages in the existing stable instrument-ID order. Earlier requirements that the tape
+  contains *all* available members mean all members are reachable across pages, not that
+  they must be rendered simultaneously.
+- **FR-P02**: Provide labeled, keyboard- and touch-operable page-size and previous/next
+  controls, an accurate page and item-range/total indication, and disabled boundary actions.
+  For an empty list show the existing empty state without a misleading page or range; for
+  `All`, show all members on a single page.
+- **FR-P03**: Preserve the first visible item's position within the newly selected page
+  after a size change. Clamp invalid page indices after membership changes; never duplicate,
+  skip, or select a different instrument because a page-local row index changed.
+- **FR-P04**: Request and render stock chart/loading rows for the current page only. No
+  unverified placeholder may cause a price request. On page navigation reuse valid
+  per-symbol cached history, preserve retry/failure disclosures, and never fabricate data.
+  Stock detail loads the selected stock under the existing detail contract, independently
+  of page-local indices.
+- **FR-P05**: Preserve the selected date, thumbnail period, breadcrumb navigation, detail
+  identity, and valid page and page-size state through ordinary reruns and a detail return.
+  New region, classification, industry, or requested date resets the page to the first;
+  retaining the chosen size is session-local. A changed catalog/membership clamps the page
+  and revalidates the selected identity against the full eligible membership.
+- **FR-P06**: Keep pagination operable without clipping or page-level horizontal scrolling
+  at 1440px and 390px. The stock tape's existing local scrolling and evidence access remain
+  intact. Pagination widgets are not rendered on sector/industry lists or stock detail.
+
+These are planned requirements, not evidence of implementation. They amend FR-003 and the
+all-members-visible wording in User Story 1 only as necessary to permit pagination; the
+full membership, stable identity, placeholder, and reviewed-coverage requirements remain.
+
+### Session 2026-12-13
+
+- The Discovery path is shown as `region / sector / industry / stock`, containing only
+  selected levels. The path identifies the active list without a separate list heading.
+- On list views, put the existing thumbnail-period and, where already offered,
+  performance-basis controls alongside the path. Do not introduce a basis control for the
+  stock list. Stock-detail control visibility and other detail behavior remain unchanged.
+- Move the existing shared source disclosure to the bottom of the applicable list, without
+  hiding warnings, errors, per-row evidence, or changing the information disclosed.
+- The single-line layout applies when space permits; on phones the path and controls may
+  wrap or stack without clipping, overlapping, or requiring page-level horizontal scrolling.
+  This approved amendment supersedes the earlier heading/control placement in FR-025 and
+  feature 016 FR-012/SC-008, but not their control, data, or interaction semantics.
 
 ### Session 2026-10-30
 
@@ -176,8 +233,9 @@ the 50-session average when enough history exists, and use the required directio
    insufficient, **When** its tape is displayed, **Then** the affected evidence is identified
    and is not presented as valid data.
 
-6. **Given** the sector tape on a wide viewport, **When** its heading row renders, **Then**
-   "Sector performance" is left, "Thumbnail period" is middle, and "Performance basis" is right.
+6. **Given** any Discovery list on a wide viewport, **When** its navigation row renders, **Then**
+   the selected slash-separated path and applicable thumbnail/basis controls share one line,
+   without a separate sector, industry, or contained-stocks heading.
 7. **Given** any tape, **When** the user chooses `1w`, `1m`, `3m`, `6m`, or `1y`, **Then**
    both thumbnails use that calendar window ending at the selected as-of date, retain their
    supported 50-session average and prior-close direction context, and do not change return
@@ -195,14 +253,14 @@ the 50-session average when enough history exists, and use the required directio
 ### User Story 3 - Inspect an Individual Stock (Priority: P2)
 
 As an investor, I want to open a detailed view for a stock from its tape, so I can inspect its
-price and volume history, moving averages, and score information together.
+price and volume history, moving averages, and company evidence together.
 
 **Why this priority**: Individual inspection completes the discovery journey after a stock has
 been identified in its industry.
 
 **Independent Test**: Select a stock from a controlled stock tape and verify the resulting detail
 view identifies that stock and presents its price/volume chart, 50-session and 150-session
-simple moving averages, and scorecard information.
+simple moving averages, and company evidence under 021.
 
 **Acceptance Scenarios**:
 
@@ -211,10 +269,9 @@ simple moving averages, and scorecard information.
 2. **Given** the detailed stock view has adequate observations, **When** it is displayed,
    **Then** its chart presents price, volume, 50-session simple moving average, and 150-session
    simple moving average.
-3. **Given** a stock's existing financial scorecards are available, **When** its detail view is
-   displayed, **Then** it presents the Quality, Growth, and Cash Flow scorecards without adding
-   an overall score not defined by the existing scoring requirements.
-4. **Given** required chart or score evidence is missing or insufficient, **When** the detail view
+3. **Given** a stock detail opens, **When** company evidence is available, **Then** it is shown
+   under 021 without financial scorecards.
+4. **Given** required chart or company evidence is missing or insufficient, **When** the detail view
    is displayed, **Then** the affected evidence is marked unavailable or insufficient rather than
    estimated.
 5. **Given** the user returns from a stock detail view, **When** the discovery view is restored,
@@ -292,9 +349,8 @@ simple moving averages, and scorecard information.
 - **FR-009**: The detailed stock view MUST provide a chart containing price, volume, 50-session
   simple moving average, and 150-session simple moving average, when each measure has sufficient
   observations.
-- **FR-010**: The detailed stock view MUST present the stock's existing Quality, Growth, and Cash
-  Flow scorecards where available under features 001-002, with company-risk evidence under 011.
-  The table aggregate is owned by 006; this feature MUST NOT invent a different overall score.
+- **FR-010**: Stock detail company evidence and financial-score retirement follow
+  [021](../021-company-evidence-reset/spec.md). Total Score remains unavailable under 006/021.
 - **FR-011**: The detail view MUST distinguish unavailable or insufficient data from valid
   observations and MUST NOT substitute evidence from another security.
 - **FR-012**: Returning to discovery from a stock detail view MUST preserve the prior valid
@@ -346,9 +402,17 @@ simple moving averages, and scorecard information.
   completeness state (`complete`, `partial`, or `unverified`) and MUST NOT describe partial or
   unverified results as all stocks in that region.
 
-- **FR-025**: On a wide viewport, the active tape heading, "Thumbnail period", and "Performance
-  basis" MUST appear in one row, left to right. Preserve the active-stage titles "Sector
-  performance", "Industry momentum", and "Contained stocks".
+- **FR-025**: On a wide viewport, the selected `region / sector / industry / stock` breadcrumb
+  path and applicable existing controls MUST share one row, in that order. Show only selected
+  path levels; ancestor levels remain operable. Do not render separate "Sector performance",
+  "Industry momentum", or "Contained stocks" list headings. On narrow screens the row MAY wrap
+  or stack without clipping, overlapping, inaccessible controls, or page-level horizontal
+  scrolling. Retain the existing control availability, including no performance-basis control
+  on the stock list and no thumbnail/basis controls on stock detail.
+- **FR-025a**: The shared source, requested date, observed date, and adjusted-bars disclosure
+  for sector and industry lists MUST remain visible at the bottom of the applicable list.
+  Preserve their values and availability; do not move or suppress actionable errors, stale-data
+  warnings, per-row evidence, or the stock-detail disclosures governed by feature 017.
 - **FR-026**: Thumbnail period MUST offer exactly `1w`, `1m`, `3m`, `6m`, `1y` in that order,
   defaulting to `3m`. Both thumbnails MUST include available observations from the inclusive
   calendar-window start through the selected as-of date, excluding future observations.
@@ -384,7 +448,7 @@ simple moving averages, and scorecard information.
 The approved 2026-11-06 amendment in [015 FR-011-FR-013](../015-dedicated-stock-lookup/spec.md)
 changes only entity-button labels: ticker (or `No ticker`) above the full wrapping name,
 at least twice the name's font size. Native selection/navigation and all other
-FR-025-FR-032 presentation invariants remain unchanged.
+FR-026-FR-032 presentation invariants remain unchanged; FR-025 is amended as above.
 
 - **FR-033**: The root interface MUST retain Discovery and Industry Deep-Dive. Feature
   [015](../015-dedicated-stock-lookup/spec.md) adds a separate Find a stock tab and supersedes
@@ -423,8 +487,8 @@ FR-025-FR-032 presentation invariants remain unchanged.
   release with reviewed scoped identities and effective dates. Missing, invalid, stale, altered,
   or unapproved required membership evidence MUST block affected member display and clear only
   invalid dependent selections, without database, separate JSON, or embedded-list fallback.
-  Unchanged valid raw market/company evidence MUST remain reusable; affected peer context must
-  be reconciled under 006 and 012 without hidden loading.
+  Unchanged valid raw market/company evidence MUST remain reusable; affected membership and
+  technical-screening context must be reconciled under 006, 012 and 021 without cohort loading.
 
 ### Consolidated acceptance scenarios
 
@@ -447,7 +511,7 @@ FR-025-FR-032 presentation invariants remain unchanged.
 - **Industry**: A classified group belonging to a sector, with momentum observations and its own
   chart history.
 - **Stock**: A uniquely identified security with a name, zero or more verified exchange listings,
-  industry membership, price, chart history, and available score information; an unresolved stock
+  industry membership, price, chart history, and applicable company evidence; an unresolved stock
   may have no listing.
 - **Region**: A geographic stock universe such as the US, Europe, or Asia; the initial populated
   region is the US and carries reviewed coverage scope, as-of date, and completeness state.
@@ -462,8 +526,7 @@ FR-025-FR-032 presentation invariants remain unchanged.
   classification version; the hierarchy supplies the industry-to-sector relationship.
 - **Selection Context**: The currently selected sector, industry, and stock that determine which
   region, tape, or detail view is displayed.
-- **Scorecard**: An existing stock assessment consisting of Quality, Growth, and Cash Flow
-  scores, with its underlying availability and sufficiency information.
+- **Company Evidence**: Selected-stock cash-flow and business context governed by 021.
 
 ## Success Criteria *(mandatory)*
 
@@ -543,15 +606,13 @@ FR-025-FR-032 presentation invariants remain unchanged.
   volume-chart thumbnail uses the same entity's available volume observations.
 - Green and red volume bars use consecutive closing-price direction as a visual proxy for buying
   and selling pressure; they do not represent verified trade-side or order-flow data.
-- "Scoreboard" refers to the project's existing Quality, Growth, and Cash Flow stock scorecards.
-  Their detail presentation follows 002/011; the stock tape uses only 006's defined Total Score,
-  not three visible component-score columns or an independently invented aggregate.
+- Financial stock scorecards are superseded by 021; the retained Total Score column is unavailable.
 - The stock detail chart uses completed price and volume observations and the project's existing
   data freshness and insufficiency disclosures.
 - This feature adds progressive views and stock detail to the existing market discovery
   experience; alerts, recommendations, trading, and additional detail-page sections are out of
   scope until separately specified.
-- The existing market/industry classification, stock membership, scorecard, and chart-analysis
+- The existing market/industry classification, stock membership, and chart-analysis
   requirements remain the authority for their respective data and calculations. Sector,
   industry, and stock membership data is maintained in manifest-registered files through
   data-management tooling; the application does not rely on a catalog database or hard-coded

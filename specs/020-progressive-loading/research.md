@@ -19,18 +19,18 @@ per-element progress and delays selection events. Worker threads calling Streaml
 session state risk script-context and stale-selection errors. A separate task-queue service
 adds infrastructure without a demonstrated requirement.
 
-## Defining readiness and cohort scores
+## Defining readiness and retired cohort scores
 
 **Decision**: Track pending, ready, unavailable, empty and failed separately per known display
-element; not-requested and stale are distinct presentation conditions. A peer score depending
-on the full cohort stays pending until the existing score operation completes.
+element; not-requested and stale are distinct presentation conditions. Under
+[021](../021-company-evidence-reset/spec.md), Total Score stays unavailable and no financial
+peer cohort is requested.
 
 **Rationale**: An unresolved catalog placeholder is a data-quality state, not evidence that a
-load is in progress. Deriving final rankings from an incomplete cohort would change feature
-014/019 score semantics.
+load is in progress. Missing company evidence and failed requests must remain distinct.
 
-**Alternatives considered**: Faked numeric defaults or partial scores would appear final and
-mislead; blocking all rows on one failed or slow item violates the requested independence.
+**Alternatives considered**: Faked numeric defaults would mislead; blocking all rows on one
+failed or slow item violates the requested independence.
 
 ## Batching and provider limits
 
@@ -188,7 +188,7 @@ operator workflow; claiming live-provider timing from synthetic fixtures is unsu
 ## Slow stock and bounded execution
 
 **Decision**: Evolve the existing bounded process-local coordinator with a separate bounded
-fundamentals lane of at most two active application-controlled requests; keep yfinance history
+company-evidence lane of at most two active application-controlled requests; keep yfinance history
 downloads serialized. A controlled test must demonstrate that a ready peer completes while one
 stock is held, and the UI must publish independent outcomes on the script thread. Prove
 supported timeout and concurrency safety before enabling the lane; otherwise the associated

@@ -36,6 +36,7 @@ from market_leadership.application.load_stock_history import (
 )
 from market_leadership.application.ports import (
     DataPointRequest,
+    MarketDataContext,
     PriceRequestContext,
     SnapshotReference,
 )
@@ -245,7 +246,7 @@ def _request_member_history(
     retry_limit: int,
     *,
     force_refresh: bool,
-    context: tuple[PriceRequestContext, ...],
+    context: tuple[MarketDataContext, ...],
     settings: Settings,
 ) -> StockHistoryBatch:
     from market_leadership.bootstrap import build_request_provider
@@ -272,7 +273,7 @@ def _cached_member_series(
     as_of: date,
     retry_limit: int,
     cache_schema_version: int,
-    context: PriceRequestContext,
+    context: MarketDataContext,
     _seed: tuple[str, StockHistorySeries] | None = None,
 ) -> tuple[str, StockHistorySeries]:
     del cache_schema_version, context
@@ -366,7 +367,7 @@ def _cached_selected_listing_history(
     eligible_start: date,
     eligible_end: date,
     cache_schema_version: int,
-    context: PriceRequestContext,
+    context: MarketDataContext,
     _catalog: CatalogSnapshot,
     _seed: StockHistoryBatch | None = None,
 ) -> StockHistoryBatch:
@@ -433,7 +434,10 @@ def load_selected_listing_history(
         settings, catalog, (association.provider_symbol,),
         provider_id=association.provider_id, as_of=as_of,
     )
-    if contexts[0].listing.listing_id != association.listing_id:
+    if (
+        not isinstance(contexts[0], PriceRequestContext)
+        or contexts[0].listing.listing_id != association.listing_id
+    ):
         raise ValueError("Price listing does not match the reviewed issuer association")
     key = (
         source_cache_path,

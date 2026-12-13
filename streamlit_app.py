@@ -4,10 +4,10 @@ from runpy import run_module
 
 from dotenv import load_dotenv
 
+from market_data.config import DEFAULT_CATALOG_MANIFEST
+
 CATALOG_ENVIRONMENT_VARIABLE = "MARKET_CATALOG_MANIFEST_PATH"
-DEFAULT_CATALOG = (
-    Path(__file__).resolve().parent / "data" / "catalog-us-etf-clusters" / "CURRENT.json"
-)
+DEFAULT_CATALOG = Path(__file__).resolve().parent / DEFAULT_CATALOG_MANIFEST
 
 
 def configure_default_catalog() -> Path:

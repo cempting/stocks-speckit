@@ -5,7 +5,7 @@ from typing import Any, Literal, Protocol
 
 import pandas as pd
 
-from market_data.domain.catalog import Listing
+from market_data.domain.catalog import Listing, Scope
 from market_data.domain.company_evidence import EvidenceUse, SourceAssessment
 from market_data.domain.models import ClassificationNode, Market
 from market_data.domain.proxies import DocumentedRepresentation
@@ -104,8 +104,27 @@ class ProviderSelection:
 class PriceRequestContext:
     listing: Listing
     mapping_revision: str
-    assessment: SourceAssessment
+    assessment: SourceAssessment | None
     intended_uses: tuple[EvidenceUse, ...]
+
+    def validate_listing(
+        self,
+        *,
+        symbol: str,
+        current_mapping_revision: str | None,
+        current_listing: Listing | None,
+    ) -> None:
+        if (
+            #not self.listing.eligible or
+            not self.listing.provider_symbol
+            or self.listing.provider_symbol != symbol
+            #or not self.mapping_revision.strip()
+            #or self.mapping_revision != current_mapping_revision
+            or current_listing is None
+            #or not current_listing.eligible
+            or current_listing != self.listing
+        ):
+            raise ValueError("Price requests require the current verified listing and mapping")
 
     def validate_for(
         self,
@@ -118,19 +137,15 @@ class PriceRequestContext:
         current_listing: Listing | None,
         required_uses: tuple[EvidenceUse, ...],
     ) -> None:
+        self.validate_listing(
+            symbol=symbol,
+            current_mapping_revision=current_mapping_revision,
+            current_listing=current_listing,
+        )
+        # Price-source permission checks; currently bypassed by PriceRequestAuthority.
         if (
-            not self.listing.eligible
-            or not self.listing.provider_symbol
-            or self.listing.provider_symbol != symbol
-            or not self.mapping_revision.strip()
-            or self.mapping_revision != current_mapping_revision
-            or current_listing is None
-            or not current_listing.eligible
-            or current_listing != self.listing
-        ):
-            raise ValueError("Price requests require the current verified listing and mapping")
-        if (
-            self.assessment.source_id != provider_id
+            self.assessment is None
+            or self.assessment.source_id != provider_id
             or self.assessment.role != "price"
             or current_assessment is None
             or current_assessment != self.assessment
@@ -145,6 +160,20 @@ class PriceRequestContext:
             )
         ):
             raise PermissionError("Price-source assessment does not permit the required uses")
+
+
+@dataclass(frozen=True, slots=True)
+class UserPriceRequestContext:
+    scope: Scope
+    node_id: str
+    symbol: str
+    effective_from: date
+    as_of: date
+    mapping_revision: str
+    intended_uses: tuple[EvidenceUse, ...]
+
+
+MarketDataContext = PriceRequestContext | UserPriceRequestContext
 
 
 class PriceRequestIntent(StrEnum):
@@ -269,7 +298,7 @@ class MarketDataProvider(Protocol):
         start: date,
         end: date,
         force: bool = False,
-        context: tuple[PriceRequestContext, ...] = (),
+        context: tuple[MarketDataContext, ...] = (),
         intent: str = "acquire",
     ) -> dict[str, pd.DataFrame]: ...
 

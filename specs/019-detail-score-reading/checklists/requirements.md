@@ -4,6 +4,10 @@
 **Created**: 2026-11-18
 **Feature**: [spec.md](../spec.md)
 
+**Historical review**: This checklist records the 2026-11-18/23 score-slice review,
+not the quality or implementation status of [021](../../021-company-evidence-reset/spec.md).
+The original score-specific requirements are superseded; use the 021 checklist for the reset.
+
 ## Content Quality
 
 - [x] No implementation details (languages, frameworks, APIs)
@@ -35,7 +39,5 @@
 - Amendment reviewed on 2026-11-23: stock/ETF prices, stock facts, bounded active-view
   requests, partial results, request-count acceptance, and a 24-hour explicitly stale
   failed-refresh display were confirmed with the user. Implementation validation is pending.
-- Scoring ends, pillar budgets, and strength labels are recorded as product defaults in
-  Assumptions so the requirements stay testable without copying the reference site's
-  unpublished formula or branding.
+- Former score defaults and labels are superseded by 021.
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`

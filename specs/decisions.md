@@ -6,6 +6,12 @@ status: living
 
 # Decision log
 
+> **021 reset:** Company-evidence and financial-score decisions in this historical log,
+> including the Quality/Growth/Cash Flow scorecard and its thresholds, are superseded by
+> [021](021-company-evidence-reset/spec.md). They remain here for provenance, not as current
+> implementation requirements. Unrelated technical, selection and price-source decisions
+> retain their applicable owners.
+
 ## Application specification consolidation (2026-11-02)
 
 **D-FCONSOL-01 — Merge overlaps, retain distinct capabilities.** The approved application-only

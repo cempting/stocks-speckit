@@ -16,7 +16,8 @@ from streamlit.delta_generator import DeltaGenerator
 from market_data.catalog import CatalogSnapshot
 from market_data.domain.catalog import CatalogError, Scope, StockRow
 from market_data.domain.industry_representations import (
-    ReviewedRepresentation,
+    Representation,
+    UserEtfRepresentation,
     representation_performance,
 )
 from market_data.domain.sector_performance import (
@@ -45,12 +46,14 @@ from market_leadership.application.market_sessions import (
     daily_session_interval,
     latest_completed_us_session,
 )
+from market_leadership.application.ports import PriceRequestContext
 from market_leadership.application.score_industry import (
     PEER_OBSERVATION_BASIS,
     PEER_SCORE_RULES_REVISION,
     IndustryScoreResult,
 )
 from market_leadership.config import Settings, load_settings
+from market_leadership.infrastructure.industry_etf_overrides import IndustryEtfOverrideStore
 from market_leadership.infrastructure.stock_membership import (
     load_region_membership,
     membership_entry,
@@ -59,12 +62,14 @@ from market_leadership.infrastructure.stock_membership import (
 from market_leadership.ui.cache import load_catalog_snapshot, load_member_history
 from market_leadership.ui.catalog_labels import industry_path_label
 from market_leadership.ui.components.company_evidence import render_company_evidence_controls
+from market_leadership.ui.components.industry_etf_overrides import render_industry_etf_overrides
 from market_leadership.ui.components.loading_placeholders import (
     entity_loading_rows,
     render_loading_rows,
     stock_loading_rows,
 )
 from market_leadership.ui.components.progressive_tape import (
+    USER_SET_STATUS_PREFIX,
     StockTapeRow,
     attach_chart_series,
     build_stock_tape_frame,
@@ -98,6 +103,10 @@ _EVIDENCE_RESEARCH_CONTEXT_KEY = _PREFIX + "evidence_research_context"
 _EVIDENCE_RESEARCH_GENERATION_KEY = _PREFIX + "evidence_research_generation"
 _SCORES_KEY = _PREFIX + "scores"
 _LISTING_HISTORY_KEY = _PREFIX + "verified_listing_history"
+_PAGE_CONTEXT_KEY = _PREFIX + "pagination_context"
+_PAGE_KEY = _PREFIX + "page"
+_PAGE_SIZE_KEY = _PREFIX + "page_size"
+_PAGE_SIZE_STATE_KEY = _PREFIX + "page_size_state"
 _ROW_MA_WARMUP_DAYS = ceil(150 * 365.25 / 252)
 
 _DISCOVERY_HEADER_STYLE = """
@@ -149,12 +158,12 @@ _DISCOVERY_HEADER_STYLE = """
 
 _ENTITY_PERFORMANCE_CONTROL_STYLE = """
 <style>
-@media (max-width: 640px) {
+@media (min-width: 641px) {
     .st-key-entity_performance_controls > [data-testid="stLayoutWrapper"] >
     [data-testid="stHorizontalBlock"] {
         display: grid !important;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        gap: 0.5rem;
+        grid-template-columns: minmax(0, 1fr) max-content max-content;
+        gap: 1rem;
         align-items: center;
     }
     .st-key-entity_performance_controls > [data-testid="stLayoutWrapper"] >
@@ -162,65 +171,61 @@ _ENTITY_PERFORMANCE_CONTROL_STYLE = """
         width: 100% !important;
         min-width: 0 !important;
     }
+}
+@media (max-width: 640px) {
     .st-key-entity_performance_controls > [data-testid="stLayoutWrapper"] >
-    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(1) {
-        grid-column: 1;
-        grid-row: 1 / span 2;
+    [data-testid="stHorizontalBlock"] {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.5rem;
+        align-items: start;
     }
-    .st-key-entity_performance_controls > [data-testid="stLayoutWrapper"] >
-    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2) {
-        grid-column: 2;
-        grid-row: 1;
-    }
-    .st-key-entity_performance_controls > [data-testid="stLayoutWrapper"] >
-    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(3) {
-        grid-column: 2;
-        grid-row: 2;
-    }
-    .st-key-entity_performance_controls h3,
-    .st-key-entity_performance_controls [data-testid="stMarkdownContainer"] p {
-        overflow-wrap: anywhere;
-        white-space: normal;
-    }
-    .st-key-entity_performance_controls button {
-        white-space: normal;
-        height: auto;
-        min-height: 2.5rem;
-    }
+}
+.st-key-entity_performance_controls [data-testid="stMarkdownContainer"] p {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+.st-key-entity_performance_controls button {
+    white-space: normal;
+    height: auto;
+    min-height: 2.5rem;
 }
 </style>
 """
 
 _CONTAINED_STOCKS_CONTROL_STYLE = """
 <style>
-@media (max-width: 640px) {
+@media (min-width: 641px) {
     .st-key-contained_stocks_controls > [data-testid="stLayoutWrapper"] >
     [data-testid="stHorizontalBlock"] {
         display: grid !important;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        gap: 0.5rem;
-        align-items: start;
+        grid-template-columns: minmax(0, 1fr) max-content;
+        gap: 1rem;
+        align-items: center;
     }
     .st-key-contained_stocks_controls > [data-testid="stLayoutWrapper"] >
     [data-testid="stHorizontalBlock"] > [data-testid="stColumn"] {
         width: 100% !important;
         min-width: 0 !important;
     }
+}
+@media (max-width: 640px) {
     .st-key-contained_stocks_controls > [data-testid="stLayoutWrapper"] >
-    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(1) {
-        grid-column: 1;
-        grid-row: 1;
+    [data-testid="stHorizontalBlock"] {
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.5rem;
+        align-items: start;
     }
-    .st-key-contained_stocks_controls > [data-testid="stLayoutWrapper"] >
-    [data-testid="stHorizontalBlock"] > [data-testid="stColumn"]:nth-child(2) {
-        grid-column: 2;
-        grid-row: 1;
-    }
-    .st-key-contained_stocks_controls h3,
-    .st-key-contained_stocks_controls [data-testid="stMarkdownContainer"] p {
-        overflow-wrap: anywhere;
-        white-space: normal;
-    }
+}
+.st-key-contained_stocks_controls [data-testid="stMarkdownContainer"] p {
+    overflow-wrap: anywhere;
+    white-space: normal;
+}
+.st-key-contained_stocks_controls button {
+    white-space: normal;
+    height: auto;
+    min-height: 2.5rem;
 }
 </style>
 """
@@ -240,6 +245,7 @@ def _clear_industry_descendants() -> None:
     st.session_state.pop(_INDUSTRY_KEY, None)
     st.session_state.pop(_STOCK_KEY, None)
     st.session_state.pop(_STOCK_PICKER_KEY, None)
+    st.session_state.pop(_PAGE_CONTEXT_KEY, None)
 
 
 def _clear_member_context() -> None:
@@ -272,7 +278,7 @@ def _render_breadcrumbs(
 ) -> None:
     crumbs: list[tuple[str, str, Callable[[], None] | None]] = [
         (
-            f"{region_id} sectors",
+            region_id,
             "sectors",
             _clear_region_descendants if sector_name is not None else None,
         )
@@ -294,15 +300,16 @@ def _render_breadcrumbs(
     with st.container(horizontal=True, vertical_alignment="center", key=_PREFIX + "breadcrumbs"):
         for index, (label, key, on_return) in enumerate(crumbs):
             if index:
-                st.caption(">")
+                st.caption("/", width="content")
             if on_return is None:
-                st.caption(label)
+                st.caption(label, width="content")
             else:
                 st.button(
                     label,
                     key=_PREFIX + "breadcrumb_" + key,
                     help=f"Return to {label}",
                     on_click=on_return,
+                    wrap=True,
                 )
 
 
@@ -383,6 +390,7 @@ def load_discovery(
     force_refresh: bool,
     retry_limit: int,
     settings: Settings | None = None,
+    allow_user_overrides: bool = False,
 ) -> tuple[DiscoveryResult, dict[str, pd.DataFrame]]:
     from market_leadership.bootstrap import build_request_provider, resolve_price_contexts
 
@@ -405,7 +413,8 @@ def load_discovery(
     )
     contexts = (
         resolve_price_contexts(
-            settings or load_settings(), snapshot, symbols, provider_id="yfinance", as_of=as_of
+            settings or load_settings(), snapshot, symbols, provider_id="yfinance", as_of=as_of,
+            override_scope=scope if allow_user_overrides else None,
         )
         if symbols
         else ()
@@ -546,7 +555,10 @@ def _load_verified_window(
     contexts = resolve_price_contexts(
         settings, snapshot, (symbol,), provider_id="yfinance", as_of=as_of
     )
-    if contexts[0].listing.listing_id != listing_id:
+    if (
+        not isinstance(contexts[0], PriceRequestContext)
+        or contexts[0].listing.listing_id != listing_id
+    ):
         raise ValueError("Price listing does not match the selected listing")
     key = (instrument_id, listing_id, symbol, as_of, contexts[0])
     cache = _listing_history_cache()
@@ -671,6 +683,53 @@ def _stock_label(member: StockRow, as_of: date) -> str:
     return f"{symbol} · {member.name}" if symbol else f"Unresolved · {member.name}"
 
 
+def _change_page_size() -> None:
+    previous_size = st.session_state.get(_PAGE_SIZE_STATE_KEY, "20")
+    page = st.session_state.get(_PAGE_KEY, 1)
+    offset = 0 if previous_size == "All" else (page - 1) * int(previous_size)
+    new_size = st.session_state[_PAGE_SIZE_KEY]
+    st.session_state[_PAGE_KEY] = 1 if new_size == "All" else offset // int(new_size) + 1
+    st.session_state[_PAGE_SIZE_STATE_KEY] = new_size
+
+
+def _move_page(delta: int) -> None:
+    st.session_state[_PAGE_KEY] += delta
+
+
+def _stock_page(
+    members: tuple[StockRow, ...], *, context: tuple[object, ...], show_controls: bool
+) -> tuple[StockRow, ...]:
+    if st.session_state.get(_PAGE_CONTEXT_KEY) != context:
+        st.session_state[_PAGE_CONTEXT_KEY] = context
+        st.session_state[_PAGE_KEY] = 1
+    size = st.session_state.setdefault(_PAGE_SIZE_STATE_KEY, "20")
+    st.session_state.setdefault(_PAGE_SIZE_KEY, size)
+    page_count = 1 if size == "All" else max(1, ceil(len(members) / int(size)))
+    page = max(1, min(st.session_state.get(_PAGE_KEY, 1), page_count))
+    st.session_state[_PAGE_KEY] = page
+    start = 0 if size == "All" else (page - 1) * int(size)
+    end = len(members) if size == "All" else min(start + int(size), len(members))
+    if show_controls:
+        size_col, previous_col, next_col = st.columns([2, 1, 1], vertical_alignment="bottom")
+        with size_col:
+            st.selectbox(
+                "Stocks per page", ("20", "50", "100", "All"), key=_PAGE_SIZE_KEY,
+                on_change=_change_page_size,
+            )
+        with previous_col:
+            st.button(
+                "Previous", key=_PREFIX + "page_previous", disabled=page == 1,
+                on_click=_move_page, args=(-1,), use_container_width=True,
+            )
+        with next_col:
+            st.button(
+                "Next", key=_PREFIX + "page_next", disabled=page == page_count,
+                on_click=_move_page, args=(1,), use_container_width=True,
+            )
+        st.caption(f"Stocks {start + 1}–{end} of {len(members)} · Page {page} of {page_count}")
+    return members[start:end]
+
+
 def _render_member_tape(
     *,
     snapshot: CatalogSnapshot,
@@ -693,15 +752,28 @@ def _render_member_tape(
     members = membership_result.members
 
     if membership_result.state == "empty_membership":
+        st.session_state[_PAGE_CONTEXT_KEY] = (scope, industry_id, requested_as_of)
+        st.session_state[_PAGE_KEY] = 1
         loading_host.empty()
         _clear_stock_selection()
         st.info("This reviewed industry has no active stock memberships for the selected date.")
         return
 
+    stock_by_id = {member.instrument_id: member for member in members}
+    selected_stock_id = st.session_state.get(_STOCK_KEY)
+    if selected_stock_id is not None and selected_stock_id not in stock_by_id:
+        _clear_stock_selection()
+        selected_stock_id = None
+    visible_members = _stock_page(
+        members, context=(scope, industry_id, requested_as_of),
+        show_controls=selected_stock_id is None,
+    )
+    list_members = visible_members if selected_stock_id is None else ()
+
     with loading_host.container():
-        if st.session_state.get(_STOCK_KEY) is None:
+        if selected_stock_id is None:
             render_loading_rows(
-                stock_loading_rows(members, as_of=requested_as_of),
+                stock_loading_rows(list_members, as_of=requested_as_of),
                 label="stock charts and scores",
             )
         else:
@@ -716,7 +788,10 @@ def _render_member_tape(
         raise CatalogError("inactive_node", "NodeId")
     comparison_label = industry_path_label(selected_node, active_nodes)
 
-    provider_symbols = snapshot.provider_symbols(scope, industry_id, requested_as_of)
+    provider_symbols = tuple(dict.fromkeys(
+        symbol for member in list_members
+        if (symbol := member.provider_symbol_on(requested_as_of))
+    ))
     history_batch: StockHistoryBatch | None = None
     history_by_symbol: dict[str, object] = {}
     if provider_symbols:
@@ -777,7 +852,7 @@ def _render_member_tape(
     )
     row_start = preview_start - timedelta(days=_ROW_MA_WARMUP_DAYS)
     verified_by_symbol: dict[str, StockHistorySeries] = {}
-    for member in members:
+    for member in list_members:
         symbol = member.provider_symbol_on(requested_as_of)
         listing = member.listing
         if not symbol or listing is None:
@@ -800,7 +875,7 @@ def _render_member_tape(
             verified_by_symbol[symbol] = batch.series[0]
     rows: list[StockTapeRow] = []
     symbol_by_id: dict[str, str] = {}
-    for member in members:
+    for member in list_members:
         symbol = member.provider_symbol_on(requested_as_of) or ""
         if symbol:
             symbol_by_id[member.instrument_id] = symbol
@@ -843,13 +918,7 @@ def _render_member_tape(
             )
         )
 
-    stock_frame = build_stock_tape_frame(tuple(rows), preview_start=preview_start)
-    stock_by_id = {member.instrument_id: member for member in members}
     st.session_state.pop(_STOCK_PICKER_KEY, None)
-    selected_stock_id = st.session_state.get(_STOCK_KEY)
-    if selected_stock_id is not None and selected_stock_id not in stock_by_id:
-        _clear_stock_selection()
-        selected_stock_id = None
     if selected_stock_id is not None:
         member = stock_by_id[selected_stock_id]
         if member.provider_symbol_on(requested_as_of) is None:
@@ -993,12 +1062,13 @@ def _render_member_tape(
         loading_host.empty()
         return
 
+    stock_frame = build_stock_tape_frame(tuple(rows), preview_start=preview_start)
     selected_rows = render_selectable_stock_tape(
         stock_frame, key=_PREFIX + "stock_tape", show_volume_legend=False
     )
     loading_host.empty()
     if selected_rows:
-        st.session_state[_STOCK_KEY] = members[selected_rows[0]].instrument_id
+        st.session_state[_STOCK_KEY] = visible_members[selected_rows[0]].instrument_id
         st.rerun()
 
 
@@ -1013,7 +1083,7 @@ def _build_entity_tape(
     observed_as_of: date | None,
     performance_mode: str,
     preview_start: date | None = None,
-    reviewed_by_id: dict[str, ReviewedRepresentation] | None = None,
+    reviewed_by_id: dict[str, Representation] | None = None,
 ) -> pd.DataFrame:
     rows: list[dict[str, object]] = []
     chart_history: dict[str, pd.DataFrame] = {}
@@ -1105,6 +1175,8 @@ def _build_entity_tape(
             status = "Stale"
         else:
             status = "Current"
+        if isinstance(representation, UserEtfRepresentation):
+            status = f"{USER_SET_STATUS_PREFIX}{status}"
         row: dict[str, object] = {
             "_chart_key": chart_key,
             label: name,
@@ -1234,6 +1306,12 @@ def render_discovery(
         _clear_region_descendants()
         st.info("This region has no active sectors in its reviewed classification.")
         return
+    override_store = IndustryEtfOverrideStore(settings.industry_etf_overrides_path)
+    try:
+        override_entries = override_store.load()
+    except (OSError, ValueError) as error:
+        st.error(f"Cannot load user-set industry ETFs: {error}")
+        return
     valid_sector_ids = tuple(sector.sector_id for sector in sectors)
     if st.session_state.get(_SECTOR_KEY) not in (*valid_sector_ids, None):
         _clear_industry_descendants()
@@ -1241,6 +1319,15 @@ def render_discovery(
         st.warning("The saved sector selection is no longer available and was cleared.")
     sector_names = {sector.sector_id: sector.name for sector in sectors}
     selected_sector_id = st.session_state.get(_SECTOR_KEY)
+
+    render_industry_etf_overrides(
+        override_store,
+        scope=scope,
+        nodes=nodes,
+        sector_id=selected_sector_id,
+        as_of=latest_completed_us_session(requested_as_of),
+        entries=override_entries,
+    )
 
     industries = tuple(
         node
@@ -1261,7 +1348,6 @@ def render_discovery(
                 region_id=selected_region_id,
                 sector_name=sector_names[selected_sector_id],
             )
-            st.subheader("Industry momentum")
             st.info("The selected sector has no active industries.")
             return
         selected_industry_id = st.session_state.get(_INDUSTRY_KEY)
@@ -1280,14 +1366,38 @@ def render_discovery(
             )
             if member is not None:
                 stock_label = _stock_label(member, requested_as_of)
-    _render_breadcrumbs(
-        region_id=selected_region_id,
-        sector_name=sector_names[selected_sector_id] if selected_sector_id is not None else None,
-        industry_name=industry_names[selected_industry_id]
-        if selected_industry_id is not None
-        else None,
-        stock_label=stock_label,
-    )
+    period_column = None
+    basis_column = None
+    if stock_label is None:
+        is_entity_tape = selected_industry_id is None
+        st.html(
+            _ENTITY_PERFORMANCE_CONTROL_STYLE if is_entity_tape else _CONTAINED_STOCKS_CONTROL_STYLE
+        )
+        controls_key = (
+            "entity_performance_controls" if is_entity_tape else "contained_stocks_controls"
+        )
+        with st.container(key=controls_key):
+            if is_entity_tape:
+                breadcrumb_column, period_column, basis_column = st.columns((2, 2, 2))
+            else:
+                breadcrumb_column, period_column = st.columns((2, 2))
+        with breadcrumb_column:
+            _render_breadcrumbs(
+                region_id=selected_region_id,
+                sector_name=sector_names[selected_sector_id]
+                if selected_sector_id is not None else None,
+                industry_name=industry_names[selected_industry_id]
+                if selected_industry_id is not None else None,
+            )
+    else:
+        _render_breadcrumbs(
+            region_id=selected_region_id,
+            sector_name=sector_names[selected_sector_id]
+            if selected_sector_id is not None else None,
+            industry_name=industry_names[selected_industry_id]
+            if selected_industry_id is not None else None,
+            stock_label=stock_label,
+        )
 
     selected_entities = (
         tuple((industry.node_id, industry_names[industry.node_id]) for industry in industries)
@@ -1316,7 +1426,24 @@ def render_discovery(
         else ()
     )
     visible_representations = (*representations, *reviewed_representations)
-    reviewed_by_id = {item.node_id: item for item in visible_representations}
+    reviewed_by_id: dict[str, Representation] = {
+        item.node_id: item for item in visible_representations
+    }
+    if selected_sector_id is not None:
+        entity_names = dict(selected_entities)
+        for entry in override_entries:
+            if (
+                entry.scope == scope
+                and entry.node_id in entity_names
+                and entry.effective_from <= requested_as_of
+            ):
+                reviewed_by_id[entry.node_id] = UserEtfRepresentation(
+                    node_id=entry.node_id,
+                    name=entity_names[entry.node_id],
+                    symbol=entry.symbol,
+                    effective_from=entry.effective_from,
+                )
+    visible_representations = tuple(reviewed_by_id.values())
     representation_by_id = {
         item.node_id: item.symbol
         for item in visible_representations
@@ -1372,6 +1499,9 @@ def render_discovery(
                 force_refresh=force_refresh,
                 retry_limit=settings.retry_limit,
                 settings=settings,
+                allow_user_overrides=any(
+                    isinstance(item, UserEtfRepresentation) for item in visible_representations
+                ),
             )
         discovery_loaded = True
     except PermissionError as error:
@@ -1391,11 +1521,6 @@ def render_discovery(
         if not discovery_loaded:
             loading_host.empty()
     observed = discovery.benchmark_as_of
-    if selected_industry_id is None:
-        st.caption(
-            f"SOURCE YFINANCE · REQUESTED {requested_as_of.isoformat()} · "
-            f"OBSERVED {observed.isoformat() if observed else 'UNAVAILABLE'} · ADJUSTED DAILY BARS"
-        )
     if observed != latest_completed_us_session(requested_as_of):
         st.warning(
             "The latest completed benchmark session is unavailable; "
@@ -1419,49 +1544,25 @@ def render_discovery(
     thumbnail_period = st.session_state.get(_PREFIX + "thumbnail_period", "3m")
     if thumbnail_period not in thumbnail_periods:
         thumbnail_period = "3m"
-    if stock_label is None:
-        if is_entity_tape:
-            st.html(_ENTITY_PERFORMANCE_CONTROL_STYLE)
-            controls_key = "entity_performance_controls"
-        else:
-            st.html(_CONTAINED_STOCKS_CONTROL_STYLE)
-            controls_key = "contained_stocks_controls"
-        with st.container(key=controls_key):
-            basis_column = None
-            if is_entity_tape:
-                title_column, period_column, basis_column = st.columns((2, 2, 2))
-            else:
-                title_column, period_column = st.columns((2, 2))
-            with title_column:
-                st.subheader(
-                    "Sector performance"
-                    if selected_sector_id is None
-                    else "Industry momentum"
-                    if is_entity_tape
-                    else "Contained stocks"
-                )
-                if selected_industry_id is not None:
-                    st.caption(industry_names[selected_industry_id])
-            with period_column:
-                thumbnail_period = st.segmented_control(
-                    "Thumbnail period",
-                    options=list(thumbnail_periods),
-                    default="3m",
-                    selection_mode="single",
-                    key=_PREFIX + "thumbnail_period",
-                )
-            if basis_column is not None:
-                with basis_column:
-                    performance_mode = st.segmented_control(
-                        "Performance basis",
-                        options=["Absolute", "vs S&P 500"],
-                        default="Absolute",
-                        selection_mode="single",
-                        key=_PERFORMANCE_BASIS_KEY,
-                    )
-                    st.session_state[_PERFORMANCE_BASIS_STATE_KEY] = (
-                        performance_mode or "Absolute"
-                    )
+    if period_column is not None:
+        with period_column:
+            thumbnail_period = st.segmented_control(
+                "Thumbnail period",
+                options=list(thumbnail_periods),
+                default="3m",
+                selection_mode="single",
+                key=_PREFIX + "thumbnail_period",
+            )
+    if basis_column is not None:
+        with basis_column:
+            performance_mode = st.segmented_control(
+                "Performance basis",
+                options=["Absolute", "vs S&P 500"],
+                default="Absolute",
+                selection_mode="single",
+                key=_PERFORMANCE_BASIS_KEY,
+            )
+            st.session_state[_PERFORMANCE_BASIS_STATE_KEY] = performance_mode or "Absolute"
     period_offsets = {
         "1w": pd.DateOffset(weeks=1),
         "1m": pd.DateOffset(months=1),
@@ -1495,10 +1596,6 @@ def render_discovery(
         finally:
             loading_host.empty()
     elif selected_industry_id is None:
-        st.caption(
-            "Basket returns are weighted constituent returns. Basket price and volume charts "
-            "are unavailable because a basket is not a traded ETF."
-        )
         try:
             benchmark_history = history.get(
                 discovery.comparison_symbol or "", pd.DataFrame(columns=["close"])
@@ -1536,6 +1633,12 @@ def render_discovery(
             )
         finally:
             loading_host.empty()
+
+    if selected_industry_id is None:
+        st.caption(
+            f"SOURCE YFINANCE · REQUESTED {requested_as_of.isoformat()} · "
+            f"OBSERVED {observed.isoformat() if observed else 'UNAVAILABLE'} · ADJUSTED DAILY BARS"
+        )
 
 
 if __name__ == "__main__":

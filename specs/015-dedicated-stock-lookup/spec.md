@@ -46,14 +46,14 @@ As a user searching for a stock, I want to distinguish the exact stock identity 
 
 **Why this priority**: A search result can have multiple listings or no active listing; users must be able to confirm what they are opening.
 
-**Independent Test**: Search for identities with one, multiple, and no active verified stock listings; verify identity selection, listing disambiguation, and that no remote history request is made without an eligible listing and an explicit load action.
+**Independent Test**: Search for identities with one, multiple, and no active verified stock listings; verify identity selection, listing disambiguation, and that no remote history request is made without an eligible listing. Opening valid detail starts chart and company evidence under 017 and 021.
 
 **Acceptance Scenarios**:
 
 1. **Given** a search matches multiple stock identities, **When** the user chooses one, **Then** the app requires an exact identity selection before opening its detail.
 2. **Given** the selected identity has active verified stock listings, **When** the user opens its detail, **Then** the user can choose the exact active listing and sees detail for that selection.
 3. **Given** the selected identity has no active verified stock listing for the chosen date, **When** the user opens its detail, **Then** the limitation is explained and no remote listing-history request is made.
-4. **Given** the user has opened a valid stock detail, **When** history is requested, **Then** history is loaded only through an explicit user action and failures or incomplete history remain visible.
+4. **Given** the user opens a valid stock detail, **When** its chart and company evidence load, **Then** each uses its verified context, failures or incomplete history remain visible, and refresh remains explicit.
 
 ### User Story 3 - Find Retained Stocks Without an Industry Assignment (Priority: P2)
 
@@ -89,12 +89,13 @@ As a user looking for a retained stock that has no active industry membership, I
 - **FR-005**: The page MUST allow the user to select only an active, verified stock listing for the selected date before requesting remote listing history.
 - **FR-006**: If no active verified listing is available, the page MUST explain the limitation and MUST NOT request remote listing history.
 - **FR-007**: The page MUST preserve lookup access to retained stock identities without active industry memberships, without assigning or implying an industry membership.
-- **FR-008**: Stock history MUST be requested only after an explicit user action; refresh MUST remain explicit, and request failures or incomplete history MUST be visible.
+- **FR-008**: Opening valid stock detail automatically requests or reuses listing history under [017](../017-stock-detail-analysis/spec.md) and selected-company evidence under [021](../021-company-evidence-reset/spec.md). Search and tab rendering alone do not request either. Refresh remains explicit; failures and incomplete history remain visible.
 - **FR-009**: Changes to region, date, or catalog revision MUST cause dependent selections and history to be revalidated; invalid prior selections MUST NOT appear current.
 - **FR-010**: The relocation MUST preserve existing Discovery behavior unrelated to stock lookup and MUST NOT add a market-data source or broaden the existing lookup's retained-identity scope.
   Lookup placement is owned by this feature; identity and listing safeguards remain owned by 012.
-  On adoption of 013, lookup MUST use the same validated context and permission gates as the other
-  root workflows, not a separate local catalog authority.
+  On adoption of 013, lookup MUST use the same validated context and applicable price-source
+  gates as the other root workflows, not a separate local catalog authority. Company evidence
+  follows 021 without a company-source permission gate.
 - **FR-011**: Clickable entity buttons in sector performance, industry momentum and stock lists MUST show ticker above the full unabbreviated name, at least twice its font size. Stock names MUST wrap without truncation. Compact sector/industry labels MUST provide complete wrapped touch/keyboard details under [016](../016-add-daily-performance/spec.md); hover alone is insufficient.
 - **FR-012**: The button presentation change MUST preserve existing selection and navigation behavior in all three views.
 - **FR-013**: Sector and industry buttons MUST use the associated ETF ticker on the first line when available, or the explicit label "No ticker" otherwise; they MUST NOT invent a ticker or substitute an internal identifier.
@@ -121,6 +122,6 @@ As a user looking for a retained stock that has no active industry membership, I
 ## Assumptions
 
 - “Another page” means a separate Find a stock tab alongside the existing tabs, rather than a panel within Discovery.
-- The move relocates the existing retained-stock identity lookup and its detail/history interactions; it does not introduce new search sources, broaden the catalog, or change identity, listing verification, or history-loading rules.
+- The move relocates the existing retained-stock identity lookup and its detail/history interactions; it does not introduce new search sources, broaden the catalog, or change identity or listing verification. Later detail-loading behavior follows 017/021.
 - This feature also includes the requested button presentation change across the sector performance table, industry momentum, and stock list view, plus removal of the now-redundant sector Ticker and industry ETF columns; it does not otherwise redesign those views.
 - This feature supersedes the exact two-page navigation limit in 004 FR-033 only to the extent required to add Find a stock as a separate page, and relocates the within-Discovery lookup described by 012 FR-023/FR-024. Other Discovery, Industry Deep-Dive, and stock-identity requirements remain in effect.

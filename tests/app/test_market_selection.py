@@ -14,7 +14,7 @@ PREFIX = "market_leadership.progressive_discovery."
 
 @pytest.mark.parametrize("dark_mode", [False, True])
 @pytest.mark.parametrize("industry", [False, True])
-def test_entity_heading_controls_keep_native_scope_and_state(
+def test_entity_breadcrumb_controls_keep_native_scope_and_state(
     monkeypatch, catalog_release, dark_mode, industry
 ) -> None:
     calls = configure_ui(monkeypatch, catalog_release)
@@ -24,19 +24,25 @@ def test_entity_heading_controls_keep_native_scope_and_state(
     if industry:
         app.button(PREFIX + "sector_tape_select_test-sector").click().run()
     assert not app.exception
-    heading = next(
-        item for item in app.subheader
-        if item.value == ("Industry momentum" if industry else "Sector performance")
+    assert not any(
+        item.value in {"Sector performance", "Industry momentum", "Contained stocks"}
+        for item in app.subheader
     )
     row = next(
         block for block in app.get("flex_container")
         if any(child.type == "column" for child in block.children.values())
-        and any(item is heading for item in block.subheader)
+        and any(widget.key == PREFIX + "thumbnail_period" for widget in block.segmented_control)
+        and (
+            any(item.value == "US" for item in block.caption)
+            or any(button.key == PREFIX + "breadcrumb_sectors" for button in block.button)
+        )
     )
     columns = list(row.children.values())
     assert len(columns) == 3
     assert [column.proto.weight for column in columns] == pytest.approx([1 / 3] * 3)
-    assert columns[0].subheader[0] is heading
+    assert any(item.value == "US" for item in columns[0].caption) or any(
+        button.key == PREFIX + "breadcrumb_sectors" for button in columns[0].button
+    )
     period = columns[1].segmented_control[0]
     basis = columns[2].segmented_control[0]
     assert period.key == PREFIX + "thumbnail_period"
@@ -54,10 +60,8 @@ def test_entity_heading_controls_keep_native_scope_and_state(
         element.proto.body for element in app.get("html")
         if ".st-key-entity_performance_controls" in element.proto.body
     )
+    assert "grid-template-columns: minmax(0, 1fr) max-content max-content" in style
     assert "@media (max-width: 640px)" in style
-    assert "grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)" in style
-    assert "grid-row: 1 / span 2" in style
-    assert "grid-row: 2" in style
     assert "overflow-wrap: anywhere" in style
     assert ".st-key-discovery_header" not in style
     count = len(calls)

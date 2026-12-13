@@ -4,6 +4,10 @@
 **Created**: 2026-10-30
 **Feature**: [spec.md](../spec.md)
 
+**Historical review**: The checked items record the earlier specification review, not
+acceptance of [021](../../021-company-evidence-reset/spec.md) or its responsive changes.
+The original review remains in the [historical checklist](https://github.com/cempting/stocks-speckit/blob/f535385a1cfa28aa19937600f187a5e721aac161/specs/004-sector-stock-explorer/checklists/requirements.md).
+
 ## Content Quality
 
 - [x] No implementation details (languages, frameworks, APIs)
@@ -40,8 +44,7 @@
   distinguished from pending permanent regression work T034-T035. Reconciliation does not
   certify every acceptance criterion or authorize an application redesign.
 
-- The stock tape shows all three existing scorecard scores where available. The project does not
-  define a new aggregate score.
+- Under 021 the stock tape keeps Total Score unavailable and shows no financial scorecards.
 - Price thumbnails include the 50 Simple Moving Average when supported by sufficient history; an
   adjacent volume column and its directional color convention are specified for all discovery
   tapes.

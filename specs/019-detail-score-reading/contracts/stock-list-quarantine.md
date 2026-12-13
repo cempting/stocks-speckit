@@ -8,16 +8,17 @@ symbol-equivalence disclosure and the explicitly approved local operator workflo
 ## Contained stock list
 
 For eligible finite positive USD market cap: `S` < $2B, `M` >= $2B and < $10B,
-`L` >= $10B and < $50B, `XL` >= $50B. The existing observation must be bound to the same
+`L` >= $10B and < $50B, `XL` >= $50B. The observation must be bound to the same
 verified listing. Establish USD through a direct designation for the value or a documented
 source rule connecting it to an available USD currency field; a ticker or exchange alone is
 not sufficient. Missing, mismatched or unverified binding, or missing, unknown or non-USD
 denomination, makes the label unavailable. Do not convert currency or add a fetch for the
-label. Keep the existing unavailable/placeholder rules; no missing value becomes S. Render
+label under the current FR-026. The acquisition path after retiring financial scoring
+remains unresolved; do not assume the former score path or silently alter this restriction.
+Keep the existing unavailable/placeholder rules; no missing value becomes S. Render
 the abbreviation at the actual ticker symbol's font size, including desktop and phone layouts.
-Explain labels without relying solely on hover. Preserve the list cohort and peer Total Score
-where their underlying uses remain permitted; never add a company score to list rows. A
-CAP-display denial alone does not suppress an independently permitted peer score.
+Explain labels without relying solely on hover. The retained Total Score column is unavailable
+under [021](../../021-company-evidence-reset/spec.md); do not calculate a financial score.
 
 A failed or excluded symbol shows an actionable, visible per-row state and reason. A successful
 symbol in the same request remains usable. A retry applies only to the chosen request and must

@@ -1,5 +1,10 @@
 # Phase 0 Research: Progressive Stock Screener
 
+> Historical research: company financial scoring, scorecard loading and company-specific
+> permission assumptions in this record are superseded by
+> [021](../021-company-evidence-reset/spec.md). Price authority and unrelated technical
+> decisions are not removed by the reset.
+
 **Reviewed**: 2026-10-28. This replaces the former snapshot-first architecture decisions.
 It is a design record, not a live-provider certification.
 
@@ -20,15 +25,15 @@ API or provider plugin framework adds no required capability.
 
 ## 2. Tabs, Loading and Editable Selection
 
-**Decision**: Assume tab bodies execute eagerly. Gate every remote load behind an
-explicit load/refresh intent and validated prerequisites. Render already-loaded,
-session-private view results on reruns; expired results are labelled expired and require
-refresh before reuse as current evidence. Opening a tab alone does not fetch fundamentals.
+**Decision**: Assume tab bodies execute eagerly; do not fetch inactive-view data.
+Render already-loaded, session-private view results on reruns and apply the current
+freshness and identity contracts. Opening selected-stock detail automatically loads
+company evidence under [021](../021-company-evidence-reset/spec.md).
 
 Use `st.dataframe` single-row industry selection and a fixed-row `st.data_editor` with
 only a Boolean selection column editable. All source/calculated columns and the index
 are disabled. Store canonical selected instrument IDs separately from editor row numbers.
-Keep `st.columns`/`st.metric` scorecards accessible for every matching stock via paging.
+Do not restore financial scorecards or financial-cohort loading.
 
 **Rationale**: The supported Streamlit minimum is 1.50. Current documentation describes
 newer state-tracking tab options, but depending on them would unnecessarily raise the
@@ -110,50 +115,13 @@ Applying the price adjustment factor to volume would introduce dividend-related 
 
 Source: [yfinance price adjustments](https://ranaroussi.github.io/yfinance/advanced/price_adjustment.html).
 
-## 5. Financial Availability Is a Real Source Limitation
+## 5–6. Retired Financial Scoring Research
 
-**Decision**: Calculate only the specified ratios from validated raw financial periods.
-Keep source period ends, currency, publication/availability timestamps and version
-provenance separate. Unknown publication dates or unproven historical vintages make
-cutoff-dependent scoring insufficient, not retrospectively valid.
-
-**Rationale**: Reviewed yfinance fundamentals code labels statement columns by `asOfDate`
-and notes Yahoo returns at most four years or five quarters regardless of requested
-start date. Its trailing mode returns one current TTM column. This cannot guarantee the
-eight comparable quarters needed for non-overlapping current/prior TTM growth, nor
-the filing dates/revision history required for point-in-time comparisons. Recheck the
-locked version's behavior in implementation; the source review is not an immutable API SLA.
-
-Current summary ROE/margins/growth, forward EPS, estimated earnings dates and period-end
-dates do not establish the specified accounting definitions or publication timestamps.
-Even an apparently sufficient ratio needs evidence that its inputs were available by
-the cutoff. Annual figures may only serve a required TTM window if they exactly describe
-that same window with valid availability evidence; no silent annual-growth substitution.
-
-**Alternatives considered**: Lowering the history requirement, guessing publication
-dates, zero filling, dropping a missing component or adding another provider would
-change the agreed specification. Instead expose partial raw facts and explicit missing
-reasons. Live Growth/Cash Flow blocks may therefore be unavailable; fixture correctness
-does not unblock live financial capability.
-
-Sources: [Ticker API](https://ranaroussi.github.io/yfinance/reference/api/yfinance.Ticker.html),
-[financial statement source](https://github.com/ranaroussi/yfinance/blob/main/yfinance/scrapers/fundamentals.py).
-
-## 6. Pure Scoring Utility
-
-**Decision**: Keep the user-confirmed 0-100 equal-weight industry-peer percentiles, not
-1-100 or letters. Exactly two metrics per block: ROE/net margin, revenue/diluted EPS
-YoY, FCF yield/operating cash flow YoY. The utility takes normalized raw facts plus
-the entire selected industry's pre-technical-filter universe and explicit cutoff.
-
-**Rationale**: Industry-relative scores need a cohort, not a standalone stock dictionary.
-Tied midranks and a minimum of five valid peers per metric are deterministic. Do not
-round before ranking or average only the components that happen to be present.
-The financial contract specifies formulas, periods and insufficiency.
-
-**Alternatives considered**: Hand-picked thresholds or A-F labels would change the
-clarified product. Selected-row or technical-match peers would make the same stock's
-score change when only the displayed subset changes. An overall score is not requested.
+The former financial metric, peer cohort and scoring decisions are superseded by
+[021](../021-company-evidence-reset/spec.md). Preserve source periods, provenance
+and explicit missing states for selected-company evidence without inventing facts.
+The [historical research](https://github.com/cempting/stocks-speckit/blob/f535385a1cfa28aa19937600f187a5e721aac161/specs/001-market-leadership-screener/research.md)
+retains the original source-limit observations and scoring rationale.
 
 ## 7. Adaptive Consolidation
 
@@ -177,20 +145,13 @@ Sources: [ADX](https://chartschool.stockcharts.com/table-of-contents/technical-i
 
 ## 8. Cache, Load Budget and Failure Policy
 
-**Decision**: In-memory `st.cache_data`, `persist=None`, bounded `max_entries`; initial
-TTLs: daily OHLC 15 minutes, universe/membership/cap responses 24 hours, financial
-responses 6 hours. Observation dates remain visible regardless of TTL; a cache hit
-does not make old source evidence current. Bound source calls to the selected scope;
-start with sequential requests and progress/cancel-at-safe-boundary behavior.
-
-Use canonical per-instrument request keys for reusable prices/facts, and complete
-query keys for catalog pages. Cache numerical transforms by payload fingerprints,
-cutoff and rule version. Filters/row selection never invalidate financial payloads or
-the full peer-score calculation. Refresh calls the relevant cached function's
-argument-specific `.clear(...)`, not global `st.cache_data.clear()`.
+Use `st.cache_data` with exact request identity and explicit freshness; preserve original
+observation and retrieval times, scope refresh to the affected entry and never publish a
+failed response as a success. Apply the later price and progressive-loading contracts;
+selected-company evidence uses [021](../021-company-evidence-reset/plan.md).
 
 **Rationale**: Default tabs execute eagerly, and Yahoo has no established numeric
-request quota/SLA. Explicit loads, shared fresh results and bounded transient retries
+request quota/SLA. Active-view loads, shared fresh results and bounded transient retries
 reduce accidental rate pressure. Rate-limit failures are shown, not retried in a tight
 loop. Cache valid payloads only; missing fields remain typed gaps, exceptions are not
 converted into successful empty cached frames.

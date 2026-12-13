@@ -14,6 +14,7 @@ from typing import Any, Protocol, cast
 import pandas as pd
 
 from market_leadership.application.ports import (
+    MarketDataContext,
     MarketDataProvider,
     PriceRequestContext,
     PriceRequestIntent,
@@ -48,7 +49,7 @@ class PriceCacheAuthority(Protocol):
         *,
         provider_id: str,
         symbols: tuple[str, ...],
-        contexts: tuple[PriceRequestContext, ...],
+        contexts: tuple[MarketDataContext, ...],
     ) -> None: ...
 
 
@@ -95,7 +96,7 @@ class CachedMarketDataProvider:
         start: date,
         end: date,
         force: bool = False,
-        context: tuple[PriceRequestContext, ...] = (),
+        context: tuple[MarketDataContext, ...] = (),
         intent: str = "acquire",
     ) -> dict[str, pd.DataFrame]:
         intent_value = PriceRequestIntent(intent)
@@ -112,13 +113,26 @@ class CachedMarketDataProvider:
         now = self._current_time()
         request = _normalized_request(self.provider_id, symbols, start, end)
         request["price_context"] = [
-            {
+            ({
                 "symbol": symbol,
                 "listing_id": item.listing.listing_id,
                 "mapping_revision": item.mapping_revision,
-                "assessment_fingerprint": item.assessment.fingerprint,
+                "assessment_fingerprint": (
+                    item.assessment.fingerprint if item.assessment is not None else "unreviewed"
+                ),
                 "intended_uses": sorted(item.intended_uses),
-            }
+            } if isinstance(item, PriceRequestContext) else {
+                "symbol": symbol,
+                "user_set": True,
+                "region_id": item.scope.region_id,
+                "classification_id": item.scope.classification_id,
+                "classification_version": item.scope.classification_version,
+                "node_id": item.node_id,
+                "effective_from": item.effective_from.isoformat(),
+                "as_of": item.as_of.isoformat(),
+                "mapping_revision": item.mapping_revision,
+                "intended_uses": sorted(item.intended_uses),
+            })
             for symbol, item in sorted(zip(symbols, context, strict=True))
         ]
         fingerprint = hashlib.sha256(

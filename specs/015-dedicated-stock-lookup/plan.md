@@ -7,8 +7,8 @@
 ## Summary
 
 Move the existing retained-stock lookup and its detail flow out of Discovery into a dedicated
-Find a stock tab. Preserve exact identity and active-listing selection, explicit history and
-evidence loads, and catalog-context validation. Reuse the catalog snapshot already loaded by
+Find a stock tab. Preserve exact identity and active-listing selection and catalog-context
+validation. Later detail loading follows 017 and 021. Reuse the catalog snapshot already loaded by
 the app; do not broaden lookup scope or add data requests.
 
 The implemented root has four tabs: Discovery, Industry Deep-Dive, Yahoo Classification
@@ -53,8 +53,9 @@ cannot prove computed CSS. Ruff and strict Pyright remain the project quality ga
 **Project Type**: Python Streamlit web application with shared market-data domain packages.
 
 **Performance Goals**: Reuse the active catalog snapshot already loaded for the root app. Search
-and tab rendering MUST NOT trigger provider history or issuer-evidence requests. History and
-evidence requests remain explicit user actions. Button rendering uses only existing frame
+and tab rendering MUST NOT trigger provider history or issuer-evidence requests. Opening a
+valid stock detail automatically starts chart history and selected-company evidence under
+017/021; refresh stays explicit. Button rendering uses only existing frame
 values and adds zero catalog/provider requests.
 
 **Constraints**:
@@ -85,7 +86,7 @@ No new catalog, provider, market, search domain, or persisted schema.
 | V. Separation of Concerns | PASS | Discovery exploration and stock lookup render in separate workflows while retaining existing domain boundaries. |
 | VI. High Cohesion, Low Coupling | PASS | Lookup UI owns its selection and detail flow; it continues to use the stable catalog and stock-detail contracts. |
 | Python/Streamlit native tabs | PASS | Constitution 4.0.0 permits feature-defined tab counts. FR-001 specifies the approved four-tab layout; no tab-count exception is required. |
-| Existing source, session-state, and explicit-load constraints | PASS | Reuse the selected catalog snapshot; keep selection state session-local and namespaced; retain explicit history/evidence actions and visible failures. |
+| Existing source, session-state, and loading constraints | PASS | Reuse the selected catalog snapshot; keep selection session-local and namespaced; use 017/021 detail loading and visible failures. |
 | Test-first workflow | PASS | Preserve completed lookup/button regression tasks; any follow-up change first adds a failing focused test. Browser validation measures actual size ratio and wrapping. |
 
 The pre-research constitution check passes under 4.0.0. The navigation amendment does not
@@ -117,7 +118,7 @@ src/market_leadership/
     ├── navigation.py                           # Namespaced selection invalidation
     ├── components/
     │   ├── progressive_tape.py                 # Shared escaped labels/scoped 2:1 styles
-    │   ├── company_evidence.py                 # Explicit evidence controls
+    │   ├── company_evidence.py                 # Legacy evidence controls; 021 replaces company loading
     │   └── stock_detail.py                     # Workflow-specific detail keys
     └── workflows/
         ├── discovery_page.py                   # Entity tapes without inline lookup

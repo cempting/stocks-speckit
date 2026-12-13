@@ -10,7 +10,7 @@
 ## Purpose and storage
 
 - The CLI initializes and manages the local SQLite database used by Discovery.
-- Default database path: `.data/market-universe.sqlite`; `--database` may override it.
+- Current default database path: `data/market-universe.sqlite`; `--database` may override it.
 - `init` creates the schema and is safe to rerun. It does not invent or seed membership rows.
 - The runtime app reads region, classification, sector, industry, stock, listing, membership, and
   sector/industry chart-representation records from this database.

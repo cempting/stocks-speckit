@@ -14,12 +14,21 @@ It serves an immutable, reviewed catalog/source/identity bundle through a small 
 HTTP contract. The stock app validates and retains a local replica, pins each action to
 one structure revision, and owns a persistent per-identity observation store with
 incremental coverage. Empty caches initialize on demand; outages permit visibly marked,
-permission-gated read-only browsing, not new acquisition.
+read-only browsing, with applicable price/news permission checks, not new acquisition.
+Company evidence follows [021](../021-company-evidence-reset/spec.md) without a
+company-source permission gate; outage mode still blocks external acquisitions.
 
 Reuse catalog validators, canonical provider adapters, listing-history eligibility,
 reviewed evidence models, and the existing Streamlit caching patterns. Do not add a
 structure database, distributed cache, background universe prefill, article collector,
 or new stock-screening surface. See [research decisions](research.md).
+
+For affected application surfaces, use the responsive UI contracts in
+[016](../016-add-daily-performance/contracts/daily-performance-ui.md) and
+[021](../021-company-evidence-reset/contracts/company-evidence-ui.md): reflow without
+page-wide horizontal scrolling, allow local table scrolling, keep essential details
+accessible without hover and controls touch-operable, and validate in a real browser at
+1440px and 390px. Documentation alone is not browser acceptance.
 
 ### Approved analysis refinements (2026-11-04)
 
@@ -62,8 +71,8 @@ enforce an invalid framework-absence assumption; app source does not import serv
 **Storage**: Service-owned immutable file releases, digest-addressed objects, atomic
 current pointer; app-owned validated structure replica and per-series monthly Parquet
 partitions with immutable generation manifests, terminal gap diagnostics, and private
-permission-guard metadata in the existing publication/replica stores. Existing app-owned
-financial/research evidence storage remains separate. No SQLite in app/modern service.
+permission-guard metadata in the existing publication/replica stores. Company-evidence
+storage and cache follow 021, separately from the service. No SQLite in app/modern service.
 
 **Testing**: pytest contract/unit/integration/AppTest; isolated service/client processes;
 fake clocks and recording providers; existing Ruff and strict Pyright; wheel dependency
@@ -83,8 +92,9 @@ with >=252 observations each, 19/20 warm views of <=100 stocks <=1 s; 500-observ
 incremental batch readable <=2 s after validation; zero duplicate calls for valid
 A-to-B-to-A/restart coverage and one acquisition for concurrent identical misses.
 
-**Constraints**: Single approved observation provider; no hidden financial/research
-loads; source-specific reviewed retention; no ticker-only ownership; no mixed structure
+**Constraints**: Single approved observation provider; no company cohort prefetch;
+company evidence loads automatically for the selected stock under 021. Preserve
+source-specific reviewed price retention; no ticker-only ownership; no mixed structure
 revisions; no observation-source calls in offline mode; failed acquisitions are not
 successful cache entries. Benchmarks must instrument reads/reparses and calls, not
 merely measure an empty or precomputed result.
@@ -107,7 +117,7 @@ not speculative optimization.
 | IV. Avoid waste | Conditional revision checks, changed-object reuse, indexed series paths, gap-only fetch and touched-month updates | PASS |
 | V. Separation | Service owns reviewed structure; app owns observations; UI owns session-local selection | PASS |
 | VI. Low coupling | App imports shared contracts, not server/tools; neither service nor shared data imports UI/providers | PASS |
-| Existing app constraints | All four current tabs under 004/015, one selected provider, permission/issuer guards, explicit loading and `st.cache_data` preserved; 015's tracked tab exception is not extended by this work | PASS within existing exception |
+| Existing app constraints | All four current tabs under 004/015, one selected provider, price permissions, issuer identity and `st.cache_data` preserved; company evidence follows 021; 015's tracked tab exception is not extended by this work | PASS within existing exception |
 | Observable failures | Typed service/acquisition states; no success-shaped stale fallback; injected clocks and faults | PASS |
 | Compatibility | Versioned delivery and cache formats, v1/v2 payload validation, migration gates and import aliases | PASS |
 
@@ -212,8 +222,9 @@ Update packaging/test source-root references and Pyright include paths together.
    deduplicated memberships; invalidate only derived context on membership changes.
    Publisher requires bindings explicitly valid for the candidate catalog revision;
    the app never silently rewrites reviewed association records.
-5. **Offline and recovery completion (US5)**: Permission-gated retained reads across
-   all price/financial/research entry points; rejected-candidate and outage recovery.
+5. **Offline and recovery completion (US5)**: Enforce applicable price/news permissions
+   and read-only restrictions across entry points; company evidence follows 021.
+   Handle rejected-candidate and outage recovery.
    Run final whole-suite, package-isolation and exact performance gates.
 
 All slices are test-first. Offline restrictions are introduced with the consumer slice,
@@ -242,13 +253,13 @@ maintenance/operations in T087-T092. These are execution gates, not completion c
 - Refactor `RequestMarketData`, `build_request_provider`, member/selected-listing history
   caches, Discovery benchmark/representation acquisition, and daily snapshot CLI paths
   together. Do not leave a symbol-only production route around the identity/mode gate.
-- Replace bootstrap reads of mutable local source assessments/bindings with the pinned
-  service registry. Keep `CompanyEvidenceFiles` for permitted fetched observations,
-  financial snapshots and stored research claims, not a second review authority.
-- Evaluate online/offline mode and current permission before `st.cache_data` reuse,
-  before external acquisition, and before publication. Cache keys include identity,
-  observation generations, structure context for derived output, and permission
-  fingerprints; never credentials or user selections.
+- Replace bootstrap reads of mutable local price assessments and issuer bindings with the pinned
+  service registry. Company evidence follows 021; do not make a fetched profile a review authority.
+- Evaluate online/offline mode and applicable price/news permission before `st.cache_data`
+  reuse, external acquisition and publication. Price cache keys include identity,
+  observation generations, structure context for derived output, and applicable permission
+  fingerprints; never credentials or user selections. Company evidence uses 021's exact-context
+  identity and cache rules without company-source permission checks.
 - Preserve `prepare_listing_history_window` and evidence revalidation. Observation
   continuity keys exclude membership/catalog revision but never bypass binding validity.
 
@@ -265,8 +276,8 @@ quarantined in the old cache with reasoned reports. Accepted data retains origin
 retrieval times; migration does not renew freshness or rights. A clean separate cache
 root is the default until this review is completed.
 
-013 does not complete unfinished 010 governed-review migration or 012 peer/evidence
-implementation. Their invariants remain regression requirements, not completed tasks.
+013 does not complete unfinished 010 governed-review migration, 012 membership work or
+021 company-evidence work. Their retained invariants remain regression requirements.
 
 ## Verification and Requirement Coverage
 
@@ -278,8 +289,8 @@ implementation. Their invariants remain regression requirements, not completed t
 | FR-010--013 | Stable target keys; overlap/basis handling; reclassification and ticker-reuse tests |
 | FR-014--016 | Clock-boundary/retention tests; explicit refresh; process locks, failure and crash tests |
 | FR-017 | SC-005/006 benchmarks plus assertions of selected series/partitions, not global scans |
-| FR-018--019 | Offline/blocked AppTests and acquisition guards, including cached financial/research paths |
-| FR-020--022 | Existing 010/011/012, navigation/score regressions; migration and end-to-end harness |
+| FR-018--019 | Offline/blocked AppTests and acquisition guards, including 021 company-evidence states |
+| FR-020--022 | Retained 010/012 identity, navigation and technical regressions; migration and end-to-end harness |
 
 Run the smallest story selectors while building, then the full non-live suite and the
 exact SC workload. Tests must inspect rendered output, identities, row counts, gaps,

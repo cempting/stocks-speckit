@@ -15,8 +15,9 @@ from market_data.catalog import CatalogSnapshot, load_release
 from market_data.company_evidence import CompanyEvidenceFiles
 from market_data.domain.company_evidence import CompanyEvidenceOutcome, CompanyEvidenceRequest
 from market_leadership.application.load_company_evidence import CompanyEvidenceLoadResult
+from market_leadership.application.ports import MarketDataContext
 from tests.company_evidence_helpers import financial_assessment, verified_association
-from tests.fixtures.catalogs.ui import publish_entry
+from tests.fixtures.catalogs.ui import pagination_release, publish_entry
 from tests.fixtures.progressive_loading import ControlledProvider, FixtureRateLimitError
 
 
@@ -33,8 +34,10 @@ class FixtureMarketProvider:
         start: date,
         end: date,
         force: bool = False,
+        context: tuple[MarketDataContext, ...] = (),
+        intent: str = "acquire",
     ) -> dict[str, pd.DataFrame]:
-        del force
+        del force, context, intent
         result: dict[str, pd.DataFrame] = {}
         for symbol in symbols:
             self.controls.request_if_held("history", symbol)
@@ -54,19 +57,22 @@ def fixture_resources() -> tuple[ControlledProvider, TemporaryDirectory[str], Pa
     catalog = root / "catalog"
     shutil.copytree(source, catalog)
     manifest = catalog / "manifest.json"
+    if os.environ.get("PAGINATION_FIXTURE") == "1":
+        pagination_release(manifest, 121)
     entry = publish_entry(manifest)
     snapshot = load_release(manifest)
     store = CompanyEvidenceFiles(root / "evidence")
-    store.save_association(
-        verified_association(
-            instrument_id="test-stock-1",
-            listing_id="test-listing-1",
-            provider_symbol="TEST_STOCK_1",
-            exchange="TESTEX",
-            catalog_revision=snapshot.catalog_revision,
-        ),
-        expected_revision=None,
-    )
+    if os.environ.get("PAGINATION_FIXTURE") != "1":
+        store.save_association(
+            verified_association(
+                instrument_id="test-stock-1",
+                listing_id="test-listing-1",
+                provider_symbol="TEST_STOCK_1",
+                exchange="TESTEX",
+                catalog_revision=snapshot.catalog_revision,
+            ),
+            expected_revision=None,
+        )
     store.save_source_assessment(financial_assessment(), expected_revision=None)
     return ControlledProvider(wait_timeout=120), directory, entry
 

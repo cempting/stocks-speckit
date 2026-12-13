@@ -1,6 +1,8 @@
 # Three-Tab Streamlit Workflow Contract
 
-**Design version**: `progressive-ui-v1`; planned, not implemented.
+**Design version**: `progressive-ui-v1`; planned, not implemented. Navigation and company
+evidence follow [004](../../004-sector-stock-explorer/spec.md) and
+[021](../../021-company-evidence-reset/spec.md) where this historical workflow differs.
 
 ## Composition and Loads
 
@@ -8,7 +10,7 @@ One entrypoint creates tabs in this order:
 
 1. **Sectors and Industries**: sector/universe controls, industry ranking and charts.
 2. **Industry Stocks**: industry members, technical criteria and selection-only editor.
-3. **Stock Detail**: paged stock scorecards and focused-stock chart/facts.
+3. **Stock Detail**: focused-stock chart and company evidence.
 
 No separate-page navigation is required. Each tab explains its missing prerequisites;
 choosing an industry gives a clear prompt to continue to Industry Stocks. The first tab's
@@ -16,8 +18,9 @@ ranking is an `st.dataframe`; selecting a row uses its stable industry ID, not i
 Default period is five completed-session intervals; one interval is also available.
 
 Tab bodies may execute on every rerun. Remote requests are permitted only on explicit
-**Load industries**, **Load stocks**, **Load scorecards**, or scoped **Refresh** intent.
-No initial full-market fundamental download, hidden-tab load or rerun-triggered retry.
+**Load industries**, **Load stocks**, or scoped **Refresh** intent. Selected-company
+evidence instead loads automatically on detail opening under 021. No initial full-market
+fundamental download, hidden-tab load or rerun-triggered retry.
 Loads show requested/loaded/failed counts and progress; retries target failed requests.
 Previously authorized loads produce private view records for subsequent rendering.
 Their stored expiry metadata must be checked on every render, including after a
@@ -49,7 +52,7 @@ unknown rather than a made-up total. Sorting precedes paging over the whole matc
 No silent top-N or only-first-page source fetch.
 
 `st.data_editor` has fixed rows. Only the Boolean selection column is editable; identity,
-price, cap, technical results, fundamentals, scores and index are disabled/read-only.
+price, cap, technical results and index are disabled/read-only.
 Reconcile returned checked rows to stable instrument IDs, maintaining valid selections
 across sorting/paging. Never write edited financial cells back to canonical records.
 
@@ -58,17 +61,10 @@ Show pass/fail/insufficient per criterion, including disabled ones where compute
 Enabled rules AND together; no rules means all available members. Report excluded/
 insufficient counts separately from an empty valid match set.
 
-## Scorecards
+## Company Evidence
 
-Load financial data for every eligible pre-technical-filter peer, not just checked rows.
-A selected subset may focus the initial page, but an **All matching stocks** view remains
-available without losing nonselected scorecards. Selection is not a peer filter.
-
-For each stock, use three `st.columns` blocks with `st.metric`: Quality, Growth, Cash Flow.
-Show numeric block scores on the 0-100 scale to one decimal when sufficient; otherwise
-show **Insufficient** with the specific reason, not zero or a letter grade. Raw metric
-values/units, periods, publication availability, valuation date and peer-valid counts
-remain accessible. No overall score. Every scorecard uses the same block structure.
+The former financial-scorecard workflow is superseded by
+[021](../../021-company-evidence-reset/contracts/company-evidence-ui.md).
 
 ## Charts and State
 

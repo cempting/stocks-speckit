@@ -1,5 +1,164 @@
 # Quickstart: Sector-to-Stock Explorer
 
+## 2026-12-13 Stock pagination validation
+
+Prerequisites: Python 3.12 and the existing `uv` environment. Run from the repository
+root. Implement the test cases before implementation and verify that they fail against
+the current all-members renderer for the intended missing-pagination reasons.
+
+Pre-implementation red phase: the initial three AppTests failed as expected: the
+page-size and next-page widgets did not exist, and a controlled catalog requested 21
+verified symbols instead of limiting the initial batch to 20. The initial fixture
+mistakenly placed its last row in another industry; that fixture was corrected after
+the application edit, so the complete pre-implementation gate remains open. These
+observations use the isolated provider, not live data.
+
+```bash
+uv run --no-sync pytest -q tests/app/test_sector_stock_explorer.py \
+  tests/app/test_discovery.py tests/app/test_stock_detail.py tests/app/test_stock_lookup.py \
+  tests/unit/ui/test_progressive_tape.py
+uv run --no-sync ruff check src packages services tests
+uv run --no-sync pyright
+uv run --no-sync pytest -m "not live" -q
+```
+
+Use controlled reviewed catalogs and a recording provider, with at least 121 distinct
+members and a mixture of verified listings and unresolved placeholders. Test the
+[pagination contract](contracts/progressive-discovery.md#stock-list-pagination-planned)
+and [state model](data-model.md#2026-12-13-stock-pagination-view-model):
+
+1. Default to 20; verify counts, first/last page and range summaries, boundaries, and
+   complete nonduplicated membership across pages. Check 0, 1, 20, 21, 50, 100 and 121
+   members, including an incomplete last page. `All` displays every member with no cap.
+2. At 121 members, page 3 of 20 begins at the 41st member; switch to 50 and verify page 1
+   contains that same member. Exercise transitions to/from `100` and `All`, and verify
+   ordinary reruns and page changes do not reset the size. Change industry/date, shrink a
+   membership, and verify reset or clamping and full-membership identity revalidation.
+3. Select a verified stock and an unresolved placeholder from later pages; confirm the
+   correct stable instrument opens, its existing evidence/placeholder state remains
+   accurate, and return preserves the valid page, size, date and thumbnail period. Check
+   that changing parents clears invalid descendant selection.
+4. Record actual list chart-history and verified-window request symbols: they must be
+   eligible members of the visible page only, with no placeholder request. Visit another
+   page, revisit a warmed page, refresh, and test a controlled provider failure/retry;
+   verify cache reuse and explicit errors. Treat existing benchmark, detail and other
+   non-chart evidence calls separately rather than counting them as list chart requests.
+   Do not claim that pagination alone fixes the separate feature 021 scoring discrepancy.
+5. Confirm Find a stock retains its existing query, identity/listing selection and detail
+   behavior. Confirm sector and industry lists do not gain pagination controls.
+
+In a real browser, record actual results and gaps at 1440px and 390px, including page
+size, previous/next and detail-return flows, keyboard and touch interaction, page/range
+text, chart readability, and local table scrolling. Verify no clipped controls or
+page-level horizontal overflow. Check long labels, dark/light themes, empty results and
+a failed chart load. The planned checks are not evidence that pagination is implemented.
+
+### Execution evidence
+
+- The controlled catalog was checked with 0, 1, 20, 21, 50, 100 and 121 members.
+  AppTests verified full ordered coverage, all page sizes, first-visible anchoring,
+  date reset, actual membership shrink/clamping, later-page verified and placeholder
+  detail, and revalidation after the selected member was removed.
+- Recorded list requests covered the visible eligible symbols only. Tests checked
+  placeholder exclusion, loading rows, warmed-page return, overlap, visible-page
+  refresh, and an explicit batch failure followed by a successful retry. These
+  observations do not cover benchmark, selected-detail or non-chart evidence calls.
+- The focused app/component suite passed 236 tests before the last additional targeted
+  cases; those additional cases also passed separately.
+- Final offline CI: 1,591 tests passed, one live test deselected, 12 dependency
+  deprecation warnings; Ruff and Pyright passed and all three wheels built. An earlier
+  full run overlapped edits to Python tests and produced Streamlit source-inspection
+  errors; rerunning after edits stopped passed.
+- A loopback-only browser fixture showed 1–20 of 121 at 1440px, page 2 and a verified
+  stock detail/return, and 40 chart visualizations. At 390px it showed page 2, then
+  page 3 in dark mode; changing 20 to 50 retained the first previously visible member.
+  Enter activated Next, and a separate touch-emulated phone session tapped Next.
+  Document width matched viewport width at both widths in the observed states.
+  The empty-industry state was displayed; the 390px industry tape scrolled locally
+  from 0 to 174px with no page-wide overflow.
+- Browser acceptance remains incomplete: long labels, a browser-observed failed chart
+  load and retry, comprehensive light/dark viewport combinations, and the full chart
+  and stock-table interaction matrix were not verified. An attempt to stage the
+  controlled browser failure timed out before confirming the hold. Do not mark the
+  browser matrix or the earlier T059 layout gate complete.
+
+## 2026-12-13 Discovery layout validation
+
+Follow the [navigation contract](contracts/progressive-discovery.md)
+and [view model](data-model.md#2026-12-13-discovery-navigation-view-model).
+
+Prerequisites: Python 3.12 and the existing `uv` environment. Run from the repository root.
+Automated tests use controlled catalog/provider fixtures and do not require live data:
+
+```bash
+uv run --no-sync pytest -q tests/app/test_sector_stock_explorer.py \
+  tests/app/test_market_selection.py tests/app/test_discovery.py tests/app/test_stock_detail.py \
+  tests/app/test_progressive_tabs.py
+uv run --no-sync ruff check src packages services tests
+uv run --no-sync pyright
+```
+
+Before implementation, add or revise focused tests and confirm they fail against the old
+layout. After implementation they must pass, including assertions for slash-separated
+selected levels, ancestor callbacks and state, no list headings, correct control visibility,
+source-after-list order, empty and error states, and no extra provider calls on normal reruns.
+
+Run the app with `uv run --no-sync streamlit run streamlit_app.py` using an appropriate
+reviewed catalog and permitted market data. In an actual browser, record results and any
+gaps for:
+
+1. At 1440px, sector and industry lists show breadcrumb, thumbnail period and performance
+   basis in one row; the stock list shows breadcrumb and thumbnail period without a basis
+   selector. No redundant list headings are shown. The entity-list source caption appears
+   after the list.
+2. Select sector, industry and a stock; verify each path component and slash separator,
+   use every ancestor action, and confirm valid date, period, basis and loaded context are
+   preserved. Stock detail retains its existing control and disclosure behavior.
+3. At 390px and the 640/641px boundary, exercise long names and both themes. Confirm that
+   wrapped/stacked path and controls remain readable, keyboard- and touch-operable, with no
+   clipping, overlap or page-level horizontal scrolling. Tables may scroll locally.
+4. Verify empty sectors/industries, unavailable observations and a controlled failed load;
+   warnings and errors remain visible, and provenance is not fabricated. Viewport changes
+   and unchanged reruns do not add market-data requests.
+
+### Recorded validation
+
+- Before the layout implementation, eight selected regression cases failed as expected
+  because of the old list headings, the `US sectors` breadcrumb and source placement.
+- On 2026-12-13, an offline Streamlit browser fixture was checked at 1440, 390, 640
+  and 641 CSS pixels, in light and dark themes, at sector, industry, stock-list and
+  stock-detail stages. Typical labels and controls fit on one row at 1440px and
+  reflowed at narrow widths without page-level horizontal overflow or clipped buttons.
+  Sector and industry price/volume charts were visually inspected at desktop size,
+  and the sector chart at 390px. At 390px, the table displayed a swipe/Tab hint; its
+  horizontal scroll position was moved from 0 to 174px programmatically while the
+  document remained 390px wide.
+- Mobile touch navigation covered sector to an empty industry and sector to industry
+  to stock; keyboard Enter returned from stock detail and the empty list. A controlled
+  provider failure displayed the live-data error. Automated tests checked source
+  placement, unavailable observed dates, stale warnings and unchanged-rerun reuse of
+  the production price cache with controlled provider data.
+- Limitations: the long unbroken breadcrumb label was injected into the rendered DOM
+  at 390px rather than loaded from a catalog; full long-label coverage across the
+  matrix, an empty-sector browser scenario, physical swipe/Tab table scrolling, and
+  browser-level production-cache request reuse remain unverified. The fixture provider
+  itself is not cached, so its rerun call counts are not proof of production reuse.
+- A controlled 100-sector Streamlit `AppTest` run used the production price cache and
+  a deterministic upstream provider. For 20 alternating thumbnail-period changes,
+  median was 1.339s, nearest-rank p95 was **1.780s**, maximum was 1.819s, and there
+  were zero additional upstream calls after warming the cache. This measures server
+  test interactions, not end-to-end browser rendering or live-network latency.
+- The final focused suite passed 158 tests; Ruff and Pyright passed. The full offline
+  suite passed 1,572 tests with one deselected before the final cache regression test
+  was added; that additional test passed in the final focused suite.
+- Follow-up responsive check: at 1440, 1024, 900, 768 and 641 CSS pixels, sector
+  and industry breadcrumbs and both controls occupied one row, and stock-list
+  breadcrumbs shared a row with the thumbnail control. At 640 and 390 pixels the
+  controls stacked; no navigation buttons were clipped and the page did not scroll
+  horizontally in these fixture checks. Breadcrumb text may wrap within its column.
+
+The existing guide below is historical; do not run its legacy database setup for this change.
+
 > **2026-10-31 — pre-cutover guide:** Database setup/import examples and old test outcomes
 > below describe implemented legacy behavior. [Feature 010](../010-manifest-csv-catalogs/spec.md)
 > targets file-only catalog/review records and one manifest-backed regional stock CSV/hierarchy
@@ -16,7 +175,7 @@
   represent exchange-listing candidates; S&P/Russell files are overlapping index lists, not
   complete additional exchanges. Do not assume coverage or rights have been approved. Live
   refresh stays disabled until the application's provider passes review.
-- The default local database lives under `.data/`, which is ignored by git. No
+- The current default local database lives under `data/`, where local databases are ignored by git. No
   `STOCK_MEMBERSHIP_CATALOG` environment variable is required.
 
 ## Initialize and populate the database
@@ -158,8 +317,8 @@ Unavailable or incomplete member histories remain retryable. Successful members 
 independently, and Refresh replaces only the matching symbols/date/request cache entries.
 Independently usable price or volume stays visible when its sibling series is insufficient;
 short price histories explicitly disclose an insufficient 50-session SMA in that chart cell.
-The stock tape/detail does not request hidden industry proxies or load financial scores
-without the explicit score-load action.
+The stock tape/detail does not request hidden industry proxies or financial-score cohorts.
+Opening stock detail starts selected-company evidence under 021.
 
 ## Focused automated validation
 
@@ -167,7 +326,6 @@ Run the new feature tests after their implementation tasks are complete:
 
 ```bash
 uv run pytest \
-  tests/unit/domain/test_peer_scores.py \
   tests/unit/domain/test_stock_chart.py \
   tests/unit/ui/test_progressive_tape.py \
   tests/unit/ui/test_sector_chart.py \
@@ -185,13 +343,13 @@ Expected outcomes:
 - Database and import cases prove that a rejected input leaves the last valid database unchanged,
   active members are returned exactly once, multiple listings remain attached to one security,
   and unresolved placeholders make no market-data requests.
-- Domain cases match the 001 block-score formulas, peer-count thresholds, tie rules, missing
-  evidence, and analysis cutoff.
+- Retained technical domain cases cover applicable calculations and insufficient evidence;
+  financial score formulas are superseded by 021.
 - Tape cases prove that only the correct hierarchy stage is visible and all active members are
   accounted for; each has a row-specific price thumbnail with a 50-session average and an
   adjacent volume thumbnail using green/up, red/down, and neutral/unchanged-or-unknown bars.
-- Provider tests prove that stock requests are limited to the selected industry's members and
-  financial loads occur only after explicit intent.
+- Provider tests prove that price requests are limited to the active view and that table
+  rendering does not start a financial cohort load. Selected-stock company evidence follows 021.
 - App cases prove row-specific chart previews, stable stock detail identity, error/insufficiency
   disclosures, and return to the prior valid selection context.
 
@@ -216,32 +374,31 @@ Start the app:
 uv run streamlit run streamlit_app.py
 ```
 
-Using a validated local import and deterministic market-data/fundamental fixtures:
+For the target design, use a validated reviewed catalog and deterministic market/company
+fixtures. The database commands earlier in this pre-cutover guide remain historical.
 
-1. Initialize the SQLite database and import a reviewed US file. Confirm an invalid import is
-   rejected without changing the last valid database contents.
+1. Validate a reviewed catalog candidate. Confirm an invalid candidate cannot replace the last
+   valid release; do not activate or modify user-owned data for this check.
 2. Open Discovery with no sector selected. Confirm the US sector tape is the only tape and that
    each row has adjacent price and volume thumbnails.
 3. Select a sector. Confirm it is replaced by only that sector's industry tape; verify its chart
    thumbnails match each row's own history.
-4. Select an industry. Confirm the stock tape contains every active database member exactly once,
+4. Select an industry. Confirm the stock tape contains every active catalog member exactly once,
    including unresolved placeholders and explicit unavailable states for members without valid
    history.
 5. In all three tapes, verify price thumbnails include the 50-session average when sufficient
    history exists, volume thumbnails are immediately adjacent, and volume bars are green for
    higher closes, red for lower closes, and neutral for unchanged/unknown direction. Verify the
    legend does not imply verified buyer/seller activity.
-6. Confirm the stock rows show ticker/listing, name, latest price, and three peer score cells.
-   Before an explicit load, score cells must not cause financial provider calls. After requesting
-   scores, compare them to the controlled cohort and verify insufficient inputs are not shown as
-   zero.
+6. Confirm the five-column stock tape includes ticker/name, CAP Type and Total Score, with
+   Total Score unavailable and no financial-score acquisition from table rendering.
 7. Open a stock detail view. Confirm its identity, price/volume chart, 50- and 150-session
-   averages or explicit insufficiency, and matching peer scores.
+   averages or explicit insufficiency, and independently loaded company evidence under 021.
 8. Return to Discovery. Confirm the region, sector, and industry selections remain. Change the sector and
-   confirm no stale industry, stock, chart, or score evidence is shown.
-9. Exercise an uninitialized database, stale membership, empty industry, unresolved placeholder,
+   confirm no stale industry, stock, chart, or company evidence is shown.
+9. Exercise missing catalog authority, stale membership, empty industry, unresolved placeholder,
    invalid import, live-source classification conflict, per-stock history failure, and partial
-   financial acquisition. Confirm each failure is visible and independent valid rows remain usable.
+   company-evidence acquisition. Confirm each failure is visible and independent valid rows remain usable.
 10. Confirm live membership refresh stays blocked with an explicit explanation until a source has
     passed coverage, terms, taxonomy, and display-rights review.
 

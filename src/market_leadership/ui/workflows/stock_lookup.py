@@ -15,6 +15,7 @@ from market_data.domain.stock_chart import (
 )
 from market_data.domain.stock_selection import StockIdentitySelection
 from market_leadership.application.load_stock_history import StockHistoryBatch
+from market_leadership.application.ports import PriceRequestContext
 from market_leadership.config import Settings, load_settings
 from market_leadership.ui.cache import load_catalog_snapshot
 from market_leadership.ui.components.company_evidence import render_company_evidence_controls
@@ -166,7 +167,10 @@ def _render_lookup(
             price_context = resolve_price_contexts(
                 settings, snapshot, (listing.provider_symbol,), provider_id="yfinance", as_of=as_of
             )
-            if price_context[0].listing.listing_id != listing.listing_id:
+            if (
+                not isinstance(price_context[0], PriceRequestContext)
+                or price_context[0].listing.listing_id != listing.listing_id
+            ):
                 raise ValueError("Price listing does not match the selected listing")
         except (OSError, RuntimeError, ValueError) as error:
             authority_error = str(error)

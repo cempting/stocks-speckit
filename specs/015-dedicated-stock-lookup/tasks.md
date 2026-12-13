@@ -16,6 +16,10 @@ plan's AppTest validation requirements.
 **Organization**: Tasks are grouped by user story so the lookup relocation can be implemented
 and verified incrementally.
 
+Completed lookup-loading descriptions below are historical. The current detail automatically
+loads chart history and selected-company evidence under 017/021; search and tab rendering
+alone do not. Existing completion markers do not certify that later behavior.
+
 ## Format: `[ID] [P?] [Story] Description`
 
 - **[P]**: Can run in parallel because it changes a different file and has no incomplete

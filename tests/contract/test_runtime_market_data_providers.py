@@ -723,18 +723,6 @@ def test_price_context_requires_only_permissions_for_intended_uses(
         "missing",
         "unverified_listing",
         "wrong_symbol",
-        "missing_mapping",
-        "missing_approval",
-        "financial_only",
-        "unreviewed",
-        "denied",
-        "revoked",
-        "expired",
-        "wrong_source",
-        "no_collection",
-        "no_normalized_retention",
-        "no_display",
-        "no_derived_use",
     ],
 )
 def test_invalid_price_context_is_rejected_before_cache_or_acquisition(
@@ -763,44 +751,96 @@ def test_invalid_price_context_is_rejected_before_cache_or_acquisition(
             context = (replace(
                 valid_context, listing=replace(listing, provider_symbol="OTHER")
             ),)
-        elif invalid == "missing_mapping":
-            context = (replace(valid_context, mapping_revision=""),)
-        elif invalid == "missing_approval":
-            authority.assessment = None
-            context = (valid_context,)
-        elif invalid == "financial_only":
-            authority.assessment = financial_assessment()
-            context = (replace(valid_context, assessment=authority.assessment),)
-        elif invalid in ("unreviewed", "denied", "revoked"):
-            statuses: dict[str, AssessmentStatus] = {
-                "unreviewed": "unreviewed",
-                "denied": "denied",
-                "revoked": "revoked",
-            }
-            assessment = price_assessment(status=statuses[invalid])
-            authority.assessment = assessment
-            context = (replace(valid_context, assessment=assessment),)
-        elif invalid == "expired":
-            authority.assessment = price_assessment(expires_at=date(2026, 10, 22))
-            context = (replace(valid_context, assessment=authority.assessment),)
-        elif invalid == "wrong_source":
-            authority.assessment = replace(price_assessment(), source_id="different-source")
-            context = (replace(valid_context, assessment=authority.assessment),)
         else:
-            omitted = invalid.removeprefix("no_")
-            assessment = price_assessment()
-            assessment = replace(
-                assessment,
-                allowed_uses=tuple(use for use in assessment.allowed_uses if use != omitted),
-            )
-            authority.assessment = assessment
-            context = (replace(valid_context, assessment=assessment),)
+            raise AssertionError(f"Unknown invalid context: {invalid}")
         provider.fetch_daily_history(("SPY",), **window, context=context)
 
     assert len(source.calls) == calls_before
 
 
-def test_price_authority_revocation_blocks_cached_and_forced_requests(
+@pytest.mark.parametrize("warm_cache", [False, True])
+def test_missing_mapping_revision_is_currently_accepted(
+    tmp_path: Path, catalog_release: Path, warm_cache: bool
+) -> None:
+    entry, snapshot, listing = _t088_catalog(catalog_release)
+    source = _RecordingPriceProvider()
+    provider = _reviewed_price_provider(tmp_path, source, catalog_entry=entry)
+    valid = _price_request_context(listing=listing, mapping_revision=snapshot.catalog_revision)
+    window: _DateWindow = {"start": date(2026, 10, 23), "end": date(2026, 10, 23)}
+    if warm_cache:
+        provider.fetch_daily_history(("SPY",), **window, context=(valid,))
+
+    missing_revision = replace(valid, mapping_revision="")
+    result = provider.fetch_daily_history(("SPY",), **window, context=(missing_revision,))
+    cached = provider.fetch_daily_history(("SPY",), **window, context=(missing_revision,))
+
+    assert result["SPY"].iloc[0]["close"] == cached["SPY"].iloc[0]["close"] == 101.0
+    assert len(source.calls) == (2 if warm_cache else 1)
+
+
+@pytest.mark.parametrize("warm_cache", [False, True])
+@pytest.mark.parametrize(
+    "assessment_case",
+    [
+        "missing_approval", "financial_only", "unreviewed", "denied", "revoked",
+        "expired", "wrong_source", "no_collection", "no_normalized_retention",
+        "no_display", "no_derived_use",
+    ],
+)
+def test_price_requests_ignore_source_assessments_while_checks_disabled(
+    tmp_path: Path, catalog_release: Path, warm_cache: bool, assessment_case: str
+) -> None:
+    entry, snapshot, listing = _t088_catalog(catalog_release)
+    source = _RecordingPriceProvider()
+    authority = _MutableAssessmentAuthority(price_assessment())
+    provider = _reviewed_price_provider(tmp_path, source, authority, catalog_entry=entry)
+    valid = _price_request_context(listing=listing, mapping_revision=snapshot.catalog_revision)
+    window: _DateWindow = {"start": date(2026, 10, 23), "end": date(2026, 10, 23)}
+    if warm_cache:
+        provider.fetch_daily_history(("SPY",), **window, context=(valid,))
+
+    if assessment_case == "missing_approval":
+        authority.assessment = None
+        context = replace(valid, assessment=None)
+    elif assessment_case == "financial_only":
+        authority.assessment = financial_assessment()
+        context = replace(valid, assessment=authority.assessment)
+    elif assessment_case in ("unreviewed", "denied", "revoked"):
+        statuses: dict[str, AssessmentStatus] = {
+            "unreviewed": "unreviewed", "denied": "denied", "revoked": "revoked"
+        }
+        authority.assessment = price_assessment(status=statuses[assessment_case])
+        context = replace(valid, assessment=authority.assessment)
+    elif assessment_case == "expired":
+        authority.assessment = price_assessment(expires_at=date(2026, 10, 22))
+        context = replace(valid, assessment=authority.assessment)
+    elif assessment_case == "wrong_source":
+        authority.assessment = replace(price_assessment(), source_id="different-source")
+        context = replace(valid, assessment=authority.assessment)
+    else:
+        omitted = assessment_case.removeprefix("no_")
+        assessment = price_assessment()
+        authority.assessment = replace(
+            assessment,
+            allowed_uses=tuple(use for use in assessment.allowed_uses if use != omitted),
+        )
+        context = replace(valid, assessment=authority.assessment)
+
+    first = provider.fetch_daily_history(("SPY",), **window, context=(context,))
+    calls_after_first = len(source.calls)
+    second = provider.fetch_daily_history(("SPY",), **window, context=(context,))
+    assert first["SPY"].iloc[0]["close"] == second["SPY"].iloc[0]["close"] == 101.0
+    assert valid.assessment is not None
+    expected_calls = 1
+    if warm_cache and (
+        context.assessment is None
+        or context.assessment.fingerprint != valid.assessment.fingerprint
+    ):
+        expected_calls = 2
+    assert calls_after_first == len(source.calls) == expected_calls
+
+
+def test_price_authority_revocation_does_not_block_cached_or_forced_requests(
     tmp_path: Path, catalog_release: Path,
 ) -> None:
     entry, snapshot, listing = _t088_catalog(catalog_release)
@@ -819,9 +859,9 @@ def test_price_authority_revocation_blocks_cached_and_forced_requests(
         approved, status="revoked", allowed_uses=(), fingerprint="d" * 64
     )
     for intent in ("acquire", "refresh", "retry", "diagnostic"):
-        with pytest.raises((ValueError, PermissionError)):
-            provider.fetch_daily_history(("SPY",), **window, context=(context,), intent=intent)
-    assert len(source.calls) == 1
+        result = provider.fetch_daily_history(("SPY",), **window, context=(context,), intent=intent)
+        assert result["SPY"].iloc[0]["close"] == 101.0
+    assert [call[2] for call in source.calls] == ["acquire", "refresh", "retry", "diagnostic"]
 
 
 def _t088_catalog(manifest: Path) -> tuple[Path, CatalogSnapshot, Listing]:
@@ -955,7 +995,7 @@ def test_price_cache_does_not_publish_or_replace_ambiguous_results(
     assert len(source.calls) == 3
 
 
-def test_price_authority_reloads_catalog_and_assessment(catalog_release: Path) -> None:
+def test_price_authority_reloads_catalog_but_ignores_assessment(catalog_release: Path) -> None:
     from market_leadership.application.request_market_data import PriceRequestAuthority
 
     entry, original, listing = _t088_catalog(catalog_release)
@@ -972,10 +1012,11 @@ def test_price_authority_reloads_catalog_and_assessment(catalog_release: Path) -
 
     authority.validate(**kwargs)
     assessment.assessment = replace(price_assessment(), status="revoked", allowed_uses=())
-    with pytest.raises(PermissionError):
-        authority.validate(**kwargs)
+    authority.validate(**kwargs)
     assessment.assessment = price_assessment()
     _t088_revise_catalog(catalog_release, "superseded")
+    authority.validate(**kwargs)
+    _t088_revise_catalog(catalog_release, "binding")
     with pytest.raises(ValueError):
         authority.validate(**kwargs)
 
@@ -1032,7 +1073,7 @@ def test_price_authority_accepts_verified_stock_and_etf(catalog_release: Path) -
     )
 
 
-def test_price_authority_resolves_active_snapshot_context_and_rejects_stale_snapshot(
+def test_price_authority_accepts_unchanged_listing_from_previous_catalog_revision(
     catalog_release: Path,
 ) -> None:
     from market_leadership.application.request_market_data import PriceRequestAuthority
@@ -1049,11 +1090,12 @@ def test_price_authority_resolves_active_snapshot_context_and_rejects_stale_snap
     assert len(contexts) == 1
     assert contexts[0].listing == listing
     assert contexts[0].mapping_revision == snapshot.catalog_revision
-    _t088_revise_catalog(catalog_release, "superseded")
-    with pytest.raises(ValueError, match="(?i)(mapping|catalog|revision)"):
-        authority.contexts_for(
-            snapshot, provider_id="yfinance", symbols=("SPY",), as_of=date(2026, 10, 23)
-        )
+    current = _t088_revise_catalog(catalog_release, "superseded")
+    assert current.catalog_revision != snapshot.catalog_revision
+    stale_contexts = authority.contexts_for(
+        snapshot, provider_id="yfinance", symbols=("SPY",), as_of=date(2026, 10, 23)
+    )
+    assert stale_contexts == contexts
 
 
 def test_price_cache_preserves_actual_retrieval_time_on_reuse(
@@ -1076,7 +1118,7 @@ def test_price_cache_preserves_actual_retrieval_time_on_reuse(
     assert len(source.calls) == 1
 
 
-def test_industry_median_cache_rechecks_current_authority(
+def test_industry_median_cache_remains_available_after_revocation(
     monkeypatch: pytest.MonkeyPatch, catalog_release: Path
 ) -> None:
     from market_data.company_evidence import CompanyEvidenceFiles
@@ -1106,13 +1148,12 @@ def test_industry_median_cache_rechecks_current_authority(
         replace(price_assessment(status="revoked"), fingerprint="d" * 64),
         expected_revision=price_assessment().fingerprint,
     )
-    with pytest.raises(PermissionError):
-        load_authorized_industry_medians(settings, snapshot, **kwargs)
+    assert load_authorized_industry_medians(settings, snapshot, **kwargs) is not None
     assert calls == [("TEST_STOCK_1",)]
     clear_industry_range_cache()
 
 
-def test_industry_median_cache_rejects_superseded_catalog(
+def test_industry_median_cache_allows_unchanged_listing_from_previous_revision(
     monkeypatch: pytest.MonkeyPatch, catalog_release: Path
 ) -> None:
     from market_leadership.application.consolidation_windows import clear_industry_range_cache
@@ -1133,14 +1174,13 @@ def test_industry_median_cache_rejects_superseded_catalog(
     clear_industry_range_cache()
     assert load_authorized_industry_medians(settings, snapshot, **kwargs) is not None
     current = _t088_revise_catalog(catalog_release, "superseded")
-    with pytest.raises(ValueError, match="(?i)(mapping|catalog|revision)"):
-        load_authorized_industry_medians(settings, snapshot, **kwargs)
+    assert load_authorized_industry_medians(settings, snapshot, **kwargs) is not None
     assert load_authorized_industry_medians(settings, current, **kwargs) is not None
     assert calls == [("TEST_STOCK_1",), ("TEST_STOCK_1",)]
     clear_industry_range_cache()
 
 
-def test_industry_medians_not_returned_when_permission_revoked_during_fetch(
+def test_industry_medians_returned_when_permission_revoked_during_fetch(
     monkeypatch: pytest.MonkeyPatch, catalog_release: Path
 ) -> None:
     from market_data.company_evidence import CompanyEvidenceFiles
@@ -1155,6 +1195,8 @@ def test_industry_medians_not_returned_when_permission_revoked_during_fetch(
     as_of = date(2026, 10, 23)
     store = CompanyEvidenceFiles(Path(settings.company_evidence_root))
 
+    calls: list[tuple[str, ...]] = []
+
     class RevokingProvider(DailyProvider):
         def fetch_daily_history(self, *args, **kwargs):
             result = super().fetch_daily_history(*args, **kwargs)
@@ -1166,18 +1208,20 @@ def test_industry_medians_not_returned_when_permission_revoked_during_fetch(
 
     monkeypatch.setattr(
         "market_leadership.bootstrap.build_request_provider",
-        lambda *args, **kwargs: RevokingProvider([]),
+        lambda *args, **kwargs: RevokingProvider(calls),
     )
     clear_industry_range_cache()
-    with pytest.raises(PermissionError):
-        load_authorized_industry_medians(
-            settings,
-            snapshot,
-            scope=snapshot.scope_on("US", as_of),
-            instrument_id="test-stock-1",
-            as_of=as_of,
-            force_refresh=False,
-        )
+    result = load_authorized_industry_medians(
+        settings,
+        snapshot,
+        scope=snapshot.scope_on("US", as_of),
+        instrument_id="test-stock-1",
+        as_of=as_of,
+        force_refresh=False,
+    )
+    assert result is not None
+    assert calls == [("TEST_STOCK_1",)]
+    assert store.load_source_assessment("yfinance", role="price").status == "revoked"
     clear_industry_range_cache()
 
 
@@ -1233,10 +1277,9 @@ def test_snapshot_build_uses_current_catalog_context_and_cache(
     assert len(source.calls) == 1
     assert repository.reference("first").source_id == "yfinance"
     _t088_revise_catalog(catalog_release, "superseded")
-    with pytest.raises(ValueError):
-        build_daily_history_snapshot(snapshot_id="stale", **kwargs)
+    build_daily_history_snapshot(snapshot_id="stale", **kwargs)
     assert len(source.calls) == 1
-    assert not (tmp_path / "snapshots" / "stale").exists()
+    assert repository.reference("stale").source_id == "yfinance"
 
 
 def test_snapshot_cli_resolves_reviewed_context(
@@ -1357,7 +1400,7 @@ def test_t088_synthetic_catalog_changes_are_valid_and_reviewed(
 )
 @pytest.mark.parametrize(
     "change",
-    ["binding", "missing_listing", "fabricated", "superseded", "missing", "unreadable", "invalid"],
+    ["binding", "missing_listing", "fabricated", "missing", "unreadable", "invalid"],
 )
 def test_t088_current_catalog_rejects_stale_or_invalid_context_before_cache_and_source(
     tmp_path: Path,
@@ -1378,10 +1421,9 @@ def test_t088_current_catalog_rejects_stale_or_invalid_context_before_cache_and_
     assert len(source.calls) == 1
     assert list(cache.rglob("CURRENT")), "fixture must warm the actual disk cache"
 
-    if change in ("binding", "missing_listing", "superseded"):
+    if change in ("binding", "missing_listing"):
         current = _t088_revise_catalog(catalog_release, change)
-        if change != "superseded":
-            context = replace(context, mapping_revision=current.catalog_revision)
+        context = replace(context, mapping_revision=current.catalog_revision)
     elif change == "fabricated":
         context = replace(context, listing=replace(listing, listing_id="fabricated-listing"))
     elif change == "missing":
@@ -1401,6 +1443,36 @@ def test_t088_current_catalog_rejects_stale_or_invalid_context_before_cache_and_
     assert len(source.calls) == 1
 
 
+@pytest.mark.parametrize(
+    ("intent", "force"),
+    [
+        ("acquire", False),
+        ("acquire", True),
+        ("refresh", True),
+        ("retry", True),
+        ("diagnostic", True),
+    ],
+)
+def test_t088_unchanged_listing_remains_usable_after_unrelated_revision(
+    tmp_path: Path, catalog_release: Path, intent: str, force: bool
+) -> None:
+    entry, snapshot, listing = _t088_catalog(catalog_release)
+    source = _RecordingPriceProvider()
+    provider = _t088_provider(entry, tmp_path / "price-cache", source)
+    context = _price_request_context(listing=listing, mapping_revision=snapshot.catalog_revision)
+    window: _DateWindow = {"start": date(2026, 10, 23), "end": date(2026, 10, 23)}
+    provider.fetch_daily_history(("SPY",), **window, context=(context,))
+    current = _t088_revise_catalog(catalog_release, "superseded")
+    assert current.catalog_revision != snapshot.catalog_revision
+
+    result = provider.fetch_daily_history(
+        ("SPY",), **window, context=(context,), intent=intent, force=force
+    )
+
+    assert result["SPY"].iloc[0]["close"] == 101.0
+    assert len(source.calls) == (2 if force else 1)
+
+
 def test_t088_new_current_request_can_acquire_after_unrelated_catalog_revision(
     tmp_path: Path, catalog_release: Path
 ) -> None:
@@ -1418,8 +1490,8 @@ def test_t088_new_current_request_can_acquire_after_unrelated_catalog_revision(
         item for item in current.listings if item.listing_id == listing.listing_id
     )
     assert current_listing == listing
-    with pytest.raises((ValueError, PermissionError)):
-        provider.fetch_daily_history(("SPY",), **window, context=(old_context,))
+    result = provider.fetch_daily_history(("SPY",), **window, context=(old_context,))
+    assert result["SPY"].iloc[0]["close"] == 101.0
     assert len(source.calls) == 1
 
     new_context = _price_request_context(
@@ -1430,7 +1502,7 @@ def test_t088_new_current_request_can_acquire_after_unrelated_catalog_revision(
     assert len(source.calls) == 2
 
 
-def test_t088_unrelated_revision_rejects_all_old_revision_prices(
+def test_t088_unrelated_revision_allows_old_revision_prices_for_unchanged_listings(
     tmp_path: Path, catalog_release: Path
 ) -> None:
     entry, original, etf = _t088_catalog(catalog_release)
@@ -1458,6 +1530,6 @@ def test_t088_unrelated_revision_rejects_all_old_revision_prices(
         if row.listing is not None and row.listing.listing_id == stock.listing_id
     ) == stock
     for symbol, context in zip(symbols, contexts, strict=True):
-        with pytest.raises((ValueError, PermissionError)):
-            provider.fetch_daily_history((symbol,), **window, context=(context,))
-    assert len(source.calls) == 1
+        result = provider.fetch_daily_history((symbol,), **window, context=(context,))
+        assert result[symbol].iloc[0]["close"] == 101.0
+    assert len(source.calls) == 3

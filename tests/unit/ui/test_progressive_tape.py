@@ -669,7 +669,7 @@ def test_price_and_volume_chart_columns_are_adjacent_and_keep_direction_states()
     ]
     assert frame["Price chart"].iloc[1] == "Unavailable"
     assert frame["Volume chart"].iloc[1] == "Unavailable"
-    assert "price direction" in frame.attrs["volume_legend"].lower()
+    assert "volume_legend" not in frame.attrs
 
 
 def test_stock_tape_keeps_chart_evidence_without_metadata_columns():
@@ -852,7 +852,9 @@ def test_daily_unavailable_tooltip_retains_status_and_hides_backing_reason(entit
 
 
 @pytest.mark.parametrize("entity_column", ["Sector", "Industry"])
-def test_entity_details_and_scroll_cue_are_accessible_without_selection(entity_column: str) -> None:
+def test_entity_tooltip_and_scroll_cue_preserve_details_without_selection(
+    entity_column: str,
+) -> None:
     def render(entity_column: str) -> None:
         import pandas as pd
         import streamlit as st
@@ -881,10 +883,7 @@ def test_entity_details_and_scroll_cue_are_accessible_without_selection(entity_c
 
     app = AppTest.from_function(render, args=(entity_column,)).run()
     assert not app.exception
-    details = app.get("expander")
-    assert len(details) == 1
-    assert details[0].label == "Full name and evidence: FIRST"
-    text = "\n".join(element.value for element in details[0].text)
+    text = app.button("details_select_missing").help
     assert "Complete unabbreviated entity name " * 10 in text
     assert "Stale: prior evidence" in text
     assert "No close for required session 2026-10-30" in text

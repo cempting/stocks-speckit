@@ -91,8 +91,8 @@ expiry and limits may be null or retain prior reviewed values. Unreviewed polici
 null review timestamp/reference, expiry and limits. Other statuses have no allowed uses.
 Absent/expired policy blocks the corresponding operation.
 Daily cache writes require collection and normalized-retention permission; reads require
-display and still-valid retention. Existing financial/research assessment gates also
-remain in force, independently of this price-data policy.
+display and still-valid retention. Company-evidence acquisition follows 021 and does not
+require company financial/research assessment gates.
 
 ### Wire grammar and canonical fingerprint
 

@@ -168,8 +168,9 @@ roots, not the production defaults.
 Expected:
 
 - First structure load downloads/validates exactly one complete snapshot before use.
-- Required active-view price/representation/benchmark data alone is requested.
-  Financials/research and unrelated stocks remain unloaded.
+- Required active-view price/representation/benchmark data alone is requested; unrelated
+  stocks and company cohorts remain unloaded. Opening a selected stock detail starts company
+  evidence under 021 when acquisition is allowed.
 - Cache directories are created without an import command or fixture production mode.
 - News sources show correct metadata/review state; zero article fetches occur.
 - Genuine indexes remain separate identities; missing official volume is unavailable.
@@ -227,13 +228,14 @@ Expected:
 - Replica + transient failure/rejected update -> explicitly marked read-only browsing;
   last successful check is not advanced by a failed request.
 - Authentication denial blocks dependent views instead of bypassing service access.
-- Offline mode makes zero provider calls, including from cached financial/research,
-  direct snapshot CLI and history-loading paths; refresh cannot bypass the gate.
-- Known expiry/revocation applies before in-memory hits can display restricted data.
+- Offline mode makes zero provider calls, including company evidence, direct snapshot CLI
+  and history-loading paths; refresh cannot bypass the gate.
+- Known applicable price/news expiry or revocation applies before in-memory hits display
+  restricted data. Company evidence follows 021 without a company-source permission gate.
 - Recovery validates complete current bytes before leaving read-only mode.
 - Old structure after rollback cannot restore known revoked/shortened rights. Guard
   state survives process restart, and corrupt/missing required state blocks rather
-  than resetting approval. Cached financial/research routes obey the same constraint.
+  than resetting approval. Offline restrictions also apply to company-evidence acquisition.
 
 ### Exact policy grammar and rollback cases
 

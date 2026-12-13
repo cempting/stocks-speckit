@@ -2,6 +2,129 @@
 
 **Reconciled**: 2026-11-06 | **Spec**: [spec.md](spec.md)
 
+## 2026-12-13 Discovery Stock Pagination Plan
+
+**Working branch**: `21-reboot-stock-data`; this is an amendment to feature 004.
+
+### Summary and technical context
+
+Paginate the Discovery industry member-stock tape with `20`, `50`, `100`, `All`
+(default `20`). Slice the existing deduplicated stable member order before member-chart
+loading and row rendering. A size change keeps the first visible item in view. Find a
+stock and all other lists are unchanged. See [research](research.md#2026-12-13-stock-pagination-decisions),
+[data model](data-model.md#2026-12-13-stock-pagination-view-model),
+[UI contract](contracts/progressive-discovery.md#stock-list-pagination-planned),
+and [validation](quickstart.md#2026-12-13-stock-pagination-validation-planned).
+
+| Context | Decision |
+|---|---|
+| Language / dependencies | Python 3.12 and existing Streamlit/pandas; no new dependencies. |
+| State / storage | Two namespaced session-local pagination values plus context/size reconciliation; no persistent schema or migration. |
+| Platform | Existing native-tab Streamlit UI; desktop and phone browsers. |
+| Integration | `discovery_page._render_member_tape`, `load_member_history`, `_load_verified_window`, `render_selectable_stock_tape`, and existing detail and catalog membership paths. |
+| Testing | Controlled membership/provider AppTests and unit tests, stock-detail/cache regression tests, CI Ruff/Pyright/offline suite, and browser validation. |
+| Performance | At most the visible eligible stock symbols enter list chart acquisition; existing per-symbol cache is reused. `All` is deliberately unbounded and can be slower. No new latency guarantee is assumed for an arbitrary `All` cohort. |
+| Scope | Discovery stock list and its direct detail handoff only; no lookup, sector/industry tape, new provider, source-permission, calculation, or stored-data change. |
+
+### Constitution check
+
+| Gate | Before research | After design |
+|---|---|---|
+| Simple, lean, YAGNI | PASS: reuse native widgets and membership order. | PASS: no pagination framework, persistent schema, or lookup changes. |
+| Separation and stable identities | PASS subject to detail/row-index design. | PASS: pagination is a presentation projection; the full catalog remains identity authority and selection is by instrument ID. |
+| Data and request safeguards | PASS subject to acquisition analysis. | PASS: list chart requests are page-scoped, existing cache/failure handling remains, and permissions are unchanged. |
+| Responsive and accessible UI | PASS subject to browser checks. | PASS by design: keyboard/touch controls, boundaries and 1440/390 browser verification are specified; implementation is not yet verified. |
+| Testing and migration | PASS subject to tests. | PASS: test-first fixtures cover page transitions, errors, identities and request sets; no persisted-data migration. |
+
+Existing code currently invokes `_load_contained_score` for a full cohort, while feature 021
+requires Total Score to be unavailable and forbids old cohort scoring. This pre-existing
+cross-feature discrepancy is **not resolved by pagination**: do not infer that page-limited
+chart loading limits other existing evidence requests, redefine scores, or claim 021
+compliance. Follow 021 where applicable and track any remaining discrepancy separately.
+No new constitutional exception is introduced by this design.
+
+### Implementation boundaries
+
+1. Reconcile scoped page state before widget construction, slice `membership_result.members`
+   in its existing stable order, and use that page for stock loading placeholders, list
+   chart symbol acquisition, verified-window calls, row construction and tape rendering.
+   Resolve the selected stock against the **full** membership first; detail loading must
+   target that stock without loading every other page row.
+2. Resolve a clicked row through its page's stable instrument ID, not through the full
+   membership's same numeric offset. Keep unresolved members visible and never request
+   their prices. Retain the full cohort for any existing comparison identity semantics;
+   never treat one page as a peer cohort or change score calculations as a pagination side effect.
+3. Use page-size change callbacks/state to preserve the old first-row offset, clamp after
+   dataset changes, and retain the page through detail return. Scope resets to
+   region/classification/industry/date, not every ordinary rerun. Keep cache keys tied to
+   existing source/symbol/date/context, not page number; explicit refresh affects the
+   visible stock page rather than unseen stock charts.
+4. Add failing regressions first in the existing stock-explorer, discovery and stock-detail
+   tests, with controlled multi-page memberships and recorded provider calls. Exercise
+   the unchanged lookup workflow and actual browser checks per quickstart.
+
+`tasks.md` is not generated or modified by this planning phase.
+
+## 2026-12-13 Discovery Navigation Layout Plan
+
+**Working branch**: `21-reboot-stock-data`; this amendment extends the existing 004
+feature rather than replacing its historical plan or the separate 021 company-evidence plan.
+
+### Summary and technical context
+
+Present the selected Discovery path as slash-separated breadcrumbs and place the existing
+list controls alongside it on wide screens. Remove redundant list headings and move the
+shared entity-list source caption below its list. Preserve navigation, state, data loading,
+error reporting and stock-detail behavior. [Research](research.md#2026-12-13-discovery-layout-decisions),
+the [view model](data-model.md#2026-12-13-discovery-navigation-view-model), and the
+[UI contract](contracts/progressive-discovery.md) specify the design.
+
+| Context | Decision |
+|---|---|
+| Language / dependencies | Python 3.12; existing Streamlit, pandas and app packages; no new dependencies. |
+| Storage | Existing namespaced session-state selection and control keys; no schema or persistent-storage change. |
+| Testing | Controlled pytest AppTest fixtures, relevant navigation/stock-detail tests, Ruff, Pyright, and real browser checks. |
+| Platform | Existing Streamlit app in desktop and phone browsers, including 1440px and 390px. |
+| Performance | Preserve existing cached-interaction p95 of at most 2 seconds for up to 100 displayed entities; no provider requests beyond existing active-view behavior. |
+| Scope | Discovery sector, industry and member-stock lists and their breadcrumb navigation; preserve selected-stock detail control visibility. No new tabs, control choices, price calculations or permissions. |
+| Responsive constraints | A single horizontal row at 1440px with controlled typical labels; wrap or stack as necessary at narrower widths without page-level scrolling or inaccessible content. |
+
+### Constitution check
+
+| Gate | Before research | After design |
+|---|---|---|
+| Simplicity, lean delivery and YAGNI | PASS: reuse the existing UI and controls. | PASS: one layout change, no new data model, configuration or dependency. |
+| Separation of concerns and coupling | PASS: presentation remains in Discovery. | PASS: existing selection callbacks and data/provider boundaries remain authoritative. |
+| Data, state and request safeguards | PASS: no new data or request behavior. | PASS: preserve session-local keys, selection invalidation, cache reuse, source disclosures and current permission behavior. |
+| Responsive and accessible UI | PASS subject to responsive design and testing. | PASS: desktop single-row and phone wrapping, keyboard/touch access, and real-browser checks are specified; implementation remains unverified. |
+| Migration and verification | PASS: no stored-data or interface migration. | PASS: update affected specs/contracts, add failing deterministic regressions first, then run focused checks and browser acceptance. |
+
+No constitutional exception is required. This is a design assessment, not a claim that the
+layout has been implemented or verified.
+
+### Implementation boundaries
+
+1. In `src/market_leadership/ui/workflows/discovery_page.py`, render the active path and
+   the applicable existing controls as one responsive visual group. Preserve stable widget
+   keys, callbacks, control options and empty-selection defaults. Render controls once per
+   rerun, not separate desktop/mobile widgets. Keep the existing behavior for empty or
+   unavailable hierarchy states; do not make a new loading request just to render navigation.
+2. Keep the source/date caption's existing content and conditional visibility; render it
+   after the sector or industry tape, including an explicit unavailable observation when
+   applicable. Keep stale-data warnings and actionable acquisition errors immediately visible.
+   Do not add a shared caption to stock detail or change per-row evidence.
+3. Update affected AppTest assertions in `tests/app/test_sector_stock_explorer.py`,
+   `tests/app/test_market_selection.py`, `tests/app/test_discovery.py`, and
+   `tests/app/test_stock_detail.py`; cover each stage, empty results, ancestor navigation,
+   selected controls, source ordering, errors, request reuse and long labels. Preserve
+   existing chart, daily-return and feature 017 assertions.
+4. Validate per [quickstart](quickstart.md#2026-12-13-discovery-layout-validation), including
+   real browser observations at 1440px and 390px and the 640/641px boundary. Do not mark
+   responsive acceptance complete based on AppTest alone. The 016 heading-placement rules
+   are superseded only for this layout; its remaining table and data requirements still apply.
+
+`tasks.md` remains a historical ledger and is not generated or modified by this planning phase.
+
 ## Scope and Current Authority
 
 [016](../016-add-daily-performance/spec.md) owns the six-return/nine-field entity interface,
@@ -15,7 +138,9 @@ momentum and the accepted chart/control baseline, incorporating former 003.
 Keep the four existing root tabs in their current order, with independent widget
 state. Discovery must not render the dedicated lookup workflow.
 012 retains exact identity/listing and membership safeguards. On 013 adoption,
-all four workflows consume one pinned validated service context and permission gate.
+all four workflows consume one pinned validated service context. Current price-source permission
+checks remain disabled for review as described in the [README](../../README.md); this layout
+does not alter authorization behavior. Company evidence follows 021.
 
 Catalog authority is the validated manifest-backed regional release under 010,
 with 012's explicit reviewed version boundary for overlapping memberships/deeper
@@ -30,7 +155,7 @@ the [ledger](../task-history.md).
 
 ## Implemented Sector Performance Preservation Baseline
 
-This is a preservation plan, not a UI rebuild or redesign.
+This preservation plan is amended by the approved 2026-12-13 navigation layout above.
 [Spec](spec.md) FR-025-FR-032 / SC-012-SC-015,
 [progressive UI contract](contracts/progressive-discovery.md) and the supporting
 [live UI contract](../003-industry-momentum-table/contracts/live-discovery-ui.md)
@@ -46,9 +171,9 @@ Keep the internal evidence fields, all other preservation invariants and selecti
 
 ### Implementation invariants
 
-- `discovery_page.render_discovery` uses `st.columns((2, 2, 2))` for heading,
-  Thumbnail period and Performance basis, left to right. Preserve active-stage
-  titles, selectors, coverage, provenance, refresh and insufficiency messages.
+- `discovery_page.render_discovery` uses the responsive breadcrumb/control group specified
+  above instead of a separate list heading. Preserve selectors, coverage, provenance,
+  refresh and insufficiency messages.
 - Segmented-control keys remain
   `market_leadership.progressive_discovery.thumbnail_period` and
   `market_leadership.progressive_discovery.performance_basis`.
@@ -61,7 +186,7 @@ Keep the internal evidence fields, all other preservation invariants and selecti
   tapes; selected-stock detail retains its full history.
 - Keep one progressive tape at a time, stable catalog-node name-button callbacks,
   breadcrumbs and existing descendant invalidation before widget rendering.
-  Preserve date, control choices and valid loaded peer context on return.
+  Preserve date, control choices and valid loaded chart context on return.
 - Keep Streamlit chart rows and styled return cells, not a plain dataframe.
   Preserve desktop column weights. Price/SMA and volume remain separate charts,
   nominal width 135 and height 84, stretched to cells; narrow stacking/scrolling follows 016.
@@ -91,9 +216,9 @@ Keep the internal evidence fields, all other preservation invariants and selecti
   in the active release, not automatic largest-stock, fixed ETF or parent proxies.
   Preserve the reviewed sector mapping basis without fabricating absent coverage.
   ETF representations do not create stock industry memberships.
-- History, scores and issuer evidence remain explicitly loaded/refreshed.
-  Selection, tab rendering and ordinary reruns must not cause hidden acquisition.
-  Errors, incomplete data and unauthorized source context remain visible.
+- Price history and refresh follow their existing selected-source and active-view boundaries.
+  Opening stock detail automatically starts selected-company evidence under 021; rendering a
+  table does not load a financial cohort. Errors and incomplete data remain visible.
 
 ### Preservation evidence
 
@@ -119,8 +244,9 @@ For accepted future changes: add failing identity/catalog/chart/state tests, cha
 the smallest owned boundary, integrate the current workflows, then run focused
 regressions and existing Ruff/strict Pyright gates. Preserve cached interaction
 p95 <=2 seconds for up to 100 displayed entities in controlled runs; remote source
-latency is not guaranteed. Source/display rights, complete eligible peer cohorts,
-001 formulas and 012 context gates remain prerequisites, not inferred permissions.
+latency is not guaranteed. Price source/display rights, 001 technical criteria and 012
+identity/membership safeguards remain prerequisites; company evidence and pre-publication
+rights review follow 021.
 
 ## Constitution and Complexity
 

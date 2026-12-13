@@ -1,5 +1,48 @@
 # Data Model: Sector-to-Stock Explorer
 
+## 2026-12-13 Stock pagination view model
+
+No persisted records or catalog format change. A session-local projection contains:
+
+| Field | Invariant |
+|---|---|
+| `pagination_context` | Active region/classification, industry node and requested date; a change resets page to 1. |
+| `page_size` | One of `20`, `50`, `100`, `All`; initial value `20`, retained across contexts during the session. |
+| `page` | One-based positive integer; clamped to the last valid page after membership changes. |
+| `members` | Complete deduplicated `StockRow` tuple in existing stable instrument-ID order; authority for selection and total count. |
+| `visible_members` | Contiguous slice of `members`; only its eligible symbols are requested for list chart history. |
+| `page_count`, `range` | Derived from total and size; `All` gives one page for nonempty membership, while an empty membership has no page/range. |
+| `selected_stock` | Stable instrument ID checked against all `members`, not the visible slice's ordinal; detail return retains a valid page. |
+
+For numeric size `s`, nonempty total `n`, and one-based page `p`, the slice is
+`members[(p-1)*s : min(p*s, n)]` and the page count is `ceil(n/s)`. For a page-size
+change, derive the old first offset `(p-1)*s` (zero for `All`); use
+`floor(offset/new_size)+1` for numeric sizes or page 1 for `All`, then clamp. For example,
+page 3 at 20 starts at index 40, so changing to 50 selects page 1 (indices 0–49).
+Changing membership keeps the prior numeric page where valid and otherwise clamps; no
+claim is made that an old offset still identifies the same member in a changed catalog.
+Selection is independently revalidated against full membership.
+
+## 2026-12-13 Discovery navigation view model
+
+This amendment adds no persistent entity, schema, cache key, or migration. The following
+is a transient projection of existing session state and the active catalog:
+
+| Field | Source and invariant |
+|---|---|
+| `region` | Current region ID and displayed region label; always present for an active path. |
+| `sector` | Optional selected stable sector ID and current catalog label; requires region. |
+| `industry` | Optional selected stable node ID and full path label; requires sector. |
+| `stock` | Optional selected instrument ID and display label; requires industry. |
+| `thumbnail_period` | Existing namespaced control, available on lists where currently rendered; default `3m`. |
+| `performance_basis` | Existing namespaced control, rendered on sector/industry lists only; preserved across the stock list, default `Absolute`. |
+| `source_disclosure` | Existing source, requested date, observed date or unavailable state, and adjusted-bars text; displayed after the applicable entity list. |
+
+Only selected path levels are displayed, ordered region, sector, industry, stock. Each
+ancestor action clears invalid descendants only; the current level is not a navigation
+action. Stock detail retains its existing hidden list controls. Re-rendering or viewport
+changes must not change these identities, choices or request parameters.
+
 > **2026-10-31 alignment — migration reference:** The SQL records and `database_revision`
 > below document pre-cutover storage, not current target authority.
 > [Feature 010](../010-manifest-csv-catalogs/spec.md) requires one regional stock CSV with exact
@@ -131,7 +174,7 @@ same stock's detail view. A placeholder remains in the stock tape with an unreso
 
 `StockTapeRow`: `instrument_id`, `industry_id?`, `listing_ids`, `ticker_display`, `name`, `price?`,
 `price_date?`, `price_source`, `price_chart_series`, `volume_chart_series`, `chart_state`,
-`quality_score?`, `growth_score?`, `cash_flow_score?`, `score_state`, `resolution_state`.
+`total_score_state` (unavailable under 021), `resolution_state`.
 
 Rows are generated from the selected region/classification and include all active members,
 including placeholders or securities with missing evidence. Every chart is bound to the row's
@@ -142,7 +185,7 @@ unchanged close, or an unavailable comparison is neutral. These directions do no
 individual buy/sell activity. Both thumbnails cover the same sessions, appear in adjacent table
 columns, and display unavailable states instead of fabricated values.
 
-## Market Evidence and Scores
+## Market Evidence
 
 ### PriceHistory
 
@@ -173,15 +216,10 @@ Moving averages use completed-session simple means over exactly 50 and 150 obser
 Insufficient history is represented per series, not as zero. Price, volume, and moving averages
 come from the same security history.
 
-### PeerBlockScore
+### Retired Financial Scores
 
-Fields: `instrument_id`, `block` (`Quality | Growth | Cash Flow`), `value?`, `state`,
-`valid_peer_count`, `analysis_cutoff`, `metric_evidence`, `source_evidence`, `reason_codes`.
-
-The existing 001 contract owns formulas, exact ranking, tie handling, cohort selection, and
-minimum peer count. Both metrics in a block are required. The peer cohort is the complete
-eligible industry membership before technical filters, display selection, paging, or sorting.
-Evidence unavailable at the requested cutoff is insufficient. No overall score is defined.
+The former financial peer-score model is superseded by
+[021](../021-company-evidence-reset/data-model.md).
 
 ## Indexes and Query Rules
 

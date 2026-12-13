@@ -97,6 +97,45 @@ def detail_release(manifest: Path) -> Path:
     return manifest
 
 
+def pagination_release(manifest: Path, count: int) -> Path:
+    if count < 0:
+        raise ValueError("Pagination fixture count must not be negative")
+
+    def stocks(rows: list[dict[str, str]]) -> None:
+        verified = next(row for row in rows if row["ListingResolutionState"] == "verified")
+        placeholder = dict(verified)
+        placeholder["ResolutionState"] = "placeholder"
+        for field in (
+            "ListingId", "Ticker", "ProviderSymbol", "Exchange", "Currency", "IsPrimary",
+            "ListingResolutionState", "ListingEffectiveFrom", "ListingEffectiveTo",
+            "ListingSourceId", "ListingApprovalReference",
+        ):
+            placeholder[field] = ""
+        rows.clear()
+        for index in range(count):
+            unresolved = index == count - 1
+            row = dict(placeholder if unresolved else verified)
+            suffix = f"{index:03d}"
+            row.update(
+                RowId=f"page-row-{suffix}",
+                MembershipId=f"page-membership-{suffix}",
+                InstrumentId=f"page-stock-{suffix}",
+                Name=f"Page stock {suffix}",
+                IndustryId="test-cloud",
+                SubIndustryId="",
+            )
+            if not unresolved:
+                row.update(
+                    ListingId=f"page-listing-{suffix}",
+                    Ticker=f"PAGE{suffix}",
+                    ProviderSymbol=f"PAGE{suffix}",
+                )
+            rows.append(row)
+
+    edit_csv(manifest, "stocks", stocks)
+    return manifest
+
+
 def bound_classification(manifest: Path, end: str) -> None:
     for role in ("hierarchy", "sector_etfs", "industry_etfs", "sub_industry_etfs"):
         edit_csv(manifest, role, lambda rows: [row.update(EffectiveTo=end) for row in rows])
@@ -151,6 +190,7 @@ def configure_ui(monkeypatch: pytest.MonkeyPatch, manifest: Path) -> list[tuple[
     monkeypatch.setenv("MARKET_CATALOG_MANIFEST_PATH", str(publish_entry(manifest)))
     monkeypatch.setenv("MARKET_UNIVERSE_DATABASE_PATH", str(manifest.parent / "unused.sqlite"))
     monkeypatch.setenv("MARKET_DATA_SOURCE_CACHE_PATH", str(manifest.parent / "price-cache"))
+    monkeypatch.setenv("INDUSTRY_ETF_OVERRIDES_PATH", str(manifest.parent / "etf-overrides.json"))
     evidence_root = manifest.parent / "synthetic-company-evidence"
     monkeypatch.setenv("COMPANY_EVIDENCE_ROOT", str(evidence_root))
     store = CompanyEvidenceFiles(evidence_root)
@@ -168,3 +208,27 @@ def configure_ui(monkeypatch: pytest.MonkeyPatch, manifest: Path) -> list[tuple[
     )
     monkeypatch.setattr("yfinance.Ticker", reject_live_ticker)
     return calls
+
+
+def configure_pagination_ui(
+    monkeypatch: pytest.MonkeyPatch, manifest: Path, count: int
+) -> tuple[list[tuple[str, ...]], list[str]]:
+    from market_leadership.application.load_stock_history import StockHistoryBatch
+    from market_leadership.application.score_industry import IndustryScoreResult
+
+    calls = configure_ui(monkeypatch, pagination_release(manifest, count))
+    verified_calls: list[str] = []
+
+    def verified_history(_provider, *, symbol, as_of, **_kwargs):
+        verified_calls.append(symbol)
+        return StockHistoryBatch("yfinance", as_of, ())
+
+    monkeypatch.setattr(
+        "market_leadership.application.load_stock_history.load_verified_listing_history",
+        verified_history,
+    )
+    monkeypatch.setattr(
+        "market_leadership.application.score_industry.score_contained_list",
+        lambda _snapshot, **kwargs: IndustryScoreResult(kwargs["as_of"], (), ()),
+    )
+    return calls, verified_calls

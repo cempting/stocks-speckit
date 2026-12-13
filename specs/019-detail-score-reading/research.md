@@ -1,167 +1,30 @@
-# Research: Detail Company Score Reading
+# Research: Stock Detail and Price Acquisition
 
 **Date**: 2026-11-18
 
 **Spec**: [spec.md](spec.md)
 
-**Planning input**: `017`. Research confirms which feature 017 behavior stays and which detail
-presentation this feature replaces.
+**Planning input**: `017`. Retain the detail chart and the independent screening detector:
+stop passing consolidation overlays to the detail chart without removing screening's
+`industry-range-windows-v1` rule or its evidence states.
 
-## Decision: Amend the existing detail surface
-
-**Decision**: Implement the reading inside the current stock-detail component and replace the
-detail-only pillar scorer. Do not add a page, tab, provider, or store.
-
-**Rationale**: Feature 017 already opens the detail from Discovery and Find a stock, loads chart
-history and company evidence, and renders both cards beside the price chart. The requested change
-is a replacement of that presentation, not a new workflow. `score_fundamental_pillars` is called
-only by `stock_detail.py`.
-
-**Alternatives considered**:
-
-- A new company-score module beside the pillar scorer. Rejected because the old card has no other
-  production caller and a second scorer would leave a dead 1–10 path.
-- A separate stock-analysis page modeled on the saved reference site. Rejected because the spec
-  keeps User Story 1's chart on the existing detail and does not request the reference site's
-  navigation, branding, or trial flow.
-
-## Decision: Keep feature 017 list scoring and screening detection
-
-**Decision**: Do not change `score_industry.py`, the Discovery row Total Score, or
-`industry-range-windows-v1`. Stop passing consolidation overlays from the detail chart only.
-
-**Rationale**: The planning input and spec explicitly keep the Discovery list score and User Story
-1. User Story 2's detail-chart annotation is the only consolidation behavior removed. Screening
-still needs the detector. The chart primitive is called with an interval only from stock detail,
-so detail can pass nothing without deleting screening code.
-
-**Alternatives considered**:
-
-- Remove the chart overlay primitive. Rejected as unrelated cleanup. Detail simply must not supply
-  an interval.
-- Show the list Total Score somewhere on the detail. Rejected. The spec removes the peer card from
-  detail and keeps that score on the list.
-
-## Decision: Stop the Find a stock peer-score request
-
-**Decision**: `stock_lookup.py` must stop calling `score_selected_stock` when its only consumer is
-the removed detail card. Discovery still calculates one list cohort.
-
-**Rationale**: The lookup path builds no list and, after this feature, shows no peer card. Keeping
-the request would spend a cohort calculation on a result the user must not see and might confuse
-with the company score.
-
-**Alternatives considered**:
-
-- Keep calculating the peer score but hide it. Rejected because it wastes work and leaves a
-  session result that could be mistaken for the company score.
-- Remove `score_selected_stock`. Rejected because Discovery and other peer-score callers still own
-  that function.
-
-## Superseded decision: Score only facts already loaded
-
-The 2026-11-23 amendment supersedes this section's no-acquisition restriction. It remains here
-as the rationale for the original completed slice, not as the current implementation plan.
-
-**Decision**: The domain function accepts prepared facts. The detail mapper passes facts already
-present on the company-evidence bundle. Insider ownership and interest cover are accepted when a
-test or future bundle supplies them, but this feature does not acquire them. EPS consistency for
-this reading is calculated from loaded diluted-EPS observations.
-
-**Rationale**: The repository has no insider-ownership or interest-cover fact. Feature 002's
-`eps_consistency` counts positive EPS values across eight consecutive quarters. The spec requires
-the share of comparable quarters with positive year-over-year diluted-EPS growth, and it allows
-four to eight quarters. Reusing the feature 002 metric would score the wrong fact and would change
-an owned peer metric if edited in place.
-
-**Alternatives considered**:
-
-- Add an insider or interest-cover fetch. Rejected by the spec and by YAGNI.
-- Reuse feature 002 EPS consistency unchanged. Rejected because it answers a different question and
-  cannot represent a four-to-seven-quarter span.
-
-## Decision: Exclude gaps; do not zero-fill them
-
-**Decision**: A missing component is omitted. Available components share the pillar's nominal
-budget. A pillar with no usable component is not counted and is omitted from the denominator. A
-price-to-earnings multiple is not meaningful when earnings are missing or non-positive. Dividends
-are not counted for an explicit non-payer or when neither eligible dividend yield nor payout is
-positive. A zero yield alongside a positive eligible payout is scored with that payout.
-
-**Rationale**: Feature 017 and the constitution already forbid treating missing evidence as zero.
-The saved reference counted an unavailable valuation budget as zero; the spec deliberately rejects
-that. The non-payer edge case rejects counting a dividend pillar without a positive eligible
-dividend fact, but a zero yield is not missing when another eligible dividend fact is positive.
-
-**Alternatives considered**:
-
-- Copy the reference example and score missing valuation as 0 of 10. Rejected by the spec.
-- Count a dividend pillar based only on a zero yield. Rejected by the non-payer edge case.
-
-## Decision: One cash-flow sign component
-
-**Decision**: Cash flow has two scored components: free-cash-flow margin, and one sign component.
-The sign uses free cash flow when present and otherwise operating cash flow.
-
-**Rationale**: The current pillar card scores free-cash-flow sign and operating-cash-flow sign as
-two components. The spec defines one sign component. Scoring both would let the sign dominate the
-10-point budget.
-
-**Alternatives considered**:
-
-- Keep both signs. Rejected because it changes the specified component set and double-counts one
-  idea.
-- Drop the sign and score only free-cash-flow margin. Rejected because the spec includes the sign.
-
-## Decision: Half-up rounding without a new numeric library
-
-**Decision**: Implement half-up rounding for non-negative values in the domain function. Displayed
-pillar points and the "{earned} of {counted}" numerator use that rounding. The 0–100 score uses
-the exact earned sum, then half-up rounding. Labels use exact shares before display rounding.
-
-**Rationale**: Python's built-in `round` uses banker's rounding, so `0.5` can become `0` and
-`1.5` can become `2`. The spec requires `.5` to round away from zero. A two-line helper avoids a
-new dependency.
-
-**Alternatives considered**:
-
-- `decimal.Decimal` quantization. Acceptable, but a local helper is enough for non-negative
-  display values and does not add a second numeric policy.
-- Built-in `round`. Rejected because it does not match the specified half-up rule.
-
-## Superseded decision: History from the loaded quarter bundle
-
-The amendment permits bounded active-view requests. The following no-second-request constraint
-is historical; the no-look-ahead and five-point limits remain in force.
-
-**Decision**: Recompute the same function at each loaded fiscal quarter, using only facts known
-for that quarter. Show at most five scoreable quarters. Do not request an older bundle. A
-valuation snapshot counts only when its observation date is on or before that quarter's end
-and its availability by that cutoff is established.
-Today's price must not fill a past quarter.
-
-**Rationale**: The detail already loads the latest eight quarters. Five history points fit inside
-that bundle. A second financial request would violate the no-new-request constraint and could mix
-current valuation into old scores.
-
-**Alternatives considered**:
-
-- Prefetch five years of statements for a longer chart. Rejected. The spec caps history at five
-  quarters and does not authorize a new fetch.
-- Draw the score history on the price chart. Rejected by the spec.
+[021](../021-company-evidence-reset/spec.md) supersedes company scoring, financial-score
+history, broad financial display and company-specific permission gates. Its selected-stock
+evidence loads automatically and the Discovery Total Score remains unavailable. The
+[historical research](https://github.com/cempting/stocks-speckit/blob/f535385a1cfa28aa19937600f187a5e721aac161/specs/019-detail-score-reading/research.md)
+preserves former score decisions and their rationale. Price, catalog, retry and quarantine
+decisions below remain applicable as amended.
 
 ## Amendment: Active-view retrieval and bounded reuse
 
-**Decision**: Extend existing stock and ETF price paths and stock evidence from the selected
-yfinance source. Reuse an existing response before requesting additional active-view evidence.
-Keep the company score pure and keep the peer list score unchanged. No ETF metadata acquisition,
-multi-provider fallback, or insider-transaction ledger is introduced.
+**Decision**: Extend existing stock and ETF price paths using the selected source. Reuse an
+eligible response before requesting additional active-view evidence. Company evidence follows
+021. No ETF metadata acquisition, multi-provider fallback, or insider-transaction ledger is
+introduced.
 
 **Rationale**: The user selected broader coverage, fewer repeated requests and partial-result
-visibility. The existing price adapter uses `yf.download`; the financial adapter reads one
-`Ticker`'s info and quarterly statements. The `ROWS` mapping lacks current assets and interest
-expense, while the evidence pipeline supports only a subset of score components. Map and derive
-facts through the identity-gated evidence path rather than relying on fixture-only fact maps.
+visibility. The existing price adapter uses `yf.download`; retain independently verified
+listing and issuer identity rather than relying on fixture-only mappings.
 
 **Alternatives considered**: Pooling other sources (constitution prohibits silent mixing); bulk
 fetching all catalog instruments (not limited to the active view); trusting `Tickers.get_info`
@@ -169,17 +32,16 @@ fetching all catalog instruments (not limited to the active view); trusting `Tic
 
 ## Amendment: Evidence time and partial failure
 
-**Decision**: Separate fetched time, provider-observed time, financial period and known-available
-time. A fetch timestamp or the latest chart close is not proof of an `.info` multiple's market
-date or of historical public availability. Exclude historical inputs lacking such proof; show
-current-source limitations. Missing interest, ownership, periods or rates remain missing.
+**Decision**: Separate actual retrieval time from source observation and availability dates.
+Do not infer historical availability from a fetch timestamp or a chart close. Company-evidence
+periods, provenance and limitations follow 021.
 
 The installed `yfinance` 0.2.66 `multi.py` records and logs individual download failures and
 may return an empty per-symbol frame instead of raising. Explicitly classify that outcome as
 ambiguous rather than fabricating a rate-limit diagnosis. Preserve independently successful
 symbols and retry only according to a bounded policy.
 
-**Alternatives considered**: Backdating current multiples to a chart close (unjustified);
+**Alternatives considered**: Backdating observations to a chart close (unjustified);
 zero-filling missing values; relying on yfinance's mutable private error globals.
 
 ## Amendment: Measured request reduction and retained successes
@@ -189,11 +51,12 @@ using identical inputs; require fewer provider invocations and zero new calls on
 fresh rerun. Record elapsed timing as diagnostic evidence, not as a guaranteed speedup. Test
 single and multi-symbol results, including mixed success and ambiguous empties.
 
-Use the existing one-hour fresh lifetime as the starting policy. Following a failed refresh,
-display a prior successful exact-request result only if it remains permitted and was retrieved
+Use the existing one-hour fresh lifetime as the starting price policy. Following a failed price refresh,
+display a prior successful exact-request price only if it remains permitted and was retrieved
 within 24 hours; expose the original retrieval time and failure alongside a stale label. Retain
 successful data separately from failure state; do not cache failures as successes, clear
-unrelated requests, or silently use stale evidence in a fresh calculation.
+unrelated requests, or silently use stale prices in a fresh calculation. Company-evidence
+freshness and outcomes follow 021.
 
 **Alternatives considered**: A blanket delay and 50–100 ticker batch size from the reference
 note (unverified upstream thresholds); caching a failure-shaped empty response; indefinite
@@ -330,9 +193,9 @@ conservative rule may increase acquisition after unrelated catalog changes. Hist
 measurements remain unchanged.
 
 **Alternatives considered**: Heuristic conversion of every single-character suffix (identity
-risk); changing score eligibility or acquisition to fill missing CAP (outside the requested
-presentation); accepting a superseded reviewed snapshot (would require a separate validity and
-revocation rule).
+risk); accepting a superseded reviewed snapshot (would require a separate validity and
+revocation rule). The CAP acquisition path after score retirement is unresolved; FR-026
+currently prohibits an additional fetch.
 
 ## Stock-list amendment: Reviewed local quarantine and operator access
 
@@ -370,17 +233,3 @@ a new dependency or a second data provider.
 global skip by ticker (cross-listing/window contamination); a shared JSON file without locking
 (lost updates); source-hardcoded password (secret exposure); unauthenticated tab (unsafe);
 claiming a deployment flag itself enforces network locality (not defensible).
-
-## Decision: No branded score name
-
-**Decision**: The visible heading is "Company score". Do not use the reference site's product
-name, mascot, editorial sentence, or trial prompt.
-
-**Rationale**: The spec uses the saved page as a layout model and explicitly says not to copy its
-name or prose. A generated sentence names the strongest and weakest counted pillars and states
-that the reading is not a recommendation.
-
-**Alternatives considered**:
-
-- Label the reading with the reference site's score name. Rejected because it implies that
-  unpublished formula and creates a branding dependency.

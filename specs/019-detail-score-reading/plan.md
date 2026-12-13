@@ -4,25 +4,23 @@
 
 **Input**: Feature specification from `specs/019-detail-score-reading/spec.md`
 
+**021 reconciliation**: The company-score, peer-score, broad financial-history and
+company-source permission portions of this historical plan are superseded by
+[021](../021-company-evidence-reset/plan.md). Price, catalog, quarantine, chart and
+applicable price-source safeguards remain in scope. This notice does not claim that
+the reset is implemented; the CAP acquisition path after score retirement is unresolved.
+
 The planning input `017` names the stock-detail surface this feature amends. It does not reopen
 feature 017's price chart, Discovery list score, screening consolidation rule, or industry ticker
 label.
 
 ## Summary
 
-Replace the stock-detail peer scorecard and fundamental pillar card with one company-score
-reading, and stop drawing consolidation intervals on that detail chart. Keep feature 017 User
-Story 1's price, volume, and moving-average chart. Keep the Discovery contained-stock list peer
-Total Score and its one-cohort calculation. Leave screening's `industry-range-windows-v1`
-detector unchanged.
-
-The reading remains a pure function over prepared evidence. The 2026-11-23 amendment permits
-bounded additional requests to the selected source for active-view stock and ETF prices and
-stock facts; it does not add a provider or insider-trade workflow. The subsequent stock-list
-amendment explicitly adds a separate reviewed quarantine store and an opt-in local operator tab.
-Find a stock stops requesting a peer score
-solely to feed the removed detail card. Discovery still calculates the list cohort and does not
-copy the company score back onto list rows.
+Retain the price, volume and moving-average chart without consolidation annotations;
+screening's `industry-range-windows-v1` detector remains unchanged. Preserve active-view
+stock and ETF price acquisition and the separate reviewed quarantine store and opt-in
+operator tab. Company evidence is automatically acquired for the selected stock under 021;
+financial scores are retired and Discovery's Total Score remains unavailable.
 
 ## Technical Context
 
@@ -31,10 +29,9 @@ copy the company score back onto list rows.
 **Primary Dependencies**: Existing Streamlit application, Altair, pandas, and the internal
 `market-data` workspace package. No new dependency.
 
-**Storage**: Reuse company-evidence and list-cohort state as before. Add one explicitly
+**Storage**: Company evidence follows 021. Add one explicitly
 configured, local durable operator-managed quarantine store, separate from successful market-data
-caches. Do not retain operator secrets or user session tokens there. The company score is derived
-for the active detail render and not written into the list-score session result.
+caches. Do not retain operator secrets or user session tokens there.
 
 **Testing**: Existing pytest unit and AppTest suites, Ruff, and strict Pyright. Deterministic
 fixtures only. Live-provider tests stay excluded from the default check.
@@ -46,7 +43,6 @@ fixtures only. Live-provider tests stay excluded from the default check.
 **Performance Goals**: Measure remote/provider invocation counts for the same representative
 stock/ETF active-view sequence before and after the amendment. Reduce that count, and make zero
 remote calls on an unchanged fresh rerun. Record elapsed timings without promising a percentage.
-Historical coverage depends on the selected source; display at most five scoreable quarters.
 Also record a separately identified workflow-level baseline and comparison through the actual
 stock and ETF views and their actual cache layers. Record any absent Streamlit price cache
 without adding one to manufacture the baseline. Report cache, provider, and mocked downloader
@@ -60,73 +56,30 @@ calls separately; do not treat mocks as measured HTTP calls or invent a pre-chan
 - Detail chart history, candle colors, ranges, and moving averages stay on the feature 017 path.
 - Detail must pass no consolidation interval or window into the chart. The chart primitive may keep
   its optional overlay parameters. Screening continues to own `industry-range-windows-v1`.
-- The Discovery list Total Score remains the feature 014 peer score from the one list cohort in
-  `score_industry.py`. This feature must not change that formula, fallback rule, or row label.
-  Keep results only while their underlying uses are permitted; explicitly mark affected scores
-  without permitted required inputs as non-score states.
-- Expand the company-evidence bundle with valid source facts and bounded active-stock requests.
-  Missing insider ownership and interest cover remain uncounted; never invent their values.
-- Label an eligible source-provided current multiple as retrieved-current, with retrieval time
-  and any unknown observation date. Historical use requires dated observation and availability
-  evidence; retrieval time alone is not proof.
-- If an available current score has no established fiscal period, show "financial period
-  unavailable" alongside any retrieved-current provenance; do not infer a fiscal period.
+- Company evidence and financial-score retirement follow 021. Do not invent evidence.
 - A last successful, permission-eligible exact-request result may be displayed for at most 24
   hours after retrieval following a failed refresh, labeled stale with time and failure.
   It is never a successful refresh or a silently fresh scoring input.
-- Missing and not-meaningful facts are excluded. A reported zero remains a reported zero.
-  Dividends is uncounted for an explicit non-payer or when neither eligible dividend yield nor
-  payout is positive. Otherwise both eligible components count, including a zero yield with a
-  positive payout.
-- Round displayed points and the 0–100 score half up, away from zero. Do not use Python's
-  banker's `round`.
-- Chart and score reading share no pixels and keep at least a 16px gap, or the reading stacks
+- Chart and company evidence share no pixels and keep at least a 16px gap, or the evidence stacks
   fully under the chart, at 1440px and 390px.
-- A company-score failure stays explicit and must not hide a valid chart, profile, or quarterly
-  history. The reverse is also required. A list-score failure is not a company score, and a
-  company score is not written back as a list Total Score.
+- A company-evidence failure stays explicit and must not hide a valid chart; independent
+  evidence outcomes remain independent.
 
-**Scale/Scope**: Price history for active stock and ETF views; additional company-detail facts
-for one open verified stock. The existing Discovery list cohort retains its required fundamental
-loads for verified, authorized members and uses, separately from detail acquisition. Seven pillar
-budgets, at most eight comparable quarters and five displayed score-history points. No extra CAP
-fetch or multi-stock company-score batch.
+**Scale/Scope**: Price history for active stock and ETF views; company evidence for one open
+verified stock under 021. Do not infer a CAP acquisition path or add a company-score batch.
 
 ## Constitution Check
 
-### Initial Gate (before Phase 0)
+The [historical plan](https://github.com/cempting/stocks-speckit/blob/f535385a1cfa28aa19937600f187a5e721aac161/specs/019-detail-score-reading/plan.md)
+records the original scoring-slice assessments, not acceptance of 021. The retained UI
+must meet current constitutional responsiveness: at 1440px and 390px, chart and evidence
+remain separate, with at least a 16px gap or a full vertical stack, and controls and
+disclosures remain accessible without clipping, page-wide scrolling or hover.
+Real-browser and usability checks remain open until performed.
 
-This gate describes the original detail-only slice. The later stock-list amendment supersedes
-its no-new-tab and detail-only scope statements only for the approved CAP presentation,
-symbol-equivalence notice, quarantine store and opt-in operator tab.
-
-| Principle or constraint | Status | Plan application |
-|---|---|---|
-| I. Keep It Simple | PASS | Replace the detail-only 1–10 pillar card with the required 0–100 reading. Do not add a second scoring service. |
-| II. Lean Delivery | PASS | Limit the change to detail presentation, the detail score function, and the lookup request that existed only for the removed card. |
-| III. YAGNI | PASS | Fetch only facts and history required by active views; no insider ledger or speculative ETF metadata. |
-| IV. Avoid Waste | PASS | Reuse fresh evidence, measure active-view requests and stop the unused lookup peer-score request. |
-| V. Separation of Concerns | PASS | Domain scoring does not fetch or render. Workflows keep list scoring. Detail rendering does not own screening detection. |
-| VI. High Cohesion, Low Coupling | PASS | The score function accepts prepared facts. UI maps the existing evidence bundle and does not import peer-percentile math. |
-| Python/Streamlit and navigation | PASS | Stay on the current detail surface. No new tab or router. |
-| Single provider, caching, permissions | PASS | No new source. Cache exact eligible requests; explicitly label retained stale successes and failures. Rights review remains a release gate. |
-| Session state, data minimization, errors | PASS | Do not store the company score in the list cohort session result. Failures stay distinct. |
-| Responsive UI and validation | PASS | Reuse the current chart/score separation rule for one reading. Browser checks remain 1440px and 390px. |
-| Test-first and documentation gates | PASS | Extend the existing pillar and detail tests before implementation. Browser usability stays a human gate. |
-
-The user selected request-count acceptance, partial results, and a 24-hour stale-display limit.
-Feature 017 remains the owner of the price chart, list
-score, and screening detector. This plan supersedes only 017's detail consolidation presentation
-and dual-card presentation.
-
-### Post-Design Gate
-
-| Principle or constraint | Status | Post-design note |
-|---|---|---|
-| I–VI and application constraints | PASS | The reading is derived, not stored. Typed shared-provider outcomes add no provider or public HTTP API; the separately approved quarantine store is limited to the operator workflow. |
-| Responsive separation | PASS | The UI contract keeps the 16px gap or full stack and forbids chart coverage of the reading. |
-| Ownership boundaries | PASS | List Total Score and screening consolidation stay in their feature 017 contracts. |
-| Stock-list amendment and operator workflow | PASS with release gates | Approved fifth tab is local-only, opt-in and authorized; state changes use a separate scoped store. Deployment must enforce local access and satisfy security and browser gates before enablement. |
+The price-specific selected-source and current-catalog checks, explicit stale/failure
+states, 24-hour retained-price limit and request-count acceptance remain. The local-only,
+opt-in quarantine operator workflow retains its security and deployment review gates.
 
 ## Project Structure
 
@@ -157,7 +110,7 @@ src/market_leadership/application/ports.py
 src/market_leadership/application/request_market_data.py
 src/market_leadership/application/load_stock_history.py
 src/market_leadership/application/load_company_evidence.py
-src/market_leadership/application/score_industry.py  # CAP evidence propagation only, if needed
+src/market_leadership/application/score_industry.py  # legacy score path, scheduled for retirement
 src/market_leadership/application/quarantine.py   # planned
 src/market_leadership/infrastructure/yfinance_provider.py
 src/market_leadership/infrastructure/massive_provider.py
@@ -194,15 +147,13 @@ the existing tape and adds only the opt-in operator tab and separate local quara
 
 ## Phase 0: Research Decisions
 
-Decisions and rejected alternatives are in [research.md](research.md). No technical-context item
-remains unresolved.
+Decisions and rejected alternatives are in [research.md](research.md). The post-reset CAP
+acquisition path remains unresolved.
 
 ## Phase 1: Design & Contracts
 
-- [Data model](data-model.md) defines the derived company-score reading, pillars, components, and
-  quarter history. It does not redefine the list Total Score or daily chart observations.
-- [Company score contract](contracts/company-score.md) defines budgets, ends, exclusion, rounding,
-  labels, and history calculation.
+- [Data model](data-model.md) defines retained price, CAP, quarantine and authorization boundaries.
+- [Company score contract](contracts/company-score.md) redirects the retired score model to 021.
 - [Stock detail reading contract](contracts/stock-detail-reading.md) defines what the detail shows
   and which feature 017 presentation rules this feature supersedes.
 - [Fetch contract](contracts/yfinance-fetching.md) specifies request identity, per-symbol
@@ -215,37 +166,18 @@ remains unresolved.
 
 ### Dependency and Implementation Boundaries
 
-1. Replace `score_fundamental_pillars` with a company-score function that accepts prepared numeric
-   facts and optional per-quarter fact sets. It must not fetch data, read session state, or call
-   peer scoring.
-2. Expand the verified company-evidence bundle for facts the selected source can support, then
-   map it in `stock_detail.py`. Fetch only missing active-stock evidence when justified and
-   bounded. If ownership or interest cover is unavailable, exclude that component.
-3. Compute EPS consistency for this reading from loaded diluted-EPS observations as the share of
-   comparable year-over-year growth quarters. Do not change feature 002's existing EPS consistency
-   metric, which counts positive EPS values and is a different measure.
-4. Treat non-positive or missing earnings as a not-meaningful price-to-earnings component. Do not
-   score that multiple.
-5. Use one cash-flow sign component. Prefer free cash flow when present; otherwise use operating
-   cash flow. Do not let both signs consume the cash-flow budget.
-6. Render one "Company score" reading in the current score area. Remove the "Peer scorecard" and
-   "Fundamental pillars" subsections from detail. Show pillar points, completeness, component
-   values, ends, and the non-advisory sentence without hover.
-7. Stop rendering consolidation evidence on the detail and pass no interval or window into the
-   chart. Do not change the screening detector or its tests except where a detail test currently
-   requires the removed annotation.
-8. In Find a stock, stop calling `score_selected_stock` for the open detail. Do not create a list
-   cohort there.
-9. In Discovery, keep the list cohort and row Total Score. Detail open must not clear that result
-   or replace it with the company score. The detail renderer must not show the peer scorecard even
-   if the workflow still holds the list result.
-10. Keep chart, company-score, profile, and quarterly failures independent. Remove the detail peer
-    score from that isolation set. List-score failure remains a list concern.
+1. Retire financial score computation and presentation under 021. The list retains its
+   Total Score column as unavailable; opening detail must not start a financial cohort load.
+2. Load selected-company evidence automatically under 021, preserving reviewed issuer identity
+   and independent chart, cash-flow and profile outcomes.
+3. Stop rendering consolidation evidence on the detail and pass no interval or window into the
+   chart. Do not change the screening detector or its evidence states.
+4. Preserve shared price authorization, provider selection, catalog revision and listing continuity.
 
 ### Execution Model
 
-The original domain and detail slices remain complete. The amendment adds a measured shared-price
-slice, a company-evidence slice, and a freshness/failure integration slice. Preserve existing
+The original domain and detail slices are historical completion records. The amendment adds a
+measured shared-price and price freshness/failure integration slice; company evidence follows 021. Preserve existing
 completed task history; implement new unchecked tasks in dependency order. Affected shared
 providers must preserve behavior for ETF discovery and stock workflows, not just stock lookup.
 
@@ -271,14 +203,12 @@ release gate.
 1. Retain the completed T045 post-concurrency baseline and T047 policy. Integrate with the
    unfinished T026–T032 per-symbol and cache work rather than creating a parallel price path.
    The four-symbol active-view fixture must include mixed successes and ambiguous emptiness.
-2. Use the existing market-cap observation for the stock-tape CAP display: S `<2B`,
+2. Preserve the stock-tape CAP display: S `<2B`,
    M `[2B,10B)`, L `[10B,50B)`, XL `>=50B` USD. Require the same verified listing binding
-   and USD evidence defined in FR-026; otherwise show unavailable. Do not convert currency
-   or add a fetch. Propagate existing evidence through the list score path if needed without
-   changing peer formulas or fallback. Preserve scores and cohort behavior for permitted uses;
-   deny affected acquisition, cache reuse and scoring when permissions are missing, denied or
-   revoked, and show an explicit non-score state when required score inputs are not permitted.
-   Denial of CAP display alone does not suppress an independently permitted peer score.
+   and USD evidence defined in FR-026; otherwise show unavailable. Do not convert currency.
+   The acquisition path after score retirement is unresolved; do not assume the former score
+   path; FR-026 prohibits an additional fetch unless the requirements are explicitly revised.
+   Preserve applicable price authorization.
    Preserve other existing unavailable states. Match actual rendered ticker font size using
    shared styling and browser measurement, not a guessed CSS value.
 3. Keep `yf.download` for batches. A deliberate bounded individual diagnostic may use the

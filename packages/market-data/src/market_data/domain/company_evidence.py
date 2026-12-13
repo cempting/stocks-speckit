@@ -58,6 +58,114 @@ def _utc(value: datetime, field: str) -> None:
         raise ValueError(f"{field} must be timezone-aware UTC")
 
 
+@dataclass(frozen=True, slots=True)
+class IndependentIssuerReference:
+    reference_id: str
+    instrument_id: str
+    listing_id: str
+    issuer_identity: str
+    company_id: str | None
+    source_id: str
+    source_location: str
+    authority_reason: str
+    observed_on: date
+    effective_from: date
+    effective_to: date | None
+    regulator_id: str | None
+    verified_domain: str | None
+    domain_verification_reference: str | None
+    fingerprint: str
+
+    def __post_init__(self) -> None:
+        for field in (
+            "reference_id", "instrument_id", "listing_id", "issuer_identity", "source_id",
+            "source_location", "authority_reason",
+        ):
+            _text(getattr(self, field), field)
+        if self.company_id is not None:
+            _text(self.company_id, "company_id")
+        for field in ("observed_on", "effective_from"):
+            if type(getattr(self, field)) is not date:
+                raise ValueError(f"{field} must be a date")
+        if self.effective_to is not None and (
+            type(self.effective_to) is not date or self.effective_to < self.effective_from
+        ):
+            raise ValueError("Reference effective period is invalid")
+        if self.regulator_id is not None:
+            _text(self.regulator_id, "regulator_id")
+        if self.verified_domain is not None:
+            if (
+                len(self.verified_domain) > 253
+                or re.fullmatch(
+                    r"(?i)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+"
+                    r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?",
+                    self.verified_domain,
+                ) is None
+            ):
+                raise ValueError("verified_domain must be a valid domain")
+            _text(self.domain_verification_reference, "domain_verification_reference")
+        elif self.domain_verification_reference is not None:
+            raise ValueError("domain verification requires a verified_domain")
+        _hash(self.fingerprint, "fingerprint")
+
+    def covers(self, as_of: date) -> bool:
+        return self.effective_from <= as_of and (
+            self.effective_to is None or as_of <= self.effective_to
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class IssuerMatchDecision:
+    instrument_id: str
+    listing_id: str
+    provider_id: str
+    provider_symbol: str
+    company_id: str | None
+    catalog_revision: str
+    mapping_revision: str
+    reference_id: str
+    reference_fingerprint: str
+    provider_fingerprint: str
+    effective_from: date
+    effective_to: date | None
+    method: Literal["automatic", "developer_confirmed"]
+    decided_on: date
+    reviewer: str | None = None
+
+    def __post_init__(self) -> None:
+        for field in (
+            "instrument_id", "listing_id", "provider_id", "provider_symbol", "reference_id"
+        ):
+            _text(getattr(self, field), field)
+        if self.company_id is not None:
+            _text(self.company_id, "company_id")
+        for field in (
+            "catalog_revision", "mapping_revision", "reference_fingerprint", "provider_fingerprint"
+        ):
+            _hash(getattr(self, field), field)
+        for field in ("effective_from", "decided_on"):
+            if type(getattr(self, field)) is not date:
+                raise ValueError(f"{field} must be a date")
+        if self.effective_to is not None and (
+            type(self.effective_to) is not date or self.effective_to < self.effective_from
+        ):
+            raise ValueError("Decision effective period is invalid")
+        if self.method not in ("automatic", "developer_confirmed"):
+            raise ValueError("Unknown decision method")
+        if self.method == "developer_confirmed":
+            _text(self.reviewer, "reviewer")
+        elif self.reviewer is not None:
+            _text(self.reviewer, "reviewer")
+
+    def covers(self, as_of: date) -> bool:
+        return self.effective_from <= as_of and (
+            self.effective_to is None or as_of <= self.effective_to
+        )
+
+    def covers_period(self, start: date, end: date) -> bool:
+        return start <= end and self.covers(start) and self.covers(end)
+
+
 def company_association_id(
     *,
     instrument_id: str,

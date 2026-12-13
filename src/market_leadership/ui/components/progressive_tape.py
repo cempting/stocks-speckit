@@ -134,6 +134,9 @@ _ENTITY_BUTTON_STYLE = f"""
 """
 
 
+USER_SET_STATUS_PREFIX = "User-set: "
+
+
 def _entity_button_label(ticker: str, name: str) -> str:
     escaped = [re.sub(r"([\\`*_{}\[\]()#+.!|<>$~-])", r"\\\1", text) for text in (ticker, name)]
     return f"**{escaped[0]}**  \n{escaped[1]}"
@@ -180,9 +183,6 @@ def attach_chart_series(
         volume_series.append(volume)
     result.insert(0, "Price chart", price_series)
     result.insert(1, "Volume chart", volume_series)
-    result.attrs["volume_legend"] = (
-        "Green/red/neutral bars indicate price direction, not verified buyer or seller activity."
-    )
     return result
 
 
@@ -256,9 +256,6 @@ def build_stock_tape_frame(
             }
             for row in rows
         ]
-    )
-    frame.attrs["volume_legend"] = (
-        "Green/red/neutral bars indicate price direction, not verified buyer or seller activity."
     )
     return frame
 
@@ -446,7 +443,7 @@ def _render_visual_tape(
     )
     selected_rows: list[int] = []
     for row_index, (_, row) in enumerate(frame.iterrows()):
-        entity_details: tuple[str, str] | None = None
+        # entity_details: tuple[str, str] | None = None
         cells = st.columns(weights)
         with cells[0]:
             chart = build_price_thumbnail(
@@ -492,9 +489,11 @@ def _render_visual_tape(
                     button_name = str(value)
                     if column == "Industry":
                         button_name = industry_ticker_box_label(button_name)
+                        if str(row["Status"]).startswith(USER_SET_STATUS_PREFIX):
+                            button_name += " (USER SET)"
                     if context := frame.attrs.get("evidence_context"):
                         help_text += f"\n\n{context}"
-                    entity_details = (ticker, help_text)
+                    # entity_details = (ticker, help_text)
                     button_key = f"{key}_select_{row['Node ID']}"
                     with st.container(key=f"tape_entity_fixed_{button_key}"):
                         st.button(
@@ -535,11 +534,11 @@ def _render_visual_tape(
                     )
                 else:
                     st.write(value)
-        if entity_details is not None:
-            ticker, help_text = entity_details
-            with st.container(key=f"tape_details_{key}_{row_index}"):
-                with st.expander(f"Full name and evidence: {ticker}"):
-                    st.text(help_text)
+        #if entity_details is not None:
+        #    ticker, help_text = entity_details
+        #    with st.container(key=f"tape_details_{key}_{row_index}"):
+        #        with st.expander(f"Full name and evidence: {ticker}"):
+        #            st.text(help_text)
     return tuple(selected_rows)
 
 

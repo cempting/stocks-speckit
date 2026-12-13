@@ -1,5 +1,9 @@
 # Representation Workflow Contract
 
+The temporary ETF preview in [021](../../021-company-evidence-reset/contracts/etf-preview.md)
+is not an approval, representation change or publication. It retains verified-listing and
+price-source safeguards and leaves the active representation unchanged.
+
 **Active owner (2026-11-02)**: [Feature 008](../spec.md), incorporating former feature 007's
 exact-ETF momentum and evidence states. [004](../../004-sector-stock-explorer/spec.md) owns the
 consuming row layout/tooltips. [012](../../012-stock-industry-memberships/spec.md) separately

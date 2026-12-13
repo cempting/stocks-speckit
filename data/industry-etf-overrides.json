@@ -1,0 +1,813 @@
+{
+  "version": 1,
+  "overrides": [
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-aerospace-defense",
+      "symbol": "XAR",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-banks",
+      "symbol": "KRE",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-biotech",
+      "symbol": "XBI",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-capital-markets",
+      "symbol": "KCE",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-equity-reits",
+      "symbol": "VNQ",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-homebuilding",
+      "symbol": "XHB",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-insurance",
+      "symbol": "KIE",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-metals-mining",
+      "symbol": "XME",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-oil-services",
+      "symbol": "XES",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-regional-banks",
+      "symbol": "IAT",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-retail",
+      "symbol": "XRT",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-semiconductors",
+      "symbol": "SMH",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-software-services",
+      "symbol": "XSW",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-telecom",
+      "symbol": "RING",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-transportation",
+      "symbol": "XTN",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-uncovered-verified-communication-services",
+      "symbol": "XLC",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-uncovered-verified-consumer-discretionary",
+      "symbol": "XLY",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-uncovered-verified-consumer-staples",
+      "symbol": "XLP",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-uncovered-verified-energy",
+      "symbol": "XLE",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-uncovered-verified-financials",
+      "symbol": "XLF",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-uncovered-verified-health-care",
+      "symbol": "XLV",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-uncovered-verified-industrials",
+      "symbol": "XLI",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-uncovered-verified-information-technology",
+      "symbol": "VGT",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-uncovered-verified-materials",
+      "symbol": "XLB",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-uncovered-verified-real-estate",
+      "symbol": "XLRE",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "cluster-uncovered-verified-utilities",
+      "symbol": "XLU",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-aerospace-defense",
+      "symbol": "XAR",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-airlines",
+      "symbol": "JETS",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-apparel-luxury-goods",
+      "symbol": "RSPD",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-auto-parts",
+      "symbol": "RSPD",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-automobiles",
+      "symbol": "DRIV",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-banks",
+      "symbol": "KBE",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-beverages",
+      "symbol": "PBJ",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-biotechnology",
+      "symbol": "FBT",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-building-materials",
+      "symbol": "PKB",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-building-products",
+      "symbol": "XHB",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-capital-markets",
+      "symbol": "KCE",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-chemicals",
+      "symbol": "RSPM",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-commercial-services",
+      "symbol": "VIS",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-computers-hardware",
+      "symbol": "XLK",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-conglomerates",
+      "symbol": "RSPN",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-construction-engineering",
+      "symbol": "PAVE",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-consumer-lending",
+      "symbol": "FINX",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-consumer-services",
+      "symbol": "XLY",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-diversified-reits",
+      "symbol": "NETL",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-electric-utilities",
+      "symbol": "VPU",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-electrical-equipment",
+      "symbol": "GRID",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-electronic-components-instruments",
+      "symbol": "RSPT",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-entertainment",
+      "symbol": "GGME",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-fixed-integrated-telecom",
+      "symbol": "XTL",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-food-products",
+      "symbol": "FTXG",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-freight-logistics",
+      "symbol": "XTN",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-gas-utilities",
+      "symbol": "FXU",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-general-online-retail",
+      "symbol": "ONLN",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-grocery-drug-retail",
+      "symbol": "IYK",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-health-care-providers",
+      "symbol": "XHS",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-health-care-reits",
+      "symbol": "REZ",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-health-care-technology",
+      "symbol": "HTEC",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-hospitality-leisure",
+      "symbol": "RSPD",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-hotel-reits",
+      "symbol": "KBWY",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-household-durables",
+      "symbol": "RSPD",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-household-products",
+      "symbol": "IYK",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-industrial-distribution-rental",
+      "symbol": "PAVE",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-industrial-reits",
+      "symbol": "INDS",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-insurance",
+      "symbol": "KIE",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-internet-media-services",
+      "symbol": "FDN",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-it-services",
+      "symbol": "SKYY",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-leisure-products",
+      "symbol": "RSPD",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-life-science-tools",
+      "symbol": "IHI",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-machinery",
+      "symbol": "VIS",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-media",
+      "symbol": "VOX",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-medical-devices-supplies",
+      "symbol": "XHE",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-mining-metals",
+      "symbol": "XME",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-mortgage-finance",
+      "symbol": "KRE",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-mortgage-reits",
+      "symbol": "MORT",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-multi-utilities",
+      "symbol": "RSPU",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-networking-communications-equipment",
+      "symbol": "IDGT",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-office-reits",
+      "symbol": "DESK",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-oil-gas-fuels",
+      "symbol": "CRAK",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-oilfield-services-equipment",
+      "symbol": "IEZ",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-packaging",
+      "symbol": "RSPM",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-paper-wood-products",
+      "symbol": "WOOD",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-payments-specialty-finance",
+      "symbol": "IPAY",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-personal-care",
+      "symbol": "IYK",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-pharmaceuticals",
+      "symbol": "XPH",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-power-producers-renewables",
+      "symbol": "QCLN",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-professional-services",
+      "symbol": "RSPN",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-rail-road-transport",
+      "symbol": "IYT",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-real-estate-development-services",
+      "symbol": "RSPR",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-residential-reits",
+      "symbol": "REZ",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-retail-reits",
+      "symbol": "NETL",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-semiconductors-chip-equipment",
+      "symbol": "XSD",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-shipping",
+      "symbol": "BOAT",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-software",
+      "symbol": "XSW",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-specialty-reits",
+      "symbol": "DTCR",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-specialty-retail",
+      "symbol": "RTH",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-tobacco",
+      "symbol": "IYK",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-transport-infrastructure",
+      "symbol": "PAVE",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-water-utilities",
+      "symbol": "FIW",
+      "effective_from": "2026-12-11"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-wholesale-distributors",
+      "symbol": "RTH",
+      "effective_from": "2026-12-10"
+    },
+    {
+      "region_id": "US",
+      "classification_id": "US-ETF-EXPOSURE-CLUSTERS",
+      "classification_version": "2026-10-31.v1",
+      "node_id": "subgroup-verified-wireless-telecom",
+      "symbol": "XTL",
+      "effective_from": "2026-12-10"
+    }
+  ]
+}

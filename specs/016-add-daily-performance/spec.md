@@ -1,5 +1,11 @@
 # Feature Specification: Daily Sector and Industry Performance
 
+> **2026-12-13 Discovery layout amendment:** [004 FR-025](../004-sector-stock-explorer/spec.md)
+> supersedes the heading and placement portions of FR-012/SC-008 and the related historical
+> acceptance examples below. Replace separate list headings with the breadcrumb/control row,
+> allowing responsive wrapping or stacking. All control options, state, accessibility,
+> calculation, row-layout, and loading requirements remain applicable.
+
 **Feature**: `016-add-daily-performance` | **Working branch**: `main`
 **Created**: 2026-11-06
 **Status**: Daily calculation, `1 year` caption, and responsive heading/control layout

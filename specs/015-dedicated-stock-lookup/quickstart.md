@@ -29,12 +29,14 @@ Expected outcomes:
 - Ambiguous results require exact stock identity and listing selections.
 - Identities without verified active listings do not cause remote history requests.
 - Identities without industry membership remain searchable without an inferred membership.
-- History and evidence loads remain explicit, and the other tabs continue to render.
+- Search/tab rendering does not start history or company requests. Opening valid detail starts
+  chart history and selected-company evidence under 017/021; refresh is explicit and other
+  tabs continue to render.
 - Sector/industry/stock entity buttons show ticker above the full literal name;
   missing sector/industry ETF evidence shows `No ticker`. Five stock columns,
   chart geometry/palettes, tooltips and stable selection behavior remain unchanged.
-- Sector and industry tapes each show exactly eight columns: two charts, the
-  Sector/Industry button and five return periods. Neither has a separate
+- Sector and industry tapes each show exactly nine fields: two charts, the
+  Sector/Industry button and six return periods under 016. Neither has a separate
   Ticker/ETF column; the stock table still has its Ticker column.
 
 Run the existing quality gates without adding dependencies:

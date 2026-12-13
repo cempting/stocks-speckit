@@ -4,7 +4,8 @@
 > persistence. [Feature 010](../010-manifest-csv-catalogs/spec.md) governs the regional stock
 > CSV/hierarchy, listings/mappings, manifest, and file-only governance histories.
 > Original universe/representation defaults are superseded by the [authority map](../README.md);
-> applicable price, financial, peer, and technical calculation evidence remains unchanged.
+> applicable price and technical calculation evidence remains subject to its current owner.
+> Financial-score models are superseded by [021](../021-company-evidence-reset/spec.md).
 
 These are planned typed Python records/dataframes, not database tables or new persisted
 schemas. Use existing identifiers/helpers where their meaning matches. Immutable result
@@ -146,38 +147,7 @@ See [detector contract](contracts/consolidation.md).
 
 ## Financial Facts and Relative Scores
 
-### FinancialFact
-
-`instrument_id`, `field`, `value?`, `unit`, `currency?`, `period_start`, `period_end`,
-`period_kind`, `accounting_basis`, `available_at?`, `revision_available_at?`,
-`share_adjustment_basis?`, `source_evidence`, `reason_codes`.
-
-Fields include revenue, net income, common equity, diluted EPS, operating cash flow
-and capex. Distinguish flow periods from point-in-time balances. Preserve reported
-capex sign; normalize to a documented positive outflow for FCF. Do not use absolute
-value blindly. Current/prior TTM flows are non-overlapping comparable windows.
-
-### MetricObservation
-
-`instrument_id`, `metric_id`, `value?`, `unit`, `current_period`, `prior_period?`,
-`valuation_at?`, `input_fact_ids`, `available_at?`, `state`, `reason_codes`.
-
-Six metrics/formulas follow [the financial contract](contracts/fundamental-scoring.md).
-An invalid denominator or missing publication/vintage evidence invalidates only dependent
-metrics. Genuine negative current values remain negative; missing is never zero.
-
-### PeerCohort and StockScorecard
-
-Cohort: `industry_id`, `universe_fingerprint`, sorted member IDs **before** technical
-filters/row selection, `financial_cutoff`, `membership_evidence`, `facts_fingerprint`.
-
-Scorecard: instrument/cohort IDs; six raw metrics, percentile scores and per-metric
-valid-peer counts; Quality/Growth/Cash Flow block scores; periods, cutoff, sufficiency
-and reasons. Peer-valid N varies per metric, includes the stock, and must be >=5.
-Each block requires both metric percentiles. No overall score and no automatic trade label.
-
-The cohort identity excludes technical flags, sorting, paging and selected rows.
-A changed financial cutoff, membership/universe or raw-fact version changes its identity.
+Superseded by the [021 evidence model](../021-company-evidence-reset/data-model.md).
 
 ## Session State and Transitions
 
@@ -189,10 +159,10 @@ cross-user source cache here. Loaded view records are private display copies, no
 | Event | Preserve | Reconcile/invalidate |
 |---|---|---|
 | Ordinary rerun/sort/page | All still-valid stable selections and loaded data | Editor row positions remap to IDs; no remote request |
-| Sector/universe/membership change | Overlapping valid IDs and reusable source cache | Validate industry/stock eligibility; recompute cohort if universe changes |
-| Industry change | Universe, criteria, cache | Clear only stock choices not valid in the new industry; require new stock/scorecard load |
-| Technical criterion change | Membership, full cohort scores, valid selected stocks | Recompute matches; clear excluded stock choices/focus with a message |
-| Period/cutoff change | Valid parent/instrument selections | Invalidate dependent returns/detector results; financial cutoff changes invalidate scores |
+| Sector/universe/membership change | Overlapping valid IDs and reusable source cache | Validate industry/stock eligibility |
+| Industry change | Universe, criteria, cache | Clear only stock choices not valid in the new industry |
+| Technical criterion change | Membership and valid selected stocks | Recompute matches; clear excluded stock choices/focus with a message |
+| Period/cutoff change | Valid parent/instrument selections | Invalidate dependent returns/detector results |
 | Successful refresh | Valid selections | Replace affected source/view fingerprints; recompute dependents only |
 | Failed refresh/expiry | Selections and valid independent results | Mark affected old view stale/error; never mark it fresh or a successful empty result |
 

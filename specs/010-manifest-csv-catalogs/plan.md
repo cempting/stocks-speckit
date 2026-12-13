@@ -37,6 +37,9 @@ durable immutable generations, and one atomic entry switch. Cache immutable type
 content and check registered active-file identity before reuse. Research-only publication preserves
 the catalog revision; both tabs in a rerun use one snapshot.
 
+The [021 ETF preview](../021-company-evidence-reset/contracts/etf-preview.md) is session-local
+and does not publish or alter this feature's catalog, listing or representation decisions.
+
 ## Technical Context
 
 **Language/Version**: Existing Python `>=3.12,<3.13`; package target `0.2.0` for the documented
@@ -46,8 +49,9 @@ pre-1.0 breaking catalog/admin changes. Catalog and CLI format versions are sepa
 versions. Standard-library `csv`, `json`, `hashlib`, `pathlib`, `dataclasses`, `decimal`,
 `tempfile`, `os`, `uuid`, and macOS/Linux `fcntl`. No dependency additions.
 
-**Storage**: Ignored `.data/catalog/` immutable release directories and `CURRENT.json`;
-`MARKET_CATALOG_MANIFEST_PATH`/CLI `--manifest` select the entry. No catalog/review SQL,
+**Storage**: The default published entry is `data/catalog-us-etf-clusters/CURRENT.json`;
+`MARKET_CATALOG_MANIFEST_PATH`/CLI `--manifest` select the entry. The tracked published
+catalog is separate from Git-ignored local validation stores under `data/`. No catalog/review SQL,
 DuckDB or Parquet. Existing market-response caches and historical snapshot formats remain outside
 the redesign. Research/audit records are immutable logical history carried into new releases.
 

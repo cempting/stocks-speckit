@@ -1,5 +1,104 @@
 # Research: Sector-to-Stock Explorer
 
+## 2026-12-13 Stock pagination decisions
+
+### Scope and membership order
+
+**Decision**: Paginate Discovery's selected-industry stock tape only; retain Find a stock's
+search dropdown. Slice `load_region_membership`'s existing deduplicated members, which
+`CatalogSnapshot.members` returns in sorted stable instrument-ID order.
+
+**Rationale**: The user excluded lookup after seeing that it is an identity dropdown.
+Preserving the current ordering avoids changing ranking or introducing page-boundary drift.
+
+**Alternatives considered**: Paginate lookup results, or re-sort by ticker/score. The first
+changes an explicitly excluded workflow; the second changes existing ordering and identity
+semantics.
+
+### Session state and first-visible anchor
+
+**Decision**: Use namespaced page-size, page number and scoped context state. On a size
+change compute the old first item's zero-based offset and choose the page containing that
+offset under the new size. `All` has one page, so its first visible offset is zero.
+Reset on region/classification/industry/date changes; clamp after membership changes; retain
+the chosen size and the valid page when returning from detail.
+
+**Rationale**: This preserves the user's place without relying on unstable page-local
+positions or persisting selections across users.
+
+**Alternatives considered**: Always return to page 1 on size change, or store only a row
+index across a changed cohort. The first conflicts with the user's choice and the second
+can identify a different stock after membership changes.
+
+### Page-scoped chart acquisition
+
+**Decision**: Determine the visible member slice before stock placeholders, chart-history
+batch requests, individual verified-history windows and stock-row construction. Reuse
+existing symbol/context caches. Resolve detail against the complete cohort and load the
+selected stock under its existing detail rules.
+
+**Rationale**: The current `_render_member_tape` obtains all industry symbols and loops
+over every member for verified windows, even before detail; merely slicing the rendered
+frame would not limit chart requests. Existing cached member history is already keyed per
+symbol, making overlapping pages reusable.
+
+**Alternatives considered**: Render-only pagination, prefetch all pages, or page-local
+peer scoring. These respectively fail the requested request scope, add unrequested data
+traffic, or change scoring meaning. Existing non-chart cohort scoring versus 021's
+retirement contract is a separate recorded discrepancy, not solved or endorsed here.
+
+### Controls and responsive behavior
+
+**Decision**: Provide one native page-size selector and previous/next actions with an
+accurate page and range/total summary. `All` is uncapped and has one page. Empty membership
+uses the existing empty message. Controls may reflow on phones without page-level scrolling.
+
+**Rationale**: Native controls preserve accessible input and minimize dependencies; explicit
+counts and disabled boundaries prevent ambiguous navigation.
+
+**Alternatives considered**: Infinite scrolling, arbitrary caps on `All`, duplicate
+desktop/mobile widgets. These complicate state, violate the requested option, or risk
+inconsistent controls.
+
+## 2026-12-13 Discovery layout decisions
+
+### Reuse the current navigation state
+
+**Decision**: Compose the selected region, sector, industry and stock labels with `/`
+separators; keep ancestor buttons and the existing stable-ID callbacks.
+
+**Rationale**: `_render_breadcrumbs` already derives the active path and clears only
+dependent selections. The path identifies the active list without a second heading.
+
+**Alternatives considered**: Derive state from displayed labels or replace breadcrumbs with
+new dropdowns. Both create unnecessary identity or navigation risks.
+
+### Adapt the group to available width
+
+**Decision**: Place the path and existing controls in one horizontal group on a typical
+1440px desktop; allow wrapping or stacking for long labels or a 390px phone. Keep one
+instance of each existing native control and preserve the absence of basis on stock lists
+and both controls on stock detail.
+
+**Rationale**: A permanently unwrapped line cannot reliably accommodate long names and
+touch-sized controls on a phone. The constitution requires accessible reflow rather than
+page-level horizontal scrolling.
+
+**Alternatives considered**: Force a single line at every width or render parallel mobile
+widgets. These respectively risk clipping and introduce duplicated widget state.
+
+### Relocate informational provenance, not failures
+
+**Decision**: Move the existing shared source/requested/observed/adjusted-bars caption
+below the applicable sector or industry list. Keep stale-data warnings, failures and
+per-item evidence visible in their existing roles.
+
+**Rationale**: The caption is informational; moving it reduces header clutter without
+changing evidence, suppressing errors or creating misleading successful outcomes.
+
+**Alternatives considered**: Remove provenance entirely, or move all warnings to the
+bottom. Either would weaken the existing information and failure contract.
+
 > **2026-10-31 alignment:** The SQLite/initialization/seed decisions below are historical
 > rationale. [Feature 010](../010-manifest-csv-catalogs/spec.md) supersedes them with file-only
 > manifest authority and one stock CSV per region. Source coverage, listing verification,
@@ -81,49 +180,14 @@ display name or ticker alone.
 deduplicate by company name or ticker. These options split the requested US view or can merge
 different securities.
 
-### 6. Use the existing 001 peer-score contract, not raw metrics as scores
+### 6–8. Retired financial-score and cohort-loading decisions
 
-**Decision**: Implement and display the three 0–100 peer-percentile block scores—Quality, Growth,
-and Cash Flow—according to [fundamental-scoring.md](../001-market-leadership-screener/contracts/fundamental-scoring.md).
-The chosen score is computed from its two defined metrics only when both are valid; each metric
-requires at least five valid peers. Do not define an overall score.
-
-**Rationale**: The current `FundamentalScorecard` contains eight raw quarterly metrics in three
-groups, but no numeric group scores. The earlier scoring contract supplies the exact formulas,
-cohort rules, sufficiency threshold, tie behavior, and scale. The user selected the three peer
-scores for this feature.
-
-**Alternatives considered**: Treat the current eight raw metrics as three scores; create a new
-aggregate; leave all score cells permanently unavailable. The first mislabels raw evidence, the
-second invents scoring, and the third fails the selected requirement.
-
-### 7. Load financial evidence only on explicit user intent
-
-**Decision**: Do not fetch fundamentals on a normal tape render, selection, sort, or rerun. An
-explicit score-load action loads the eligible industry peer cohort, reuses successful cached
-bundles, and reports per-stock failures and score insufficiency.
-
-**Rationale**: The existing financial workflow uses explicit load actions and its score formulas
-depend on the complete unfiltered peer cohort. Automatic financial retrieval for every displayed
-row would waste provider requests and obscure failures.
-
-**Alternatives considered**: Fetch financial data for every stock as soon as the industry is
-selected; calculate scores from selected/displayed rows. The first causes implicit bulk requests;
-the second makes peer scores change when UI filtering changes.
-
-### 8. Fail closed for unavailable point-in-time score evidence
-
-**Decision**: Apply the scoring contract's cutoff, publication-availability, unit, period, and
-denominator requirements. If the provider cannot establish required evidence, show the score as
-insufficient/unavailable; do not use current facts for a historical cutoff or substitute another
-security's data.
-
-**Rationale**: The existing yfinance reader rejects unsupported historical live cutoffs and its
-current profile/statement data do not establish all historical publication vintages. Relaxing the
-contract would make historical peer scores misleading.
-
-**Alternatives considered**: Assume report-period dates equal publication dates; use today's
-profile or market cap for a historical date. Neither is supported by verified evidence.
+These decisions are superseded by [021](../021-company-evidence-reset/spec.md). Discovery's
+Total Score remains unavailable, table rendering does not load a financial cohort, and opening
+stock detail automatically loads selected-company evidence. Retain identity, provenance and
+explicit unavailable states; do not attach another issuer's evidence or invent facts. The
+[historical research](https://github.com/cempting/stocks-speckit/blob/f535385a1cfa28aa19937600f187a5e721aac161/specs/004-sector-stock-explorer/research.md)
+preserves the former decisions and rationale.
 
 ### 9. Keep chart previews tied to each row's own history
 
@@ -177,8 +241,9 @@ a complete, effective-dated, app-authorized US membership feed.
 - The existing root application has two Streamlit tabs and uses yfinance for live Discovery.
 - The sector/industry discovery workflow currently loads representation history; it does not load
   every member-stock history or render the progressive stock tape.
-- There is no existing SQL database or SQLAlchemy dependency in the application. SQLite is
-  available through the Python standard library, and `.data/` is already ignored by git.
+- At research time there was no existing SQL database or SQLAlchemy dependency. SQLite is
+  available through the Python standard library. The current local-data root is `data/`, with
+  local stores ignored by Git; the former `.data/` location is historical.
 - The existing live membership catalog has stable instrument IDs, effective dates, source
   metadata, and explicit live-access validation. Its reviewed records can seed the database; it
   should no longer be a mandatory runtime JSON path.
@@ -198,9 +263,8 @@ a complete, effective-dated, app-authorized US membership feed.
   source priority and only counts conflicts. That behavior does not meet the accepted local-file
   authority rule; reuse its parsing conventions only, and replace priority selection with an
   explicit conflict report.
-- The existing fundamental bundle/cache and raw-metric scorecard can be reused as acquisition and
-  cache foundations. A separate pure peer-score calculation remains required by the accepted
-  score definition.
+- The former peer-score and financial-cohort paths are superseded by 021; assess shared
+  price and identity dependencies before retiring the legacy company path.
 - The default Streamlit dataframe chart column accepts a fixed series color, not a different
   directional color per volume observation. The thumbnail renderer therefore needs compact
   row-level chart composition rather than relying on a fixed-color volume chart column.

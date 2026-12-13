@@ -1,7 +1,7 @@
 # App Observation Store Contract v1
 
 Scope: app-owned durable coverage for stock/ETF/index data, separate from service-owned
-structure. Existing financial/research evidence formats remain unchanged.
+structure. Company evidence follows the separate 021 acquisition contract.
 
 ## Acquisition boundary
 
@@ -35,8 +35,8 @@ Operation order:
 
 Provider adapters keep their raw symbol-based fetch interface internally. The application
 use case owns symbol-to-identity resolution and gates; raw adapters are not an alternate
-production cache route. Financials and stored research still require their existing
-explicit actions and separately reviewed evidence scopes.
+production cache route. Company evidence loads for the selected detail under 021, not
+through company-source permission gates; price authorization remains unchanged.
 
 ## File layout
 
