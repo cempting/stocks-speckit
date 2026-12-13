@@ -27,7 +27,7 @@ from market_data.domain.relative_strength import (
 from market_leadership.application.market_sessions import latest_completed_us_session
 from market_leadership.application.ports import (
     DataPointRequest,
-    PriceRequestContext,
+    MarketDataContext,
     SnapshotReference,
     SnapshotRepository,
     WeeklyInputProvider,
@@ -46,7 +46,7 @@ class DailyHistoryRequest(Protocol):
         request: DataPointRequest,
         *,
         force: bool = False,
-        context: tuple[PriceRequestContext, ...] = (),
+        context: tuple[MarketDataContext, ...] = (),
         intent: str = "acquire",
     ) -> RequestedMarketData: ...
 
@@ -60,7 +60,7 @@ def build_daily_history_snapshot(
     symbols: tuple[str, ...],
     start: date,
     force_refresh: bool = False,
-    context: tuple[PriceRequestContext, ...] = (),
+    context: tuple[MarketDataContext, ...] = (),
 ) -> SnapshotReference:
     if not symbols or len(set(symbols)) != len(symbols):
         raise ValueError("snapshot symbols must be nonempty and unique")

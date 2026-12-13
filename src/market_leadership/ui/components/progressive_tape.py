@@ -134,6 +134,9 @@ _ENTITY_BUTTON_STYLE = f"""
 """
 
 
+USER_SET_STATUS_PREFIX = "User-set: "
+
+
 def _entity_button_label(ticker: str, name: str) -> str:
     escaped = [re.sub(r"([\\`*_{}\[\]()#+.!|<>$~-])", r"\\\1", text) for text in (ticker, name)]
     return f"**{escaped[0]}**  \n{escaped[1]}"
@@ -492,6 +495,8 @@ def _render_visual_tape(
                     button_name = str(value)
                     if column == "Industry":
                         button_name = industry_ticker_box_label(button_name)
+                        if str(row["Status"]).startswith(USER_SET_STATUS_PREFIX):
+                            button_name += " (USER SET)"
                     if context := frame.attrs.get("evidence_context"):
                         help_text += f"\n\n{context}"
                     entity_details = (ticker, help_text)

@@ -92,6 +92,18 @@ yfinance on page load and refresh;
 the provider needs no API key. The first run may therefore require an internet
 connection. Stop the app with Ctrl-C in the terminal.
 
+In Discovery, select a sector, then expand **Set an industry ETF**. Select an industry
+or sub-industry in that sector, enter a Yahoo Finance ticker and effective date,
+and select **Save ETF**. Select
+**Remove user-set ETF** to return to the catalog mapping. User-set mappings are
+stored locally in `data/industry-etf-overrides.json` (configure the path with
+`INDUSTRY_ETF_OVERRIDES_PATH`) and survive app restarts. They apply only to the
+same region and classification version and only from the selected date onward.
+They override the catalog representation in the industry tape but do not change
+the catalog or stock memberships. A `USER SET` label identifies them: neither
+the ticker's ETF identity nor its suitability has been reviewed by the app. A
+missing or invalid Yahoo ticker will show unavailable market data.
+
 Price-source permission checks are currently disabled for review. Market-data requests
 can proceed without a reviewed assessment, including after a review is revoked; the app
 logs a warning and stores these cache entries separately from reviewed entries. This

@@ -16,7 +16,8 @@ from streamlit.delta_generator import DeltaGenerator
 from market_data.catalog import CatalogSnapshot
 from market_data.domain.catalog import CatalogError, Scope, StockRow
 from market_data.domain.industry_representations import (
-    ReviewedRepresentation,
+    Representation,
+    UserEtfRepresentation,
     representation_performance,
 )
 from market_data.domain.sector_performance import (
@@ -45,12 +46,14 @@ from market_leadership.application.market_sessions import (
     daily_session_interval,
     latest_completed_us_session,
 )
+from market_leadership.application.ports import PriceRequestContext
 from market_leadership.application.score_industry import (
     PEER_OBSERVATION_BASIS,
     PEER_SCORE_RULES_REVISION,
     IndustryScoreResult,
 )
 from market_leadership.config import Settings, load_settings
+from market_leadership.infrastructure.industry_etf_overrides import IndustryEtfOverrideStore
 from market_leadership.infrastructure.stock_membership import (
     load_region_membership,
     membership_entry,
@@ -59,12 +62,14 @@ from market_leadership.infrastructure.stock_membership import (
 from market_leadership.ui.cache import load_catalog_snapshot, load_member_history
 from market_leadership.ui.catalog_labels import industry_path_label
 from market_leadership.ui.components.company_evidence import render_company_evidence_controls
+from market_leadership.ui.components.industry_etf_overrides import render_industry_etf_overrides
 from market_leadership.ui.components.loading_placeholders import (
     entity_loading_rows,
     render_loading_rows,
     stock_loading_rows,
 )
 from market_leadership.ui.components.progressive_tape import (
+    USER_SET_STATUS_PREFIX,
     StockTapeRow,
     attach_chart_series,
     build_stock_tape_frame,
@@ -383,6 +388,7 @@ def load_discovery(
     force_refresh: bool,
     retry_limit: int,
     settings: Settings | None = None,
+    allow_user_overrides: bool = False,
 ) -> tuple[DiscoveryResult, dict[str, pd.DataFrame]]:
     from market_leadership.bootstrap import build_request_provider, resolve_price_contexts
 
@@ -405,7 +411,8 @@ def load_discovery(
     )
     contexts = (
         resolve_price_contexts(
-            settings or load_settings(), snapshot, symbols, provider_id="yfinance", as_of=as_of
+            settings or load_settings(), snapshot, symbols, provider_id="yfinance", as_of=as_of,
+            override_scope=scope if allow_user_overrides else None,
         )
         if symbols
         else ()
@@ -546,7 +553,10 @@ def _load_verified_window(
     contexts = resolve_price_contexts(
         settings, snapshot, (symbol,), provider_id="yfinance", as_of=as_of
     )
-    if contexts[0].listing.listing_id != listing_id:
+    if (
+        not isinstance(contexts[0], PriceRequestContext)
+        or contexts[0].listing.listing_id != listing_id
+    ):
         raise ValueError("Price listing does not match the selected listing")
     key = (instrument_id, listing_id, symbol, as_of, contexts[0])
     cache = _listing_history_cache()
@@ -1013,7 +1023,7 @@ def _build_entity_tape(
     observed_as_of: date | None,
     performance_mode: str,
     preview_start: date | None = None,
-    reviewed_by_id: dict[str, ReviewedRepresentation] | None = None,
+    reviewed_by_id: dict[str, Representation] | None = None,
 ) -> pd.DataFrame:
     rows: list[dict[str, object]] = []
     chart_history: dict[str, pd.DataFrame] = {}
@@ -1105,6 +1115,8 @@ def _build_entity_tape(
             status = "Stale"
         else:
             status = "Current"
+        if isinstance(representation, UserEtfRepresentation):
+            status = f"{USER_SET_STATUS_PREFIX}{status}"
         row: dict[str, object] = {
             "_chart_key": chart_key,
             label: name,
@@ -1234,6 +1246,12 @@ def render_discovery(
         _clear_region_descendants()
         st.info("This region has no active sectors in its reviewed classification.")
         return
+    override_store = IndustryEtfOverrideStore(settings.industry_etf_overrides_path)
+    try:
+        override_entries = override_store.load()
+    except (OSError, ValueError) as error:
+        st.error(f"Cannot load user-set industry ETFs: {error}")
+        return
     valid_sector_ids = tuple(sector.sector_id for sector in sectors)
     if st.session_state.get(_SECTOR_KEY) not in (*valid_sector_ids, None):
         _clear_industry_descendants()
@@ -1241,6 +1259,15 @@ def render_discovery(
         st.warning("The saved sector selection is no longer available and was cleared.")
     sector_names = {sector.sector_id: sector.name for sector in sectors}
     selected_sector_id = st.session_state.get(_SECTOR_KEY)
+
+    render_industry_etf_overrides(
+        override_store,
+        scope=scope,
+        nodes=nodes,
+        sector_id=selected_sector_id,
+        as_of=latest_completed_us_session(requested_as_of),
+        entries=override_entries,
+    )
 
     industries = tuple(
         node
@@ -1316,7 +1343,24 @@ def render_discovery(
         else ()
     )
     visible_representations = (*representations, *reviewed_representations)
-    reviewed_by_id = {item.node_id: item for item in visible_representations}
+    reviewed_by_id: dict[str, Representation] = {
+        item.node_id: item for item in visible_representations
+    }
+    if selected_sector_id is not None:
+        entity_names = dict(selected_entities)
+        for entry in override_entries:
+            if (
+                entry.scope == scope
+                and entry.node_id in entity_names
+                and entry.effective_from <= requested_as_of
+            ):
+                reviewed_by_id[entry.node_id] = UserEtfRepresentation(
+                    node_id=entry.node_id,
+                    name=entity_names[entry.node_id],
+                    symbol=entry.symbol,
+                    effective_from=entry.effective_from,
+                )
+    visible_representations = tuple(reviewed_by_id.values())
     representation_by_id = {
         item.node_id: item.symbol
         for item in visible_representations
@@ -1372,6 +1416,9 @@ def render_discovery(
                 force_refresh=force_refresh,
                 retry_limit=settings.retry_limit,
                 settings=settings,
+                allow_user_overrides=any(
+                    isinstance(item, UserEtfRepresentation) for item in visible_representations
+                ),
             )
         discovery_loaded = True
     except PermissionError as error:
@@ -1495,6 +1542,11 @@ def render_discovery(
         finally:
             loading_host.empty()
     elif selected_industry_id is None:
+        if any(isinstance(item, UserEtfRepresentation) for item in visible_representations):
+            st.caption(
+                "Industries marked USER SET use local ticker selections, "
+                "not reviewed ETF mappings."
+            )
         st.caption(
             "Basket returns are weighted constituent returns. Basket price and volume charts "
             "are unavailable because a basket is not a traded ETF."

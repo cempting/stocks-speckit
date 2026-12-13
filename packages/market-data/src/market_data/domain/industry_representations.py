@@ -83,6 +83,32 @@ class ReviewedRepresentation:
 
 
 @dataclass(frozen=True, slots=True)
+class UserEtfRepresentation:
+    """A local selection, not a catalog approval or verified ETF listing."""
+
+    node_id: str
+    name: str
+    symbol: str
+    effective_from: date
+    kind: Literal["etf"] = "etf"
+    constituents: tuple[BasketConstituent, ...] = ()
+
+    @property
+    def invalid_reason(self) -> str | None:
+        return None if self.symbol else "A user-set ticker is required"
+
+    def active_on(self, as_of: date) -> bool:
+        return self.effective_from <= as_of
+
+    @property
+    def symbols(self) -> tuple[str, ...]:
+        return (self.symbol,) if self.symbol else ()
+
+
+Representation = ReviewedRepresentation | UserEtfRepresentation
+
+
+@dataclass(frozen=True, slots=True)
 class RepresentationReviewItem:
     region_id: str
     classification_id: str
@@ -99,7 +125,7 @@ RepresentationPeriodResult = PerformancePeriodResult
 
 
 def representation_performance(
-    representation: ReviewedRepresentation,
+    representation: Representation,
     history: dict[str, pd.DataFrame],
     *,
     as_of: date,
@@ -121,9 +147,10 @@ def representation_performance(
     for symbol in symbols:
         frame = history.get(symbol)
         if frame is None or "close" not in frame:
+            label = "approved" if isinstance(representation, ReviewedRepresentation) else "user-set"
             constituent_results[symbol] = {
                 period: PerformancePeriodResult(
-                    None, f"No approved constituent history for {symbol}"
+                    None, f"No {label} constituent history for {symbol}"
                 )
                 for period in PERFORMANCE_PERIODS
             }
@@ -183,7 +210,10 @@ def representation_performance(
                 )
             )
             if not isfinite(value):
-                raise InsufficientHistoryError(f"Invalid approved representation {period} return")
+                label = (
+                    "approved" if isinstance(representation, ReviewedRepresentation) else "user-set"
+                )
+                raise InsufficientHistoryError(f"Invalid {label} representation {period} return")
             results[period] = RepresentationPeriodResult(value)
         except ValueError as error:
             results[period] = RepresentationPeriodResult(None, str(error))

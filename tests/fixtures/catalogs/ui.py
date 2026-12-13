@@ -151,6 +151,7 @@ def configure_ui(monkeypatch: pytest.MonkeyPatch, manifest: Path) -> list[tuple[
     monkeypatch.setenv("MARKET_CATALOG_MANIFEST_PATH", str(publish_entry(manifest)))
     monkeypatch.setenv("MARKET_UNIVERSE_DATABASE_PATH", str(manifest.parent / "unused.sqlite"))
     monkeypatch.setenv("MARKET_DATA_SOURCE_CACHE_PATH", str(manifest.parent / "price-cache"))
+    monkeypatch.setenv("INDUSTRY_ETF_OVERRIDES_PATH", str(manifest.parent / "etf-overrides.json"))
     evidence_root = manifest.parent / "synthetic-company-evidence"
     monkeypatch.setenv("COMPANY_EVIDENCE_ROOT", str(evidence_root))
     store = CompanyEvidenceFiles(evidence_root)

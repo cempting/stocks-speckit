@@ -32,6 +32,7 @@ class Settings:
     yahoo_classification_cache_path: str = ".cache/yahoo-classifications.json"
     company_evidence_root: str = DEFAULT_COMPANY_EVIDENCE_ROOT
     sec_edgar_user_agent: str = field(default="", repr=False)
+    industry_etf_overrides_path: str = "data/industry-etf-overrides.json"
 
 
 def load_settings() -> Settings:
@@ -64,4 +65,7 @@ def load_settings() -> Settings:
         ),
         company_evidence_root=str(resolve_company_evidence_root()),
         sec_edgar_user_agent=os.getenv("SEC_EDGAR_USER_AGENT", "").strip(),
+        industry_etf_overrides_path=os.getenv(
+            "INDUSTRY_ETF_OVERRIDES_PATH", "data/industry-etf-overrides.json"
+        ),
     )

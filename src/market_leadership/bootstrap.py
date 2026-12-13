@@ -28,9 +28,9 @@ from market_leadership.application.load_stock_history import (
     StockHistorySeries,
 )
 from market_leadership.application.ports import (
+    MarketDataContext,
     MarketDataProvider,
     MarketDataProviderCatalog,
-    PriceRequestContext,
     ProviderCapability,
 )
 from market_leadership.application.request_market_data import (
@@ -327,6 +327,7 @@ def build_market_data_request(settings: Settings) -> RequestMarketData:
         settings.source_cache_path,
         catalog_entry=settings.catalog_manifest_path,
         source_assessments=CompanyEvidenceFiles(Path(settings.company_evidence_root)),
+        overrides_path=settings.industry_etf_overrides_path,
     )
 
 
@@ -337,11 +338,16 @@ def resolve_price_contexts(
     *,
     provider_id: str,
     as_of: date,
-) -> tuple[PriceRequestContext, ...]:
+    override_scope: Scope | None = None,
+) -> tuple[MarketDataContext, ...]:
     return PriceRequestAuthority(
         settings.catalog_manifest_path,
         CompanyEvidenceFiles(Path(settings.company_evidence_root)),
-    ).contexts_for(snapshot, provider_id=provider_id, symbols=symbols, as_of=as_of)
+        overrides_path=settings.industry_etf_overrides_path,
+    ).contexts_for(
+        snapshot, provider_id=provider_id, symbols=symbols, as_of=as_of,
+        override_scope=override_scope,
+    )
 
 
 def load_authorized_industry_medians(
@@ -391,11 +397,11 @@ def load_authorized_industry_medians(
         membership_revision=revision,
         force_refresh=force_refresh,
     )
-    current_contexts = resolve_price_contexts(
+    _current_contexts = resolve_price_contexts(
         settings, snapshot, symbols, provider_id="yfinance", as_of=as_of
     )
     # REVIEW: The price authority recheck is intentionally disabled.
-    # if current_contexts != contexts:
+    # if _current_contexts != contexts:
     #     raise PermissionError("Price authority changed while computing industry ranges")
     return medians
 
@@ -425,5 +431,6 @@ def build_request_provider(
             source_cache_path,
             catalog_entry=settings.catalog_manifest_path,
             source_assessments=CompanyEvidenceFiles(Path(settings.company_evidence_root)),
+            overrides_path=settings.industry_etf_overrides_path,
         ),
     )

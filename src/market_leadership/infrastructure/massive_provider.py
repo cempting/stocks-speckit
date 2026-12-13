@@ -6,7 +6,7 @@ from typing import Protocol, cast
 
 import pandas as pd
 
-from market_leadership.application.ports import PriceRequestContext
+from market_leadership.application.ports import MarketDataContext
 from market_leadership.infrastructure.provider_errors import (
     ProviderRequestError,
     is_retryable_provider_failure,
@@ -69,7 +69,7 @@ class MassiveProvider:
         start: date,
         end: date,
         force: bool = False,
-        context: tuple[PriceRequestContext, ...] = (),
+        context: tuple[MarketDataContext, ...] = (),
         intent: str = "acquire",
     ) -> dict[str, pd.DataFrame]:
         del force, context, intent

@@ -8,7 +8,7 @@ import pandas as pd
 
 from market_data.catalog import CatalogSnapshot
 from market_data.domain.company_evidence import CompanyAssociation
-from market_leadership.application.ports import MarketDataProvider, PriceRequestContext
+from market_leadership.application.ports import MarketDataContext, MarketDataProvider
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,7 +108,7 @@ def load_stock_history(
     *,
     as_of: date,
     force: bool = False,
-    context: tuple[PriceRequestContext, ...] = (),
+    context: tuple[MarketDataContext, ...] = (),
 ) -> StockHistoryBatch:
     if not symbols or len(set(symbols)) != len(symbols):
         raise ValueError("Stock history requires a nonempty, duplicate-free member set")
@@ -148,7 +148,7 @@ def load_verified_listing_history(
     start: date,
     end: date,
     force: bool = False,
-    context: tuple[PriceRequestContext, ...] = (),
+    context: tuple[MarketDataContext, ...] = (),
 ) -> StockHistoryBatch:
     """Load chart history for one verified listing without an issuer binding."""
     if not instrument_id.strip() or not listing_id.strip():
@@ -191,7 +191,7 @@ def load_selected_listing_history(
     lookback_days: int = 550,
     require_primary: bool = True,
     force: bool = False,
-    context: tuple[PriceRequestContext, ...] = (),
+    context: tuple[MarketDataContext, ...] = (),
 ) -> StockHistoryBatch:
     window, failure = prepare_listing_history_window(
         catalog,
@@ -257,7 +257,7 @@ def _fetch_history(
     start: date,
     end: date,
     force: bool,
-    context: tuple[PriceRequestContext, ...],
+    context: tuple[MarketDataContext, ...],
 ) -> dict[str, pd.DataFrame]:
     if context:
         return provider.fetch_daily_history(
