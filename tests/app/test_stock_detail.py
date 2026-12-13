@@ -14,9 +14,77 @@ from market_data.domain.peer_scores import (
 )
 from market_data.domain.stock_selection import MembershipEntry
 from market_leadership.application.score_industry import IndustryScoreResult, StockScoreEvidence
-from tests.fixtures.catalogs.ui import DailyProvider, configure_ui, detail_release
+from tests.fixtures.catalogs.ui import (
+    DailyProvider,
+    configure_pagination_ui,
+    configure_ui,
+    detail_release,
+    edit_csv,
+    publish_entry,
+)
 
 ROOT = Path(__file__).parents[2]
+
+
+def test_later_page_placeholder_opens_by_identity_and_returns(monkeypatch, catalog_release):
+    configure_pagination_ui(monkeypatch, catalog_release, 21)
+    prefix = "market_leadership.progressive_discovery."
+    app = AppTest.from_file(ROOT / "src/market_leadership/ui/workflows/discovery_page.py").run(
+        timeout=30
+    )
+    app.button(prefix + "sector_tape_select_test-sector").click().run(timeout=30)
+    app.button(prefix + "industry_tape_select_test-cloud").click().run(timeout=30)
+    app.button(prefix + "page_next").click().run(timeout=30)
+    app.button(prefix + "stock_tape_select_page-stock-020").click().run(timeout=30)
+    assert not app.exception
+    assert app.session_state[prefix + "stock"] == "page-stock-020"
+    assert any("Page stock 020" in title.value for title in app.title)
+    app.button(prefix + "placeholder_back").click().run(timeout=30)
+    assert not app.exception
+    assert any("21–21 of 21" in item.value for item in app.caption)
+
+
+def test_later_page_verified_stock_preserves_page_on_return(monkeypatch, catalog_release):
+    _calls, verified = configure_pagination_ui(monkeypatch, catalog_release, 22)
+    prefix = "market_leadership.progressive_discovery."
+    app = AppTest.from_file(ROOT / "src/market_leadership/ui/workflows/discovery_page.py").run(
+        timeout=30
+    )
+    app.button(prefix + "sector_tape_select_test-sector").click().run(timeout=30)
+    app.button(prefix + "industry_tape_select_test-cloud").click().run(timeout=30)
+    app.segmented_control(prefix + "thumbnail_period").set_value("1w").run(timeout=30)
+    as_of = app.date_input[0].value
+    app.button(prefix + "page_next").click().run(timeout=30)
+    verified.clear()
+    app.button(prefix + "stock_tape_select_page-stock-020").click().run(timeout=30)
+    assert not app.exception
+    assert app.session_state[prefix + "stock"] == "page-stock-020"
+    assert any("Page stock 020" in title.value for title in app.title)
+    assert set(verified) <= {"PAGE020"}
+    app.button(prefix + "breadcrumb_industry").click().run(timeout=30)
+    assert not app.exception
+    assert any("21–22 of 22" in item.value for item in app.caption)
+    assert app.selectbox(prefix + "page_size").value == "20"
+    assert app.segmented_control(prefix + "thumbnail_period").value == "1w"
+    assert app.date_input[0].value == as_of
+
+
+def test_removed_selected_stock_is_cleared_against_full_membership(monkeypatch, catalog_release):
+    configure_pagination_ui(monkeypatch, catalog_release, 22)
+    prefix = "market_leadership.progressive_discovery."
+    app = AppTest.from_file(ROOT / "src/market_leadership/ui/workflows/discovery_page.py").run(
+        timeout=30
+    )
+    app.button(prefix + "sector_tape_select_test-sector").click().run(timeout=30)
+    app.button(prefix + "industry_tape_select_test-cloud").click().run(timeout=30)
+    app.button(prefix + "page_next").click().run(timeout=30)
+    app.button(prefix + "stock_tape_select_page-stock-020").click().run(timeout=30)
+    edit_csv(catalog_release, "stocks", lambda rows: rows.__delitem__(slice(10, None)))
+    publish_entry(catalog_release)
+    app.run(timeout=30)
+    assert not app.exception
+    assert prefix + "stock" not in app.session_state
+    assert any("1–10 of 10" in item.value for item in app.caption)
 
 
 def _score_result(members: tuple[MembershipEntry, ...]) -> IndustryScoreResult:

@@ -25,6 +25,7 @@ from tests.company_evidence_helpers import (
 )
 from tests.fixtures.catalogs.ui import (
     DailyProvider,
+    configure_pagination_ui,
     configure_ui,
     detail_release,
     edit_csv,
@@ -35,6 +36,86 @@ _PREFIX = "market_leadership.progressive_discovery."
 _MA_WARMUP_DAYS = ceil(150 * 365.25 / 252)
 
 APP = Path(__file__).parents[2] / "src/market_leadership/ui/workflows/discovery_page.py"
+
+
+def test_member_chart_requests_follow_visible_page(monkeypatch, catalog_release):
+    from market_leadership.ui.components.loading_placeholders import stock_loading_rows
+
+    calls, verified = configure_pagination_ui(monkeypatch, catalog_release, 22)
+    loading_ids: list[tuple[str, ...]] = []
+
+    def record_loading(members, *, as_of):
+        loading_ids.append(tuple(member.instrument_id for member in members))
+        return stock_loading_rows(members, as_of=as_of)
+
+    monkeypatch.setattr(
+        "market_leadership.ui.components.loading_placeholders.stock_loading_rows", record_loading
+    )
+    app = AppTest.from_file(APP).run(timeout=30)
+    app.button(_PREFIX + "sector_tape_select_test-sector").click().run(timeout=30)
+    calls.clear()
+    app.button(_PREFIX + "industry_tape_select_test-cloud").click().run(timeout=30)
+    assert not app.exception
+    expected = tuple(f"PAGE{i:03d}" for i in range(20))
+    assert loading_ids[-1] == tuple(f"page-stock-{i:03d}" for i in range(20))
+    member_calls = [call for call in calls if any(symbol.startswith("PAGE") for symbol in call)]
+    assert member_calls == [expected]
+    assert verified == list(expected)
+    calls.clear()
+    verified.clear()
+    app.button(_PREFIX + "page_next").click().run(timeout=30)
+    assert not app.exception
+    assert [call for call in calls if any(symbol.startswith("PAGE") for symbol in call)] == [
+        ("PAGE020",)
+    ]
+    assert verified == ["PAGE020"]
+    assert loading_ids[-1] == ("page-stock-020", "page-stock-021")
+    calls.clear()
+    verified.clear()
+    app.button(_PREFIX + "page_previous").click().run(timeout=30)
+    assert not [call for call in calls if any(symbol.startswith("PAGE") for symbol in call)]
+    assert not verified
+    next(button for button in app.button if button.label == "Refresh data").click().run(timeout=30)
+    assert not app.exception
+    assert [call for call in calls if any(symbol.startswith("PAGE") for symbol in call)] == [
+        expected
+    ]
+    assert verified == list(expected)
+    calls.clear()
+    verified.clear()
+    app.selectbox(_PREFIX + "page_size").select("50").run(timeout=30)
+    assert not [call for call in calls if any(symbol.startswith("PAGE") for symbol in call)]
+    assert not verified
+
+
+def test_member_page_failure_is_visible_and_retryable(monkeypatch, catalog_release):
+    calls, _verified = configure_pagination_ui(monkeypatch, catalog_release, 22)
+    failed = False
+
+    class FailOnceProvider(DailyProvider):
+        def fetch_daily_history(
+            self, symbols, *, start, end, force=False, context=(), intent="acquire"
+        ):
+            nonlocal failed
+            if len(symbols) > 1 and symbols[0].startswith("PAGE") and not failed:
+                failed = True
+                raise ValueError("controlled member failure")
+            return super().fetch_daily_history(
+                symbols, start=start, end=end, force=force, context=context, intent=intent
+            )
+
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.build_request_provider",
+        lambda *_args, **_kwargs: FailOnceProvider(calls),
+    )
+    app = AppTest.from_file(APP).run(timeout=30)
+    app.button(_PREFIX + "sector_tape_select_test-sector").click().run(timeout=30)
+    app.button(_PREFIX + "industry_tape_select_test-cloud").click().run(timeout=30)
+    assert any("controlled member failure" in error.value for error in app.error)
+    app.run(timeout=30)
+    assert not app.exception
+    assert not any("controlled member failure" in error.value for error in app.error)
+    assert any(call == tuple(f"PAGE{i:03d}" for i in range(20)) for call in calls)
 
 
 @pytest.mark.parametrize("industry", [False, True])

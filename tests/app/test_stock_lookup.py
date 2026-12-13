@@ -121,6 +121,9 @@ def test_lookup_requires_explicit_identity_and_listing_before_automatic_loading(
     app, provider_calls, history_calls, evidence_calls = _run_lookup(
         monkeypatch, catalog_release, tmp_path
     )
+    assert not any(widget.label == "Stocks per page" for widget in app.selectbox)
+    assert not any(button.label in {"Previous", "Next"} for button in app.button)
+    assert not history_calls
     app.text_input(LOOKUP_PREFIX + "lookup_query").set_value("share-class").run(timeout=20)
 
     instrument_picker = app.selectbox(LOOKUP_PREFIX + "lookup_instrument")
@@ -141,6 +144,7 @@ def test_lookup_requires_explicit_identity_and_listing_before_automatic_loading(
     app.button(LOOKUP_PREFIX + "open_lookup").click().run(timeout=20)
 
     assert not app.exception
+    assert not any(widget.label == "Stocks per page" for widget in app.selectbox)
     assert any("share-class-b" in item.value for item in app.caption)
     assert history_calls == ["selected history"]
     assert provider_calls

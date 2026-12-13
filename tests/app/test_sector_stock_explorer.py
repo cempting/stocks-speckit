@@ -1,5 +1,5 @@
 import json
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -7,7 +7,13 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from tests.fixtures.catalogs.ui import bound_classification, configure_ui, edit_csv, publish_entry
+from tests.fixtures.catalogs.ui import (
+    bound_classification,
+    configure_pagination_ui,
+    configure_ui,
+    edit_csv,
+    publish_entry,
+)
 
 ROOT = Path(__file__).parents[2]
 PAGE = ROOT / "src/market_leadership/ui/workflows/discovery_page.py"
@@ -51,6 +57,121 @@ def _stocks(app):
     app.button(PREFIX + "sector_tape_select_test-sector").click().run(timeout=20)
     _select_industry(app, PREFIX, "test-cloud").run(timeout=20)
     return app
+
+
+def test_pagination_controls_page_through_stable_members(monkeypatch, catalog_release):
+    configure_pagination_ui(monkeypatch, catalog_release, 21)
+    app = AppTest.from_file(PAGE).run(timeout=30)
+    assert not any(widget.label == "Stocks per page" for widget in app.selectbox)
+    _stocks(app)
+    size = app.selectbox(PREFIX + "page_size")
+    assert size.options == ["20", "50", "100", "All"]
+    assert size.value == "20"
+    assert app.button(PREFIX + "page_previous").disabled
+    assert not app.button(PREFIX + "page_next").disabled
+    assert any("1–20 of 21" in item.value for item in app.caption)
+    assert app.button(PREFIX + "stock_tape_select_page-stock-000")
+    assert not any(
+        button.key == PREFIX + "stock_tape_select_page-stock-020" for button in app.button
+    )
+    app.button(PREFIX + "page_next").click().run(timeout=30)
+    assert not app.exception
+    assert any("21–21 of 21" in item.value for item in app.caption)
+    assert app.button(PREFIX + "page_next").disabled
+    assert app.button(PREFIX + "stock_tape_select_page-stock-020")
+
+
+@pytest.mark.parametrize("count", [0, 1, 20, 21, 50, 100, 121])
+def test_pagination_covers_all_members_once(monkeypatch, catalog_release, count):
+    configure_pagination_ui(monkeypatch, catalog_release, count)
+    app = _stocks(AppTest.from_file(PAGE).run(timeout=30))
+    assert not app.exception
+    if not count:
+        assert any("no active stock memberships" in item.value for item in app.info)
+        assert not any(widget.label == "Stocks per page" for widget in app.selectbox)
+        return
+    seen = []
+    while True:
+        seen.extend(
+            button.key.removeprefix(PREFIX + "stock_tape_select_")
+            for button in app.button
+            if button.key and button.key.startswith(PREFIX + "stock_tape_select_")
+        )
+        if app.button(PREFIX + "page_next").disabled:
+            break
+        app.button(PREFIX + "page_next").click().run(timeout=30)
+        assert not app.exception
+    assert seen == [f"page-stock-{index:03d}" for index in range(count)]
+    app.selectbox(PREFIX + "page_size").select("All").run(timeout=30)
+    assert not app.exception
+    assert len([
+        button for button in app.button
+        if button.key and button.key.startswith(PREFIX + "stock_tape_select_")
+    ]) == count
+
+
+def test_page_size_change_preserves_first_visible_member(monkeypatch, catalog_release):
+    configure_pagination_ui(monkeypatch, catalog_release, 121)
+    app = _stocks(AppTest.from_file(PAGE).run(timeout=30))
+    app.button(PREFIX + "page_next").click().run(timeout=30)
+    app.button(PREFIX + "page_next").click().run(timeout=30)
+    assert app.button(PREFIX + "stock_tape_select_page-stock-040")
+    app.selectbox(PREFIX + "page_size").select("50").run(timeout=30)
+    assert not app.exception
+    assert any("1–50 of 121" in item.value for item in app.caption)
+    assert app.button(PREFIX + "stock_tape_select_page-stock-040")
+    app.selectbox(PREFIX + "page_size").select("100").run(timeout=30)
+    assert any("1–100 of 121" in item.value for item in app.caption)
+    app.selectbox(PREFIX + "page_size").select("All").run(timeout=30)
+    app.selectbox(PREFIX + "page_size").select("20").run(timeout=30)
+    assert any("1–20 of 121" in item.value for item in app.caption)
+
+
+@pytest.mark.parametrize("size", ["50", "100"])
+def test_larger_page_sizes_cover_complete_cohort(monkeypatch, catalog_release, size):
+    configure_pagination_ui(monkeypatch, catalog_release, 121)
+    app = _stocks(AppTest.from_file(PAGE).run(timeout=30))
+    app.selectbox(PREFIX + "page_size").select(size).run(timeout=30)
+    seen = []
+    while True:
+        seen.extend(
+            button.key.removeprefix(PREFIX + "stock_tape_select_")
+            for button in app.button
+            if button.key and button.key.startswith(PREFIX + "stock_tape_select_")
+        )
+        if app.button(PREFIX + "page_next").disabled:
+            break
+        app.button(PREFIX + "page_next").click().run(timeout=30)
+        assert not app.exception
+    assert seen == [f"page-stock-{index:03d}" for index in range(121)]
+
+
+def test_pagination_clamps_and_resets_context_retaining_size(monkeypatch, catalog_release):
+    configure_pagination_ui(monkeypatch, catalog_release, 22)
+    app = _stocks(AppTest.from_file(PAGE).run(timeout=30))
+    app.session_state[PREFIX + "page"] = 99
+    app.run(timeout=30)
+    assert any("21–22 of 22" in item.value for item in app.caption)
+    app.date_input[0].set_value(app.date_input[0].value - timedelta(days=1)).run(timeout=30)
+    assert any("1–20 of 22" in item.value for item in app.caption)
+    app.selectbox(PREFIX + "page_size").select("50").run(timeout=30)
+    app.button(PREFIX + "breadcrumb_sector").click().run(timeout=30)
+    assert not any(widget.label == "Stocks per page" for widget in app.selectbox)
+    _select_industry(app, PREFIX, "test-cloud").run(timeout=30)
+    assert app.selectbox(PREFIX + "page_size").value == "50"
+    assert any("1–22 of 22" in item.value for item in app.caption)
+
+
+def test_membership_shrink_clamps_page(monkeypatch, catalog_release):
+    configure_pagination_ui(monkeypatch, catalog_release, 22)
+    app = _stocks(AppTest.from_file(PAGE).run(timeout=30))
+    app.button(PREFIX + "page_next").click().run(timeout=30)
+    edit_csv(catalog_release, "stocks", lambda rows: rows.__delitem__(slice(10, None)))
+    publish_entry(catalog_release)
+    app.run(timeout=30)
+    assert not app.exception
+    assert any("1–10 of 10" in item.value for item in app.caption)
+    assert app.button(PREFIX + "page_next").disabled
 
 
 @pytest.mark.parametrize("industry", ["test-cloud", "test-specialist", "test-empty"])

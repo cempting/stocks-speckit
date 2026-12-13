@@ -1,10 +1,17 @@
 # Quickstart: Sector-to-Stock Explorer
 
-## 2026-12-13 Stock pagination validation (planned)
+## 2026-12-13 Stock pagination validation
 
 Prerequisites: Python 3.12 and the existing `uv` environment. Run from the repository
 root. Implement the test cases before implementation and verify that they fail against
 the current all-members renderer for the intended missing-pagination reasons.
+
+Pre-implementation red phase: the initial three AppTests failed as expected: the
+page-size and next-page widgets did not exist, and a controlled catalog requested 21
+verified symbols instead of limiting the initial batch to 20. The initial fixture
+mistakenly placed its last row in another industry; that fixture was corrected after
+the application edit, so the complete pre-implementation gate remains open. These
+observations use the isolated provider, not live data.
 
 ```bash
 uv run --no-sync pytest -q tests/app/test_sector_stock_explorer.py \
@@ -45,6 +52,35 @@ size, previous/next and detail-return flows, keyboard and touch interaction, pag
 text, chart readability, and local table scrolling. Verify no clipped controls or
 page-level horizontal overflow. Check long labels, dark/light themes, empty results and
 a failed chart load. The planned checks are not evidence that pagination is implemented.
+
+### Execution evidence
+
+- The controlled catalog was checked with 0, 1, 20, 21, 50, 100 and 121 members.
+  AppTests verified full ordered coverage, all page sizes, first-visible anchoring,
+  date reset, actual membership shrink/clamping, later-page verified and placeholder
+  detail, and revalidation after the selected member was removed.
+- Recorded list requests covered the visible eligible symbols only. Tests checked
+  placeholder exclusion, loading rows, warmed-page return, overlap, visible-page
+  refresh, and an explicit batch failure followed by a successful retry. These
+  observations do not cover benchmark, selected-detail or non-chart evidence calls.
+- The focused app/component suite passed 236 tests before the last additional targeted
+  cases; those additional cases also passed separately.
+- Final offline CI: 1,591 tests passed, one live test deselected, 12 dependency
+  deprecation warnings; Ruff and Pyright passed and all three wheels built. An earlier
+  full run overlapped edits to Python tests and produced Streamlit source-inspection
+  errors; rerunning after edits stopped passed.
+- A loopback-only browser fixture showed 1–20 of 121 at 1440px, page 2 and a verified
+  stock detail/return, and 40 chart visualizations. At 390px it showed page 2, then
+  page 3 in dark mode; changing 20 to 50 retained the first previously visible member.
+  Enter activated Next, and a separate touch-emulated phone session tapped Next.
+  Document width matched viewport width at both widths in the observed states.
+  The empty-industry state was displayed; the 390px industry tape scrolled locally
+  from 0 to 174px with no page-wide overflow.
+- Browser acceptance remains incomplete: long labels, a browser-observed failed chart
+  load and retry, comprehensive light/dark viewport combinations, and the full chart
+  and stock-table interaction matrix were not verified. An attempt to stage the
+  controlled browser failure timed out before confirming the hold. Do not mark the
+  browser matrix or the earlier T059 layout gate complete.
 
 ## 2026-12-13 Discovery layout validation
 

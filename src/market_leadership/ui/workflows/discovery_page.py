@@ -103,6 +103,10 @@ _EVIDENCE_RESEARCH_CONTEXT_KEY = _PREFIX + "evidence_research_context"
 _EVIDENCE_RESEARCH_GENERATION_KEY = _PREFIX + "evidence_research_generation"
 _SCORES_KEY = _PREFIX + "scores"
 _LISTING_HISTORY_KEY = _PREFIX + "verified_listing_history"
+_PAGE_CONTEXT_KEY = _PREFIX + "pagination_context"
+_PAGE_KEY = _PREFIX + "page"
+_PAGE_SIZE_KEY = _PREFIX + "page_size"
+_PAGE_SIZE_STATE_KEY = _PREFIX + "page_size_state"
 _ROW_MA_WARMUP_DAYS = ceil(150 * 365.25 / 252)
 
 _DISCOVERY_HEADER_STYLE = """
@@ -241,6 +245,7 @@ def _clear_industry_descendants() -> None:
     st.session_state.pop(_INDUSTRY_KEY, None)
     st.session_state.pop(_STOCK_KEY, None)
     st.session_state.pop(_STOCK_PICKER_KEY, None)
+    st.session_state.pop(_PAGE_CONTEXT_KEY, None)
 
 
 def _clear_member_context() -> None:
@@ -678,6 +683,53 @@ def _stock_label(member: StockRow, as_of: date) -> str:
     return f"{symbol} · {member.name}" if symbol else f"Unresolved · {member.name}"
 
 
+def _change_page_size() -> None:
+    previous_size = st.session_state.get(_PAGE_SIZE_STATE_KEY, "20")
+    page = st.session_state.get(_PAGE_KEY, 1)
+    offset = 0 if previous_size == "All" else (page - 1) * int(previous_size)
+    new_size = st.session_state[_PAGE_SIZE_KEY]
+    st.session_state[_PAGE_KEY] = 1 if new_size == "All" else offset // int(new_size) + 1
+    st.session_state[_PAGE_SIZE_STATE_KEY] = new_size
+
+
+def _move_page(delta: int) -> None:
+    st.session_state[_PAGE_KEY] += delta
+
+
+def _stock_page(
+    members: tuple[StockRow, ...], *, context: tuple[object, ...], show_controls: bool
+) -> tuple[StockRow, ...]:
+    if st.session_state.get(_PAGE_CONTEXT_KEY) != context:
+        st.session_state[_PAGE_CONTEXT_KEY] = context
+        st.session_state[_PAGE_KEY] = 1
+    size = st.session_state.setdefault(_PAGE_SIZE_STATE_KEY, "20")
+    st.session_state.setdefault(_PAGE_SIZE_KEY, size)
+    page_count = 1 if size == "All" else max(1, ceil(len(members) / int(size)))
+    page = max(1, min(st.session_state.get(_PAGE_KEY, 1), page_count))
+    st.session_state[_PAGE_KEY] = page
+    start = 0 if size == "All" else (page - 1) * int(size)
+    end = len(members) if size == "All" else min(start + int(size), len(members))
+    if show_controls:
+        size_col, previous_col, next_col = st.columns([2, 1, 1], vertical_alignment="bottom")
+        with size_col:
+            st.selectbox(
+                "Stocks per page", ("20", "50", "100", "All"), key=_PAGE_SIZE_KEY,
+                on_change=_change_page_size,
+            )
+        with previous_col:
+            st.button(
+                "Previous", key=_PREFIX + "page_previous", disabled=page == 1,
+                on_click=_move_page, args=(-1,), use_container_width=True,
+            )
+        with next_col:
+            st.button(
+                "Next", key=_PREFIX + "page_next", disabled=page == page_count,
+                on_click=_move_page, args=(1,), use_container_width=True,
+            )
+        st.caption(f"Stocks {start + 1}–{end} of {len(members)} · Page {page} of {page_count}")
+    return members[start:end]
+
+
 def _render_member_tape(
     *,
     snapshot: CatalogSnapshot,
@@ -700,15 +752,28 @@ def _render_member_tape(
     members = membership_result.members
 
     if membership_result.state == "empty_membership":
+        st.session_state[_PAGE_CONTEXT_KEY] = (scope, industry_id, requested_as_of)
+        st.session_state[_PAGE_KEY] = 1
         loading_host.empty()
         _clear_stock_selection()
         st.info("This reviewed industry has no active stock memberships for the selected date.")
         return
 
+    stock_by_id = {member.instrument_id: member for member in members}
+    selected_stock_id = st.session_state.get(_STOCK_KEY)
+    if selected_stock_id is not None and selected_stock_id not in stock_by_id:
+        _clear_stock_selection()
+        selected_stock_id = None
+    visible_members = _stock_page(
+        members, context=(scope, industry_id, requested_as_of),
+        show_controls=selected_stock_id is None,
+    )
+    list_members = visible_members if selected_stock_id is None else ()
+
     with loading_host.container():
-        if st.session_state.get(_STOCK_KEY) is None:
+        if selected_stock_id is None:
             render_loading_rows(
-                stock_loading_rows(members, as_of=requested_as_of),
+                stock_loading_rows(list_members, as_of=requested_as_of),
                 label="stock charts and scores",
             )
         else:
@@ -723,7 +788,10 @@ def _render_member_tape(
         raise CatalogError("inactive_node", "NodeId")
     comparison_label = industry_path_label(selected_node, active_nodes)
 
-    provider_symbols = snapshot.provider_symbols(scope, industry_id, requested_as_of)
+    provider_symbols = tuple(dict.fromkeys(
+        symbol for member in list_members
+        if (symbol := member.provider_symbol_on(requested_as_of))
+    ))
     history_batch: StockHistoryBatch | None = None
     history_by_symbol: dict[str, object] = {}
     if provider_symbols:
@@ -784,7 +852,7 @@ def _render_member_tape(
     )
     row_start = preview_start - timedelta(days=_ROW_MA_WARMUP_DAYS)
     verified_by_symbol: dict[str, StockHistorySeries] = {}
-    for member in members:
+    for member in list_members:
         symbol = member.provider_symbol_on(requested_as_of)
         listing = member.listing
         if not symbol or listing is None:
@@ -807,7 +875,7 @@ def _render_member_tape(
             verified_by_symbol[symbol] = batch.series[0]
     rows: list[StockTapeRow] = []
     symbol_by_id: dict[str, str] = {}
-    for member in members:
+    for member in list_members:
         symbol = member.provider_symbol_on(requested_as_of) or ""
         if symbol:
             symbol_by_id[member.instrument_id] = symbol
@@ -850,13 +918,7 @@ def _render_member_tape(
             )
         )
 
-    stock_frame = build_stock_tape_frame(tuple(rows), preview_start=preview_start)
-    stock_by_id = {member.instrument_id: member for member in members}
     st.session_state.pop(_STOCK_PICKER_KEY, None)
-    selected_stock_id = st.session_state.get(_STOCK_KEY)
-    if selected_stock_id is not None and selected_stock_id not in stock_by_id:
-        _clear_stock_selection()
-        selected_stock_id = None
     if selected_stock_id is not None:
         member = stock_by_id[selected_stock_id]
         if member.provider_symbol_on(requested_as_of) is None:
@@ -1000,12 +1062,13 @@ def _render_member_tape(
         loading_host.empty()
         return
 
+    stock_frame = build_stock_tape_frame(tuple(rows), preview_start=preview_start)
     selected_rows = render_selectable_stock_tape(
         stock_frame, key=_PREFIX + "stock_tape", show_volume_legend=False
     )
     loading_host.empty()
     if selected_rows:
-        st.session_state[_STOCK_KEY] = members[selected_rows[0]].instrument_id
+        st.session_state[_STOCK_KEY] = visible_members[selected_rows[0]].instrument_id
         st.rerun()
 
 

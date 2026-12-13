@@ -92,6 +92,11 @@ yfinance on page load and refresh;
 the provider needs no API key. The first run may therefore require an internet
 connection. Stop the app with Ctrl-C in the terminal.
 
+In Discovery, select a sector and industry to browse its stocks. The stock list
+shows 20 per page by default; choose 50, 100, or All, and use Previous and Next
+to navigate. List charts load for the visible page, so All may take longer.
+Returning from a stock's detail retains the current page and page size.
+
 In Discovery, select a sector, then expand **Set an industry ETF**. Select an industry
 or sub-industry in that sector, enter a Yahoo Finance ticker and effective date,
 and select **Save ETF**. Select
