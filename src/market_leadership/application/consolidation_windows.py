@@ -1,6 +1,7 @@
 """Load verified-industry range medians for the shared consolidation rule."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date
 
 import pandas as pd
@@ -17,6 +18,14 @@ from market_data.domain.consolidation import (
 
 FetchHistory = Callable[..., dict[str, pd.DataFrame]]
 _CACHE: dict[tuple[object, ...], dict[str, float | None]] = {}
+
+
+@dataclass(frozen=True, slots=True)
+class HistoricalMedianEvidence:
+    medians: dict[str, float | None]
+    valid_counts: dict[str, int]
+    requested_count: int
+    missing_symbols: tuple[str, ...]
 
 
 def load_industry_range_medians(
@@ -65,3 +74,55 @@ def load_industry_range_medians(
 
 def clear_industry_range_cache() -> None:
     _CACHE.clear()
+
+
+def historical_industry_medians(
+    snapshot: CatalogSnapshot,
+    *,
+    scope: Scope,
+    industry_id: str,
+    cutoffs: tuple[date, ...],
+    fetch_history: FetchHistory,
+    force_refresh: bool = False,
+) -> dict[date, HistoricalMedianEvidence]:
+    """Calculate each historical median from the members effective at that cutoff."""
+    if not industry_id.strip():
+        raise ValueError("An exact industry is required")
+    if len(set(cutoffs)) != len(cutoffs):
+        raise ValueError("Historical cutoffs must be unique")
+    results: dict[date, HistoricalMedianEvidence] = {}
+    for cutoff in sorted(cutoffs):
+        symbols = snapshot.provider_symbols(scope, industry_id, cutoff)
+        if not symbols:
+            results[cutoff] = HistoricalMedianEvidence(
+                dict.fromkeys(CONSOLIDATION_WINDOW_LENGTHS),
+                dict.fromkeys(CONSOLIDATION_WINDOW_LENGTHS, 0),
+                0,
+                (),
+            )
+            continue
+        frames = fetch_history(
+            symbols,
+            start=consolidation_window_start(cutoff, "1.5y"),
+            end=cutoff,
+            force=force_refresh,
+        )
+        medians: dict[str, float | None] = {}
+        valid_counts: dict[str, int] = {}
+        for length in CONSOLIDATION_WINDOW_LENGTHS:
+            ranges: list[float] = []
+            for symbol in symbols:
+                frame = frames.get(symbol)
+                if frame is not None:
+                    value = window_range_pct(frame, as_of=cutoff, length=length)
+                    if value is not None:
+                        ranges.append(value)
+            medians[length] = industry_median_range_pct(ranges)
+            valid_counts[length] = len(ranges)
+        results[cutoff] = HistoricalMedianEvidence(
+            medians,
+            valid_counts,
+            len(symbols),
+            tuple(symbol for symbol in symbols if symbol not in frames or frames[symbol].empty),
+        )
+    return results
