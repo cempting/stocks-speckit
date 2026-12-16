@@ -9,6 +9,7 @@ from market_data.domain.technical_assessment import (
     AssessmentContext,
     assess_technical,
     assessment_sort_key,
+    technical_filter_conditions,
 )
 from tests.support.technical_assessment_fixtures import daily_history
 
@@ -67,6 +68,43 @@ def test_full_score_and_breakout_date() -> None:
     assert result.sma50_slope.points == 25
     assert result.breakout.event_date == history.index[-3].date()
     assert result.volume.ratio == pytest.approx(2.0)
+
+
+def test_technical_filters_reuse_score_components_and_strict_high() -> None:
+    history, context, _ = _case()
+    conditions = technical_filter_conditions(history, context=context)
+    assert conditions == {
+        "Above 50 SMA": True,
+        "Volume spike": True,
+        "50 SMA rising": True,
+        "Breakout above 20-session high": False,
+    }
+    history.loc[history.index[-1], "close"] = 111.0
+    assert technical_filter_conditions(history, context=context)["Breakout above 20-session high"]
+
+
+def test_technical_filters_do_not_match_stale_or_missing_history() -> None:
+    history, context, _ = _case()
+    result = technical_filter_conditions(history.iloc[:-1], context=context)
+    assert all(value is None for value in result.values())
+    history.loc[history.index[-1], "volume"] = float("nan")
+    result = technical_filter_conditions(history, context=context)
+    assert result["Volume spike"] is None
+    assert result["Above 50 SMA"] is True
+
+
+def test_technical_filters_enforce_equal_and_missing_session_boundaries() -> None:
+    history, context, _ = _case()
+    history.loc[history.index[-55:], "close"] = 100.0
+    result = technical_filter_conditions(history, context=context)
+    assert result["Above 50 SMA"] is False
+    assert result["50 SMA rising"] is False
+    assert result["Breakout above 20-session high"] is False
+    result = technical_filter_conditions(history.drop(history.index[-10]), context=context)
+    assert result["Above 50 SMA"] is None
+    assert result["50 SMA rising"] is None
+    assert result["Breakout above 20-session high"] is None
+    assert result["Volume spike"] is None
 
 
 def test_latest_close_at_resistance_is_not_a_breakout() -> None:

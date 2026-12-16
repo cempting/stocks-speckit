@@ -175,10 +175,32 @@ class DailyProvider:
         }
 
 
-def configure_ui(monkeypatch: pytest.MonkeyPatch, manifest: Path) -> list[tuple[str, ...]]:
+def configure_ui(
+    monkeypatch: pytest.MonkeyPatch, manifest: Path, *, unfiltered: bool = True
+) -> list[tuple[str, ...]]:
     from market_data.company_evidence import CompanyEvidenceFiles
     from market_leadership.infrastructure.provider_errors import ProviderRequestError
     from tests.company_evidence_helpers import price_assessment
+
+    if unfiltered:
+        import streamlit as st
+
+        multiselect = st.multiselect
+        filter_keys = {
+            "market_leadership.progressive_discovery.industry_filters",
+            "market_leadership.progressive_discovery.stock_filters",
+        }
+
+        def unfiltered_multiselect(label, *args, **kwargs):
+            key = kwargs.get("key")
+            marker = f"{key}.test_unfiltered"
+            if key in filter_keys and marker not in st.session_state:
+                st.session_state[key] = []
+                st.session_state[f"{key}_state"] = []
+                st.session_state[marker] = True
+            return multiselect(label, *args, **kwargs)
+
+        monkeypatch.setattr(st, "multiselect", unfiltered_multiselect)
 
     def unavailable_fundamentals(*_args, **_kwargs):
         raise ProviderRequestError("fixture", "fundamentals", retryable=False)
@@ -211,12 +233,12 @@ def configure_ui(monkeypatch: pytest.MonkeyPatch, manifest: Path) -> list[tuple[
 
 
 def configure_pagination_ui(
-    monkeypatch: pytest.MonkeyPatch, manifest: Path, count: int
+    monkeypatch: pytest.MonkeyPatch, manifest: Path, count: int, *, unfiltered: bool = True
 ) -> tuple[list[tuple[str, ...]], list[str]]:
     from market_leadership.application.load_stock_history import StockHistoryBatch
     from market_leadership.application.score_industry import IndustryScoreResult
 
-    calls = configure_ui(monkeypatch, pagination_release(manifest, count))
+    calls = configure_ui(monkeypatch, pagination_release(manifest, count), unfiltered=unfiltered)
     verified_calls: list[str] = []
 
     def verified_history(_provider, *, symbol, as_of, **_kwargs):

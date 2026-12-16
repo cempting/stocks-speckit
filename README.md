@@ -94,8 +94,26 @@ connection. Stop the app with Ctrl-C in the terminal.
 
 In Discovery, select a sector and industry to browse its stocks. The stock list
 shows 20 per page by default; choose 50, 100, or All, and use Previous and Next
-to navigate. List charts load for the visible page, so All may take longer.
-Returning from a stock's detail retains the current page and page size.
+to navigate when no stock filters are active. List charts load for the visible page,
+so All may take longer. Returning from a stock's detail retains the current page
+and page size.
+
+Industry filters use the displayed ETF representation; stock filters scan all
+members and show matching stocks in a scrollable table without pagination.
+Matches appear as batches finish, alongside counts of unavailable and failed data.
+Select a row to open its chart and company evidence. Select multiple conditions to
+require all of them.
+By default, industries must be above the 50 SMA and have a volume spike; stocks
+must be above the 50 SMA. These filters can be changed or cleared.
+Above 50 SMA compares the latest completed close with its 50-session average;
+50 SMA rising compares that average with five sessions earlier. Volume spike
+requires at least twice the preceding 20-session average in one of the latest
+five sessions. Breakout requires the latest close to exceed the preceding
+20-session closing high. Missing, stale, or noncomparable data does not match;
+industry baskets cannot be filtered without comparable representation data.
+Enabling stock filters loads the selected chart period plus moving-average warm-up,
+with a minimum of 120 days, for the selected industry's members. The provider still
+limits batch sizes, so a first scan of a large industry may take time.
 
 In Discovery, select a sector, then expand **Set an industry ETF**. Select an industry
 or sub-industry in that sector, enter a Yahoo Finance ticker and effective date,

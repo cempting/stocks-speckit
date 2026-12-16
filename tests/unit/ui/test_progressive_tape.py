@@ -1,4 +1,6 @@
+import base64
 from datetime import date
+from xml.etree import ElementTree
 
 import pandas as pd
 import pytest
@@ -14,6 +16,7 @@ from market_leadership.ui.components.progressive_tape import (
     attach_chart_series,
     build_price_thumbnail,
     build_stock_tape_frame,
+    build_table_thumbnails,
     build_volume_thumbnail,
 )
 
@@ -23,6 +26,40 @@ def _history(closes: tuple[float, ...]) -> pd.DataFrame:
         {"close": closes, "volume": [100.0] * len(closes)},
         index=pd.date_range("2026-10-19", periods=len(closes), freq="D"),
     )
+
+
+def test_table_thumbnails_keep_sma_and_direction_colors() -> None:
+    history = pd.DataFrame(
+        {"close": [100.0] * 50 + [101.0, 100.0, 100.0], "volume": [100.0] * 53},
+        index=pd.date_range("2026-01-01", periods=53),
+    )
+    price, volume, has_average = build_table_thumbnails(
+        history, as_of=date(2026, 2, 22), preview_start=date(2026, 2, 20)
+    )
+    assert price is not None and volume is not None
+    assert has_average
+    price_svg = ElementTree.fromstring(base64.b64decode(price.split(",", 1)[1]))
+    volume_svg = ElementTree.fromstring(base64.b64decode(volume.split(",", 1)[1]))
+    lines = price_svg.findall("{http://www.w3.org/2000/svg}polyline")
+    assert {line.get("stroke") for line in lines} == {"#17324d", "#e09f3e"}
+    bars = volume_svg.findall("{http://www.w3.org/2000/svg}rect")[1:]
+    assert [bar.get("fill") for bar in bars] == ["#16a34a", "#dc2626", "#6f8f7b"]
+
+
+def test_table_thumbnails_return_unavailable_for_missing_window() -> None:
+    assert build_table_thumbnails(
+        _history((1.0, 2.0)), as_of=date(2026, 10, 20), preview_start=date(2026, 10, 21)
+    ) == (None, None, False)
+
+
+def test_table_thumbnails_show_one_point_and_preserve_missing_average() -> None:
+    price, volume, has_average = build_table_thumbnails(
+        _history((1.0,)), as_of=date(2026, 10, 19), preview_start=date(2026, 10, 19)
+    )
+    assert price is not None and volume is not None
+    assert not has_average
+    price_svg = ElementTree.fromstring(base64.b64decode(price.split(",", 1)[1]))
+    assert price_svg.find("{http://www.w3.org/2000/svg}circle") is not None
 
 
 @pytest.mark.parametrize("entity_column", ["Sector", "Industry"])

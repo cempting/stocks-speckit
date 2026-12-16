@@ -1,7 +1,7 @@
 """File-catalog-backed progressive Discovery workflow."""
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from datetime import date, datetime, timedelta
 from hashlib import sha256
@@ -30,6 +30,7 @@ from market_data.domain.stock_chart import (
     build_stock_chart_evidence,
     stock_detail_history_lookback_days,
 )
+from market_data.domain.technical_assessment import AssessmentContext, technical_filter_conditions
 from market_leadership.application.discover_sectors import (
     DiscoveryResult,
     discover_sectors_from_history,
@@ -37,6 +38,7 @@ from market_leadership.application.discover_sectors import (
     load_entity_representations,
     load_industry_representations,
 )
+from market_leadership.application.exchange_calendar import get_calendar
 from market_leadership.application.industry_representations import snapshot_representation_worklist
 from market_leadership.application.load_stock_history import (
     StockHistoryBatch,
@@ -107,6 +109,16 @@ _PAGE_CONTEXT_KEY = _PREFIX + "pagination_context"
 _PAGE_KEY = _PREFIX + "page"
 _PAGE_SIZE_KEY = _PREFIX + "page_size"
 _PAGE_SIZE_STATE_KEY = _PREFIX + "page_size_state"
+_INDUSTRY_FILTER_KEY = _PREFIX + "industry_filters"
+_STOCK_FILTER_KEY = _PREFIX + "stock_filters"
+_INDUSTRY_FILTER_STATE_KEY = _PREFIX + "industry_filters_state"
+_STOCK_FILTER_STATE_KEY = _PREFIX + "stock_filters_state"
+_FILTER_TABLE_KEY = _PREFIX + "filtered_stock_table"
+_FILTER_RESULT_KEY = _PREFIX + "filtered_stock_result"
+_FILTER_SCAN_KEY = _PREFIX + "filtered_stock_scan"
+_FILTER_SELECTED_HISTORY_KEY = _PREFIX + "filtered_selected_history"
+_INDUSTRY_FILTERS = ("Above 50 SMA", "Volume spike")
+_STOCK_FILTERS = (*_INDUSTRY_FILTERS, "50 SMA rising", "Breakout above 20-session high")
 _ROW_MA_WARMUP_DAYS = ceil(150 * 365.25 / 252)
 
 _DISCOVERY_HEADER_STYLE = """
@@ -235,6 +247,7 @@ def _clear_stock_selection() -> None:
     st.session_state.pop(_STOCK_KEY, None)
     st.session_state.pop(_STOCK_PICKER_KEY, None)
     st.session_state.pop(_MEMBER_HISTORY_KEY, None)
+    st.session_state.pop(_FILTER_SELECTED_HISTORY_KEY, None)
     st.session_state.pop(_MEMBER_HISTORY_CONTEXT_KEY, None)
     st.session_state.pop(_MEMBER_HISTORY_LOOKBACK_KEY, None)
     st.session_state.pop(_MEMBER_HISTORY_RESULT_KEY, None)
@@ -563,6 +576,29 @@ def _load_verified_window(
     key = (instrument_id, listing_id, symbol, as_of, contexts[0])
     cache = _listing_history_cache()
     cached = cache.get(key)
+    raw_selected_history: object = st.session_state.pop(_FILTER_SELECTED_HISTORY_KEY, None)
+    selected_history = (
+        cast(tuple[object, ...], raw_selected_history)
+        if isinstance(raw_selected_history, tuple) else ()
+    )
+    if (
+        cached is None
+        and not force
+        and len(selected_history) == 6
+        and selected_history[:4] == (instrument_id, listing_id, symbol, as_of)
+        and isinstance(selected_history[4], StockHistoryBatch)
+        and isinstance(selected_history[5], int)
+    ):
+        scanned = selected_history[4]
+        if (
+            scanned.provider_id == "yfinance"
+            and scanned.requested_as_of == as_of
+            and len(scanned.series) == 1
+            and scanned.series[0].symbol == symbol
+            and scanned.series[0].state == "available"
+        ):
+            cached = (as_of - timedelta(days=selected_history[5]), as_of, scanned)
+            cache[key] = cached
     provider = _history_provider(settings)
     if force or cached is None or cached[1] < end:
         batch = load_verified_listing_history(
@@ -683,6 +719,210 @@ def _stock_label(member: StockRow, as_of: date) -> str:
     return f"{symbol} · {member.name}" if symbol else f"Unresolved · {member.name}"
 
 
+def _technical_filter_outcome(
+    history: pd.DataFrame | None,
+    *,
+    entity_id: str,
+    industry_id: str,
+    as_of: date,
+    selected: Sequence[str],
+) -> bool | None:
+    if history is None or history.empty or not isinstance(history.index, pd.DatetimeIndex):
+        return None
+    end = latest_completed_us_session(as_of)
+    start = end - timedelta(days=120)
+    sessions = tuple(day.date() for day in get_calendar("XNYS").sessions_in_range(start, end))
+    completed = history.loc[(history.index.date >= start) & (history.index.date <= end)].copy()
+    observed = max((index.date() for index in completed.index), default=None)
+    context = AssessmentContext(
+        entity_id=entity_id,
+        industry_id=industry_id,
+        source_id="yfinance",
+        as_of=end,
+        observed_on=observed,
+        state="available",
+        expected_sessions=sessions,
+    )
+    conditions = technical_filter_conditions(completed, context=context)
+    values = tuple(conditions.get(condition) for condition in selected)
+    if any(value is False for value in values):
+        return False
+    return None if any(value is None for value in values) else True
+
+
+def _matches_technical_filters(
+    history: pd.DataFrame | None,
+    *,
+    entity_id: str,
+    industry_id: str,
+    as_of: date,
+    selected: Sequence[str],
+) -> bool:
+    return _technical_filter_outcome(
+        history, entity_id=entity_id, industry_id=industry_id, as_of=as_of, selected=selected
+    ) is True
+
+
+def _render_filtered_stocks(
+    members: tuple[StockRow, ...],
+    *,
+    snapshot: CatalogSnapshot,
+    scope: Scope,
+    settings: Settings,
+    industry_id: str,
+    as_of: date,
+    preview_start: date,
+    selected: list[str],
+    force_refresh: bool,
+) -> None:
+    lookback_days = max(120, (as_of - preview_start).days + ceil(50 * 365.25 / 252) + 14)
+    context = (
+        scope, industry_id, as_of, snapshot.catalog_revision,
+        settings.source_cache_path, tuple(selected), preview_start,
+    )
+    raw_saved: object = st.session_state.get(_FILTER_RESULT_KEY)
+    saved = cast(tuple[object, ...], raw_saved) if isinstance(raw_saved, tuple) else ()
+    if force_refresh or len(saved) != 2 or saved[0] != context:
+        st.session_state.pop(_FILTER_TABLE_KEY, None)
+        st.session_state.pop(_FILTER_SCAN_KEY, None)
+
+    raw_scan: object = st.session_state.get(_FILTER_SCAN_KEY)
+    cached_scan: tuple[object, ...] | None = (
+        cast(tuple[object, ...], raw_scan)
+        if isinstance(raw_scan, tuple) else None
+    )
+    if cached_scan is not None and len(cached_scan) != 4:
+        cached_scan = None
+    cached_ids = cast(tuple[str, ...], cached_scan[1]) if cached_scan else ()
+    cached_histories = cast(dict[str, pd.DataFrame], cached_scan[2]) if cached_scan else {}
+    cached_counts = cast(tuple[int, int, int], cached_scan[3]) if cached_scan else (0, 0, 0)
+    use_cached_scan = (
+        not force_refresh and cached_scan is not None and cached_scan[0] == context
+    )
+    members_by_id = {member.instrument_id: member for member in members}
+    matches = [members_by_id[item] for item in cached_ids if item in members_by_id]
+    histories_by_symbol = dict(cached_histories) if use_cached_scan else {}
+    members_by_symbol: dict[str, list[StockRow]] = {}
+    unavailable = cached_counts[0] if use_cached_scan else 0
+    scanned = cached_counts[1] if use_cached_scan else 0
+    failed = cached_counts[2] if use_cached_scan else 0
+    if not use_cached_scan:
+        for member in members:
+            symbol = member.provider_symbol_on(as_of)
+            if symbol:
+                members_by_symbol.setdefault(symbol, []).append(member)
+            else:
+                unavailable += 1
+    symbols = tuple(members_by_symbol)
+    progress = st.empty()
+    preview = st.empty()
+
+    def build_rows(items: Sequence[StockRow]) -> tuple[StockTapeRow, ...]:
+        return tuple(
+            StockTapeRow(
+                instrument_id=member.instrument_id,
+                ticker=member.provider_symbol_on(as_of) or "Unavailable",
+                name=member.name,
+                history=histories_by_symbol[member.provider_symbol_on(as_of) or ""],
+                price_state="available",
+                observed_on=as_of,
+                score_state="unavailable",
+                score_reason="Financial score is not loaded in filtered view.",
+            )
+            for member in items
+        )
+
+    def render_progress_rows(batch_number: int) -> None:
+        if matches:
+            with preview.container():
+                render_chart_tape(
+                    build_stock_tape_frame(build_rows(matches), preview_start=preview_start),
+                    key=_PREFIX + f"filtered_stock_progress_{batch_number}",
+                )
+
+    def show_progress() -> None:
+        progress.caption(
+            f"Scanned {scanned} of {len(members)} · "
+            f"Matches {len(matches)} · Unavailable {unavailable} · Failed {failed}"
+        )
+
+    show_progress()
+    for offset in range(0, len(symbols), 25):
+        chunk = symbols[offset : offset + 25]
+        batch_number = offset // 25 + 1
+        batch_count = ceil(len(symbols) / 25)
+        progress.info(f"Loading stock history batch {batch_number} of {batch_count}...")
+        try:
+            with st.spinner(f"Loading stock history batch {batch_number} of {batch_count}..."):
+                batch = load_member_history(
+                    settings.source_cache_path, chunk, as_of,
+                    retry_limit=settings.retry_limit, force_refresh=force_refresh,
+                    snapshot=snapshot, settings=settings, lookback_days=lookback_days,
+                )
+            histories = {item.symbol: item.history for item in batch.series}
+        except (OSError, RuntimeError, ValueError):
+            failed += sum(len(members_by_symbol[symbol]) for symbol in chunk)
+            scanned += sum(len(members_by_symbol[symbol]) for symbol in chunk)
+            show_progress()
+            render_progress_rows(batch_number)
+            continue
+        for symbol in chunk:
+            for member in members_by_symbol[symbol]:
+                outcome = _technical_filter_outcome(
+                    histories.get(symbol), entity_id=member.instrument_id,
+                    industry_id=industry_id, as_of=as_of, selected=selected,
+                )
+                scanned += 1
+                if outcome is True:
+                    matches.append(member)
+                    histories_by_symbol[symbol] = histories[symbol]
+                elif outcome is None:
+                    unavailable += 1
+        show_progress()
+        render_progress_rows(batch_number)
+    progress.info(
+        f"Scan complete · Scanned {scanned} of {len(members)} · "
+        f"Matches {len(matches)} · Unavailable {unavailable} · Failed {failed}"
+    )
+    st.caption(
+        f"Scanned {scanned} of {len(members)} · Matches {len(matches)} · "
+        f"Unavailable {unavailable} · Failed {failed}"
+    )
+    preview.empty()
+    if not matches:
+        st.info("No stocks match the selected filters with available current data.")
+        st.session_state.pop(_FILTER_RESULT_KEY, None)
+        st.session_state.pop(_FILTER_SCAN_KEY, None)
+        return
+    st.session_state[_FILTER_RESULT_KEY] = (context, tuple(item.instrument_id for item in matches))
+    st.session_state[_FILTER_SCAN_KEY] = (
+        context, tuple(item.instrument_id for item in matches), histories_by_symbol,
+        (unavailable, scanned, failed),
+    )
+    rows = build_rows(matches)
+    selected_rows = render_selectable_stock_tape(
+        build_stock_tape_frame(rows, preview_start=preview_start),
+        key=_PREFIX + "filtered_stock_tape",
+        show_volume_legend=False,
+    )
+    if selected_rows:
+        member = matches[selected_rows[0]]
+        symbol = member.provider_symbol_on(as_of)
+        if member.listing is not None and symbol:
+            st.session_state[_FILTER_SELECTED_HISTORY_KEY] = (
+                member.instrument_id, member.listing.listing_id, symbol, as_of,
+                StockHistoryBatch("yfinance", as_of, (
+                    StockHistorySeries(symbol, histories_by_symbol[symbol], as_of, "available"),
+                )), lookback_days,
+            )
+        st.session_state[_STOCK_KEY] = member.instrument_id
+        st.rerun()
+
+
+def _remember_filters(widget_key: str, state_key: str) -> None:
+    st.session_state[state_key] = st.session_state[widget_key]
+
+
 def _change_page_size() -> None:
     previous_size = st.session_state.get(_PAGE_SIZE_STATE_KEY, "20")
     page = st.session_state.get(_PAGE_KEY, 1)
@@ -764,8 +1004,33 @@ def _render_member_tape(
     if selected_stock_id is not None and selected_stock_id not in stock_by_id:
         _clear_stock_selection()
         selected_stock_id = None
+    stock_filters: list[str] = []
+    if selected_stock_id is None:
+        if _STOCK_FILTER_KEY not in st.session_state:
+            st.session_state[_STOCK_FILTER_KEY] = st.session_state.get(
+                _STOCK_FILTER_STATE_KEY, ["Above 50 SMA"]
+            )
+        stock_filters = st.multiselect(
+            "Stock filters", _STOCK_FILTERS, key=_STOCK_FILTER_KEY,
+            on_change=_remember_filters, args=(_STOCK_FILTER_KEY, _STOCK_FILTER_STATE_KEY),
+            help=(
+                "All selected conditions must match. Volume spike means at least 2× the "
+                "preceding 20-session average within the last five sessions. "
+                "SMA slope compares the current average with five sessions ago."
+            ),
+        )
+        if stock_filters:
+            loading_host.empty()
+            _render_filtered_stocks(
+                members, snapshot=snapshot, scope=scope, settings=settings,
+                industry_id=industry_id, as_of=requested_as_of,
+                preview_start=preview_start, selected=stock_filters, force_refresh=force_refresh,
+            )
+            return
+        st.session_state.pop(_FILTER_RESULT_KEY, None)
+        st.session_state.pop(_FILTER_TABLE_KEY, None)
     visible_members = _stock_page(
-        members, context=(scope, industry_id, requested_as_of),
+        members, context=(scope, industry_id, requested_as_of, tuple(stock_filters)),
         show_controls=selected_stock_id is None,
     )
     list_members = visible_members if selected_stock_id is None else ()
@@ -794,7 +1059,7 @@ def _render_member_tape(
     ))
     history_batch: StockHistoryBatch | None = None
     history_by_symbol: dict[str, object] = {}
-    if provider_symbols:
+    if provider_symbols and not stock_filters:
         try:
             history_batch = load_member_history(
                 settings.source_cache_path,
@@ -819,7 +1084,7 @@ def _render_member_tape(
     )
     score_result: IndustryScoreResult | None = None
     score_error: str | None = None
-    if score_anchor is not None:
+    if selected_stock_id is None and score_anchor is not None:
         score_result, score_error = _load_contained_score(
             snapshot,
             scope=scope,
@@ -1612,6 +1877,41 @@ def render_discovery(
                 preview_start=preview_start,
                 reviewed_by_id=reviewed_by_id,
             )
+            if _INDUSTRY_FILTER_KEY not in st.session_state:
+                st.session_state[_INDUSTRY_FILTER_KEY] = st.session_state.get(
+                    _INDUSTRY_FILTER_STATE_KEY, ["Above 50 SMA", "Volume spike"]
+                )
+            industry_filters = st.multiselect(
+                "Industry filters", _INDUSTRY_FILTERS, key=_INDUSTRY_FILTER_KEY,
+                on_change=_remember_filters,
+                args=(_INDUSTRY_FILTER_KEY, _INDUSTRY_FILTER_STATE_KEY),
+                help=(
+                    "All selected conditions must match. Volume spike means at least 2× the "
+                    "preceding 20-session average within the last five sessions."
+                ),
+            )
+            if industry_filters:
+                matches: list[bool] = []
+                for entity_id in frame["Node ID"]:
+                    representation = reviewed_by_id.get(str(entity_id))
+                    symbol = representation.symbol if representation else None
+                    matches.append(
+                        bool(
+                            representation
+                            and representation.kind == "etf"
+                            and symbol
+                            and _matches_technical_filters(
+                                history.get(symbol),
+                                entity_id=str(entity_id),
+                                industry_id=str(entity_id),
+                                as_of=requested_as_of,
+                                selected=industry_filters,
+                            )
+                        )
+                    )
+                frame = frame.loc[matches].reset_index(drop=True)
+                if frame.empty:
+                    st.info("No industries match the selected filters with available current data.")
             render_chart_tape(
                 frame, key=_PREFIX + "industry_tape", on_select=_select_industry_from_tape
             )

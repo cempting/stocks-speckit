@@ -500,6 +500,32 @@ def test_successful_member_history_is_cached_by_membership_scope(
     assert provider.requests == [("AAA", "BBB")]
 
 
+def test_member_history_cache_separates_lookback_windows(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, member_catalog
+) -> None:
+    class WindowProvider(RecordingProvider):
+        def __init__(self) -> None:
+            super().__init__()
+            self.starts: list[date] = []
+
+        def fetch_daily_history(self, symbols, *, start, end, force=False, **kwargs):
+            self.starts.append(start)
+            return super().fetch_daily_history(
+                symbols, start=start, end=end, force=force, **kwargs
+            )
+
+    provider = WindowProvider()
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.build_request_provider", lambda *args, **kwargs: provider
+    )
+    arguments = (str(tmp_path), ("AAA",), date(2026, 10, 23))
+    for days in (120, 120, 550, 550):
+        load_member_history(
+            *arguments, retry_limit=1, snapshot=member_catalog, lookback_days=days
+        )
+    assert provider.starts == [date(2026, 6, 25), date(2025, 4, 21)]
+
+
 def test_missing_member_response_is_explicit_not_a_successful_empty_row():
     class PartialProvider(RecordingProvider):
         def fetch_daily_history(

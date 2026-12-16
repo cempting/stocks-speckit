@@ -280,3 +280,53 @@ def assessment_sort_key(result: TechnicalAssessment) -> tuple[int, int, str]:
         -(result.duration_sessions if result.duration_sessions is not None else -1),
         result.context.entity_id,
     )
+
+
+def technical_filter_conditions(
+    history: pd.DataFrame, *, context: AssessmentContext
+) -> dict[str, bool | None]:
+    conditions: dict[str, bool | None] = {
+        "Above 50 SMA": None,
+        "Volume spike": None,
+        "50 SMA rising": None,
+        "Breakout above 20-session high": None,
+    }
+    assessment = assess_technical(history, context=context, windows={})
+    if assessment.volume.state == "available":
+        conditions["Volume spike"] = assessment.volume.points == 25
+    if assessment.sma50_slope.state == "available":
+        conditions["50 SMA rising"] = assessment.sma50_slope.points == 25
+    if (
+        context.state != "available"
+        or history.attrs.get("source_id") != context.source_id
+        or history.attrs.get("adjusted_ohlc") is not True
+        or not isinstance(history.index, pd.DatetimeIndex)
+        or history.index.has_duplicates
+        or not context.expected_sessions
+    ):
+        return conditions
+    dates = tuple(day for day in context.expected_sessions if day <= context.as_of)
+    completed = history.loc[history.index.date <= context.as_of].sort_index()
+    observed = tuple(index.date() for index in completed.index)
+    if (
+        not dates
+        or tuple(sorted(set(dates))) != dates
+        or not observed
+        or len(set(observed)) != len(observed)
+        or not set(observed).issubset(dates)
+        or observed[-1] != dates[-1]
+        or context.observed_on != observed[-1]
+    ):
+        return conditions
+    closes = pd.to_numeric(
+        completed.get("close", pd.Series(index=completed.index, dtype=float)), errors="coerce"
+    )
+    closes.index = pd.DatetimeIndex(observed)
+    closes = closes.reindex(pd.DatetimeIndex(dates))
+    if len(closes) >= 50 and _valid_series(closes.iloc[-50:], positive=True):
+        conditions["Above 50 SMA"] = float(closes.iloc[-1]) > float(closes.iloc[-50:].mean())
+    if len(closes) >= 21 and _valid_series(closes.iloc[-21:], positive=True):
+        conditions["Breakout above 20-session high"] = (
+            float(closes.iloc[-1]) > float(closes.iloc[-21:-1].max())
+        )
+    return conditions

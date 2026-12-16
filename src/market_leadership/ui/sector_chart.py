@@ -358,7 +358,8 @@ def build_stock_price_chart(
 ) -> alt.VConcatChart:
     theme = _chart_theme(dark_mode)
     chart_data = frame.tail(max_rows) if max_rows is not None else frame
-    chart_data = chart_data.reset_index(names="date").copy()
+    chart_data = chart_data.reset_index(names="date").sort_values("date").copy()
+    date_domain = [chart_data["date"].min(), chart_data["date"].max()]
     if "volume" not in chart_data.columns:
         chart_data["volume"] = float("nan")
     chart_data["direction"] = _session_direction(chart_data)
@@ -369,7 +370,11 @@ def build_stock_price_chart(
         else chart_data.iloc[0:0]
     )
     body_size = max(2, min(9, round(360 / max(len(chart_data), 1))))
-    hidden_date = alt.X("date:T", axis=alt.Axis(title=None, labels=False, ticks=False))
+    hidden_date = alt.X(
+        "date:T",
+        axis=alt.Axis(title=None, labels=False, ticks=False),
+        scale=alt.Scale(domain=date_domain),
+    )
     price_scale = alt.Scale(zero=False)
     candle_color = alt.condition(
         alt.datum.direction == "Up",
@@ -487,7 +492,7 @@ def build_stock_price_chart(
         alt.Chart(chart_data)
         .properties(mark=alt.MarkDef(type="bar", size=body_size, opacity=0.85))
         .encode(
-            x=alt.X("date:T", title=None),
+            x=alt.X("date:T", title=None, scale=alt.Scale(domain=date_domain)),
             y=alt.Y("volume:Q", title="Volume", axis=alt.Axis(format="~s", tickCount=3)),
             color=alt.Color(
                 "direction:N",

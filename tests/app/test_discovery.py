@@ -31,11 +31,211 @@ from tests.fixtures.catalogs.ui import (
     edit_csv,
     publish_entry,
 )
+from tests.support.technical_assessment_fixtures import daily_history
 
 _PREFIX = "market_leadership.progressive_discovery."
 _MA_WARMUP_DAYS = ceil(150 * 365.25 / 252)
 
 APP = Path(__file__).parents[2] / "src/market_leadership/ui/workflows/discovery_page.py"
+
+
+class TechnicalFilterProvider(DailyProvider):
+    def fetch_daily_history(
+        self, symbols, *, start, end, force=False, context=(), intent="acquire"
+    ):
+        from market_leadership.application.market_sessions import latest_completed_us_session
+
+        self.calls.append(symbols)
+        result = {}
+        for symbol in symbols:
+            history = daily_history(start=str(start), end=str(end), trend=0.1, amplitude=0)
+            history.attrs["source_id"] = "yfinance"
+            if symbol in {"PAGE020", "TEST_ETF"}:
+                history.loc[pd.Timestamp(latest_completed_us_session(end)), "volume"] = 2_000.0
+            result[symbol] = history
+        return result
+
+
+def test_stock_technical_filters_combine_before_pagination(monkeypatch, catalog_release):
+    calls, verified = configure_pagination_ui(monkeypatch, catalog_release, 22, unfiltered=False)
+    verified_windows: list[dict[str, object]] = []
+
+    def verified_history(_provider, *, symbol, as_of, **kwargs):
+        verified.append(symbol)
+        verified_windows.append(kwargs)
+        return StockHistoryBatch("yfinance", as_of, ())
+
+    monkeypatch.setattr(
+        "market_leadership.application.load_stock_history.load_verified_listing_history",
+        verified_history,
+    )
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.build_request_provider",
+        lambda *_args, **_kwargs: TechnicalFilterProvider(calls),
+    )
+    app = AppTest.from_file(APP).run(timeout=30)
+    app.button(_PREFIX + "sector_tape_select_test-sector").click().run(timeout=30)
+    app.button(_PREFIX + "industry_tape_select_test-cloud").click().run(timeout=30)
+    assert not app.exception
+    assert app.multiselect(_PREFIX + "stock_filters").value == ["Above 50 SMA"]
+    assert not any(select.label == "Stocks per page" for select in app.selectbox)
+    assert len([
+        button for button in app.button if "filtered_stock_tape_select_" in (button.key or "")
+    ]) == 21
+    assert not verified
+    app.multiselect(_PREFIX + "stock_filters").set_value(
+        ["Above 50 SMA", "Volume spike", "50 SMA rising", "Breakout above 20-session high"]
+    ).run(timeout=30)
+    assert not app.exception
+    assert [
+        button.key for button in app.button
+        if "filtered_stock_tape_select_" in (button.key or "")
+    ] == [
+        _PREFIX + "filtered_stock_tape_select_page-stock-020"
+    ]
+    assert not verified
+    app.button(_PREFIX + "filtered_stock_tape_select_page-stock-020").click().run(timeout=30)
+    assert not app.exception
+    assert app.session_state[_PREFIX + "stock"] == "page-stock-020"
+    assert verified == ["PAGE020"]
+    as_of = app.date_input(_PREFIX + "as_of").value
+    expected_lookback = max(120, (as_of - _preview_start(as_of, "3m")).days +
+                            ceil(50 * 365.25 / 252) + 14)
+    assert verified_windows[0]["end"] == as_of - timedelta(days=expected_lookback + 1)
+    app.button(_PREFIX + "breadcrumb_industry").click().run(timeout=30)
+    assert app.multiselect(_PREFIX + "stock_filters").value == [
+        "Above 50 SMA", "Volume spike", "50 SMA rising", "Breakout above 20-session high"
+    ]
+    app.multiselect(_PREFIX + "stock_filters").set_value([]).run(timeout=30)
+    assert not app.exception
+    assert any(button.key == _PREFIX + "stock_tape_select_page-stock-000" for button in app.button)
+    app.button(_PREFIX + "breadcrumb_sector").click().run(timeout=30)
+    app.button(_PREFIX + "industry_tape_select_test-cloud").click().run(timeout=30)
+    assert app.multiselect(_PREFIX + "stock_filters").value == []
+
+
+def test_industry_technical_filters_use_representation(monkeypatch, catalog_release):
+    calls = configure_ui(monkeypatch, catalog_release, unfiltered=False)
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.build_request_provider",
+        lambda *_args, **_kwargs: TechnicalFilterProvider(calls),
+    )
+    app = AppTest.from_file(APP).run(timeout=30)
+    app.button(_PREFIX + "sector_tape_select_test-sector").click().run(timeout=30)
+    assert not app.exception
+    assert app.multiselect(_PREFIX + "industry_filters").value == [
+        "Above 50 SMA", "Volume spike"
+    ]
+    industry_buttons = [
+        button.key for button in app.button if "industry_tape_select_" in str(button.key)
+    ]
+    assert industry_buttons == [_PREFIX + "industry_tape_select_test-cloud"]
+    app.button(_PREFIX + "industry_tape_select_test-cloud").click().run(timeout=30)
+    app.button(_PREFIX + "breadcrumb_sector").click().run(timeout=30)
+    assert not app.exception
+    assert app.multiselect(_PREFIX + "industry_filters").value == [
+        "Above 50 SMA", "Volume spike"
+    ]
+    app.multiselect(_PREFIX + "industry_filters").set_value([]).run(timeout=30)
+    app.button(_PREFIX + "industry_tape_select_test-cloud").click().run(timeout=30)
+    app.button(_PREFIX + "breadcrumb_sector").click().run(timeout=30)
+    assert app.multiselect(_PREFIX + "industry_filters").value == []
+
+
+def test_stock_filters_exclude_unavailable_data(monkeypatch, catalog_release):
+    configure_pagination_ui(monkeypatch, catalog_release, 3)
+    app = AppTest.from_file(APP).run(timeout=30)
+    app.button(_PREFIX + "sector_tape_select_test-sector").click().run(timeout=30)
+    app.button(_PREFIX + "industry_tape_select_test-cloud").click().run(timeout=30)
+    app.multiselect(_PREFIX + "stock_filters").set_value(["Volume spike"]).run(timeout=30)
+    assert not app.exception
+    assert any("No stocks match" in item.value for item in app.info)
+    assert not any("stock_tape_select_" in str(button.key) for button in app.button)
+
+
+def test_filtered_thumbnails_follow_period_and_fetch_in_batches(monkeypatch, catalog_release):
+    calls, verified = configure_pagination_ui(monkeypatch, catalog_release, 3, unfiltered=False)
+
+    class RangeProvider(TechnicalFilterProvider):
+        def __init__(self):
+            super().__init__(calls)
+            self.ranges: list[tuple[tuple[str, ...], date, date]] = []
+
+        def fetch_daily_history(self, symbols, *, start, end, **kwargs):
+            self.ranges.append((symbols, start, end))
+            return super().fetch_daily_history(symbols, start=start, end=end, **kwargs)
+
+    provider = RangeProvider()
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.build_request_provider", lambda *_args, **_kwargs: provider
+    )
+    app = AppTest.from_file(APP).run(timeout=30)
+    app.button(_PREFIX + "sector_tape_select_test-sector").click().run(timeout=30)
+    app.button(_PREFIX + "industry_tape_select_test-cloud").click().run(timeout=30)
+
+    app.segmented_control(_PREFIX + "thumbnail_period").set_value("1w").run(timeout=30)
+    app.segmented_control(_PREFIX + "thumbnail_period").set_value("1y").run(timeout=30)
+    assert not app.exception
+    assert any(
+        len(symbols) == 2 and (end - start).days > 365
+        for symbols, start, end in provider.ranges
+    )
+    assert not verified
+
+
+def test_filtered_large_industry_scans_all_members_without_chart_or_score_requests(
+    monkeypatch, catalog_release
+):
+    calls, verified = configure_pagination_ui(monkeypatch, catalog_release, 121, unfiltered=False)
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.build_request_provider",
+        lambda *_args, **_kwargs: TechnicalFilterProvider(calls),
+    )
+    score_calls: list[object] = []
+    monkeypatch.setattr(
+        "market_leadership.application.score_industry.score_contained_list",
+        lambda *_args, **_kwargs: score_calls.append(True),
+    )
+    app = AppTest.from_file(APP).run(timeout=30)
+    app.button(_PREFIX + "sector_tape_select_test-sector").click().run(timeout=30)
+    calls.clear()
+    app.button(_PREFIX + "industry_tape_select_test-cloud").click().run(timeout=60)
+    assert not app.exception
+    assert len([
+        button for button in app.button if "filtered_stock_tape_select_" in (button.key or "")
+    ]) == 120
+    member_calls = [call for call in calls if any(symbol.startswith("PAGE") for symbol in call)]
+    assert list(map(len, member_calls)) == [25, 25, 25, 25, 20]
+    assert not verified
+    assert not score_calls
+    calls.clear()
+    app.run(timeout=60)
+    assert not app.exception
+    assert not any(any(symbol.startswith("PAGE") for symbol in call) for call in calls)
+    assert not verified
+    assert not score_calls
+
+
+def test_filtered_scan_reports_failed_batch_and_continues(monkeypatch, catalog_release):
+    calls, _ = configure_pagination_ui(monkeypatch, catalog_release, 121, unfiltered=False)
+
+    class PartialFilterProvider(TechnicalFilterProvider):
+        def fetch_daily_history(self, symbols, *, start, end, **kwargs):
+            if "PAGE025" in symbols:
+                raise OSError("controlled batch failure")
+            return super().fetch_daily_history(symbols, start=start, end=end, **kwargs)
+
+    monkeypatch.setattr(
+        "market_leadership.bootstrap.build_request_provider",
+        lambda *_args, **_kwargs: PartialFilterProvider(calls),
+    )
+    app = AppTest.from_file(APP).run(timeout=30)
+    app.button(_PREFIX + "sector_tape_select_test-sector").click().run(timeout=30)
+    app.button(_PREFIX + "industry_tape_select_test-cloud").click().run(timeout=60)
+    assert not app.exception
+    assert len([
+        button for button in app.button if "filtered_stock_tape_select_" in (button.key or "")
+    ]) == 95
 
 
 def test_member_chart_requests_follow_visible_page(monkeypatch, catalog_release):
@@ -564,11 +764,12 @@ def test_contained_list_scores_once_and_reuses_listing_history(monkeypatch, cata
     app.session_state[_PREFIX + "scores"] = {stale_key: scores[cache_key]}
     app.run(timeout=30)
     assert not app.exception
-    assert len(score_calls) == 2
-    assert score_calls[1]["industry_id"] == "test-cloud"
+    assert len(score_calls) == 1
 
     app.button("market_leadership.stock_detail.back").click().run(timeout=30)
     assert not app.exception
+    assert len(score_calls) == 2
+    assert score_calls[1]["industry_id"] == "test-cloud"
     visible = _visible_values(app)
     assert any(item.value == "Total Score" for item in app.caption)
     assert "Company score" not in visible
