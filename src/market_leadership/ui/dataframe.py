@@ -18,6 +18,7 @@ class _StreamlitTables(Protocol):
         hide_index: bool = True,
         width: Literal["stretch"] = "stretch",
         height: int | Literal["auto"] = "auto",
+        row_height: int | None = None,
         key: str | None = None,
         column_config: dict[str, ColumnConfig] | None = None,
     ) -> DeltaGenerator: ...
@@ -32,6 +33,8 @@ class _SelectableStreamlitTables(Protocol):
         width: Literal["stretch"],
         key: str,
         column_config: dict[str, ColumnConfig],
+        height: int | Literal["auto"],
+        row_height: int | None,
         on_select: Literal["rerun"],
         selection_mode: Literal["single-row"],
     ) -> DataframeState: ...
@@ -43,6 +46,7 @@ def render_dataframe(
     hide_index: bool = True,
     width: Literal["stretch"] = "stretch",
     height: int | Literal["auto"] = "auto",
+    row_height: int | None = None,
     key: str | None = None,
     column_config: dict[str, ColumnConfig] | None = None,
 ) -> None:
@@ -51,6 +55,7 @@ def render_dataframe(
         hide_index=hide_index,
         width=width,
         height=height,
+        row_height=row_height,
         key=key,
         column_config=column_config,
     )
@@ -61,6 +66,8 @@ def render_selectable_dataframe(
     *,
     key: str,
     column_config: dict[str, ColumnConfig],
+    height: int | Literal["auto"] = "auto",
+    row_height: int | None = None,
 ) -> DataframeState:
     return cast(_SelectableStreamlitTables, st).dataframe(
         data,
@@ -68,6 +75,8 @@ def render_selectable_dataframe(
         width="stretch",
         key=key,
         column_config=column_config,
+        height=height,
+        row_height=row_height,
         on_select="rerun",
         selection_mode="single-row",
     )

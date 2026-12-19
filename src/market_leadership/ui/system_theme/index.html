@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>System color scheme</title></head>
+<body>
+<script>
+  function send(type, data) {
+    window.parent.postMessage({isStreamlitMessage: true, type, ...data}, "*");
+  }
+
+  let reported = false;
+  window.addEventListener("message", (event) => {
+    if (event.data.type !== "streamlit:render" || reported) return;
+    reported = true;
+    send("streamlit:setFrameHeight", {height: 0});
+    send("streamlit:setComponentValue", {
+      value: window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+      dataType: "json"
+    });
+  });
+  send("streamlit:componentReady", {apiVersion: 1});
+</script>
+</body>
+</html>

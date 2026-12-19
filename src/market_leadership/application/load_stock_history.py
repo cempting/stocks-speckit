@@ -109,12 +109,15 @@ def load_stock_history(
     as_of: date,
     force: bool = False,
     context: tuple[MarketDataContext, ...] = (),
+    lookback_days: int = 550,
 ) -> StockHistoryBatch:
     if not symbols or len(set(symbols)) != len(symbols):
         raise ValueError("Stock history requires a nonempty, duplicate-free member set")
     if any(not symbol or symbol != symbol.upper() for symbol in symbols):
         raise ValueError("Stock history symbols must be nonempty canonical uppercase symbols")
-    requested_start = as_of - timedelta(days=550)
+    if not 1 <= lookback_days <= 3650:
+        raise ValueError("Stock history lookback must be between 1 and 3650 days")
+    requested_start = as_of - timedelta(days=lookback_days)
     requested = _fetch_history(
         provider,
         symbols,

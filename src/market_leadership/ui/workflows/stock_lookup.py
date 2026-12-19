@@ -21,7 +21,7 @@ from market_leadership.ui.cache import load_catalog_snapshot
 from market_leadership.ui.components.company_evidence import render_company_evidence_controls
 from market_leadership.ui.components.stock_detail import render_stock_detail
 from market_leadership.ui.navigation import clear_catalog_selections, preserve_catalog_controls
-from market_leadership.ui.theme import apply_theme
+from market_leadership.ui.theme import apply_theme, initialize_theme
 
 _PREFIX = "market_leadership.stock_lookup."
 _REGION_KEY = _PREFIX + "region"
@@ -368,6 +368,7 @@ def render_stock_lookup(
         preserve_catalog_controls()
     if configure_page:
         st.set_page_config(page_title="Find a stock", page_icon=":material/search:", layout="wide")
+        initialize_theme()
     st.title("Find a stock")
     apply_theme()
 

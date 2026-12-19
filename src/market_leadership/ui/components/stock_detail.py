@@ -138,80 +138,71 @@ def render_stock_detail(
     if st.session_state.get(chart_range_key) not in STOCK_CHART_PERIODS:
         st.session_state.pop(chart_range_key, None)
 
-    row_key = _chart_score_row_key(widget_key_prefix)
     host_key = _price_chart_host_key(widget_key_prefix)
+    row_key = _chart_score_row_key(widget_key_prefix)
     st.html(_chart_layout_style(host_key, row_key))
-    with st.container(key=row_key):
-        chart_column, scores_column = st.columns((2, 1))
-        with chart_column:
-            heading_key = _price_volume_heading_key(widget_key_prefix)
-            st.html(_price_volume_heading_style(heading_key))
-            with st.container(key=heading_key):
-                heading_column, period_column = st.columns((3, 1), vertical_alignment="bottom")
-                with heading_column:
-                    st.subheader("Price and volume")
-                with period_column:
-                    chart_range = st.selectbox(
-                        "Chart period",
-                        options=STOCK_CHART_PERIODS,
-                        index=2,
-                        key=chart_range_key,
-                    )
-            selected_chart = build_stock_chart_evidence(
-                chart.instrument_id,
-                chart.history,
-                as_of=chart.requested_as_of,
-                visible_range=chart_range,
+    heading_key = _price_volume_heading_key(widget_key_prefix)
+    st.html(_price_volume_heading_style(heading_key))
+    with st.container(key=heading_key):
+        heading_column, period_column = st.columns((3, 1), vertical_alignment="bottom")
+        with heading_column:
+            st.subheader("Price and volume")
+        with period_column:
+            chart_range = st.selectbox(
+                "Chart period",
+                options=STOCK_CHART_PERIODS,
+                index=2,
+                key=chart_range_key,
             )
-            visible_start = (
-                selected_chart.history.index[0].date()
-                if not selected_chart.history.empty
-                else "no observations"
+    selected_chart = build_stock_chart_evidence(
+        chart.instrument_id,
+        chart.history,
+        as_of=chart.requested_as_of,
+        visible_range=chart_range,
+    )
+    visible_start = (
+        selected_chart.history.index[0].date()
+        if not selected_chart.history.empty
+        else "no observations"
+    )
+    observed = (
+        selected_chart.observed_on.isoformat()
+        if selected_chart.observed_on
+        else "unavailable"
+    )
+    st.caption(
+        f"{member.symbol or 'Unlisted'} · Chart period {chart_range} · from "
+        f"{visible_start} · requested through {selected_chart.requested_as_of.isoformat()} · "
+        f"observed through {observed}"
+    )
+    for label, state in (
+        ("Price", selected_chart.price_state),
+        ("Volume", selected_chart.volume_state),
+        ("50 MA", selected_chart.sma50_state),
+        ("150-session SMA", selected_chart.sma150_state),
+    ):
+        if state != "available":
+            st.caption(f"{label}: {state.title()}")
+    with st.container(key=host_key):
+        if (
+            selected_chart.price_state != "unavailable"
+            or selected_chart.volume_state != "unavailable"
+        ):
+            frame = selected_chart.history.copy()
+            if frame["close"].notna().sum() == 0:
+                frame["close"] = float("nan")
+            if frame["volume"].notna().sum() == 0:
+                frame["volume"] = float("nan")
+            st.altair_chart(
+                build_stock_price_chart(frame, dark_mode=dark_mode, max_rows=None),
+                width="stretch",
+                key=_price_chart_key(widget_key_prefix, member.instrument_id, listing_identity),
             )
-            observed = (
-                selected_chart.observed_on.isoformat()
-                if selected_chart.observed_on
-                else "unavailable"
-            )
-            st.caption(
-                f"{member.symbol or 'Unlisted'} · Chart period {chart_range} · from "
-                f"{visible_start} · requested through "
-                f"{selected_chart.requested_as_of.isoformat()} · observed through {observed}"
-            )
-            for label, state in (
-                ("Price", selected_chart.price_state),
-                ("Volume", selected_chart.volume_state),
-                ("50 MA", selected_chart.sma50_state),
-                ("150-session SMA", selected_chart.sma150_state),
-            ):
-                if state != "available":
-                    st.caption(f"{label}: {state.title()}")
-            with st.container(key=host_key):
-                if (
-                    selected_chart.price_state != "unavailable"
-                    or selected_chart.volume_state != "unavailable"
-                ):
-                    frame = selected_chart.history.copy()
-                    if frame["close"].notna().sum() == 0:
-                        frame["close"] = float("nan")
-                    if frame["volume"].notna().sum() == 0:
-                        frame["volume"] = float("nan")
-                    st.altair_chart(
-                        build_stock_price_chart(
-                            frame,
-                            dark_mode=dark_mode,
-                            max_rows=None,
-                        ),
-                        width="stretch",
-                        key=_price_chart_key(
-                            widget_key_prefix, member.instrument_id, listing_identity
-                        ),
-                    )
-        with scores_column:
-            _render_company_score(
-                member,
-                financial_evidence if _same_listing(member, financial_evidence) else None,
-            )
+
+    _render_company_score(
+        member,
+        financial_evidence if _same_listing(member, financial_evidence) else None,
+    )
 
     _render_company_profile(member, financial_evidence)
     attached_financial = (

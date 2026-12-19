@@ -1,11 +1,13 @@
 """Row-specific chart previews and stock evidence projections for Discovery tapes."""
 
+import base64
 import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from math import isfinite
 from typing import cast
+from xml.etree import ElementTree
 
 import altair as alt
 import pandas as pd
@@ -292,6 +294,92 @@ def _preview_payloads(
         if pd.notna(row["volume"])
     ]
     return price or "Unavailable", volume or "Unavailable"
+
+
+def build_table_thumbnails(
+    history: pd.DataFrame, *, as_of: date, preview_start: date, dark_mode: bool = False
+) -> tuple[str | None, str | None, bool]:
+    if history.empty:
+        return None, None, False
+    preview = build_discovery_chart_preview(history, as_of=as_of)
+    preview = preview.loc[pd.DatetimeIndex(preview.index).date >= preview_start]
+    if preview.empty:
+        return None, None, False
+
+    width, height, margin = 135, _THUMBNAIL_HEIGHT, 3
+    background = "#111820" if dark_mode else "#f7f8f6"
+
+    def canvas() -> ElementTree.Element:
+        root = ElementTree.Element(
+            "svg", {"xmlns": "http://www.w3.org/2000/svg", "width": str(width),
+                    "height": str(height), "viewBox": f"0 0 {width} {height}"}
+        )
+        ElementTree.SubElement(root, "rect", {
+            "width": str(width), "height": str(height), "fill": background,
+        })
+        return root
+
+    def data_url(root: ElementTree.Element) -> str:
+        encoded = base64.b64encode(ElementTree.tostring(root, encoding="utf-8")).decode("ascii")
+        return f"data:image/svg+xml;base64,{encoded}"
+
+    closes = [float(value) if pd.notna(value) and isfinite(float(value)) else None
+              for value in preview["close"]]
+    averages = [float(value) if pd.notna(value) and isfinite(float(value)) else None
+                for value in preview["sma50"]]
+    available_prices = [value for value in (*closes, *averages) if value is not None]
+    price_url: str | None = None
+    if any(value is not None for value in closes):
+        price = canvas()
+        low, high = min(available_prices), max(available_prices)
+        if high == low:
+            low -= 0.5
+            high += 0.5
+        span = high - low
+        for values, color in ((closes, "#7dd3fc" if dark_mode else "#17324d"),
+                              (averages, "#e09f3e")):
+            points: list[str] = []
+            for index, value in enumerate(values):
+                if value is not None:
+                    x = margin + index * (width - 2 * margin) / max(len(values) - 1, 1)
+                    y = height - margin - (value - low) * (height - 2 * margin) / span
+                    points.append(f"{x:.2f},{y:.2f}")
+                if (value is None or index == len(values) - 1) and points:
+                    if len(points) == 1:
+                        point_x, point_y = points[0].split(",")
+                        ElementTree.SubElement(price, "circle", {
+                            "cx": point_x, "cy": point_y, "r": "1", "fill": color,
+                        })
+                    else:
+                        ElementTree.SubElement(price, "polyline", {
+                            "points": " ".join(points), "fill": "none", "stroke": color,
+                            "stroke-width": "1.5",
+                        })
+                    points = []
+        price_url = data_url(price)
+
+    volumes = [float(value) if pd.notna(value) and isfinite(float(value)) and value >= 0 else None
+               for value in preview["volume"]]
+    volume_url: str | None = None
+    valid_volumes = [value for value in volumes if value is not None]
+    if valid_volumes:
+        volume = canvas()
+        maximum = max(valid_volumes) or 1.0
+        bar_width = (width - 2 * margin) / len(volumes)
+        colors = {"up": "#16a34a", "down": "#dc2626", "neutral": "#6f8f7b"}
+        for index, (value, direction) in enumerate(zip(volumes, preview["direction"], strict=True)):
+            if value is None:
+                continue
+            bar_height = value / maximum * (height - 2 * margin)
+            ElementTree.SubElement(volume, "rect", {
+                "x": f"{margin + index * bar_width:.2f}",
+                "y": f"{height - margin - bar_height:.2f}",
+                "width": f"{max(bar_width - 0.3, 0.2):.2f}",
+                "height": f"{bar_height:.2f}",
+                "fill": colors.get(str(direction), colors["neutral"]),
+            })
+        volume_url = data_url(volume)
+    return price_url, volume_url, any(value is not None for value in averages)
 
 
 def build_price_thumbnail(

@@ -228,6 +228,27 @@ def test_stock_price_chart_draws_red_and_green_candles_and_volume() -> None:
     assert "Buy" not in {row["direction"] for row in volume_rows}
 
 
+def test_stock_price_chart_uses_complete_sorted_date_domain() -> None:
+    index = pd.to_datetime(["2026-01-03", "2026-01-01", "2026-01-02"])
+    frame = pd.DataFrame(
+        {"close": [103.0, 101.0, 102.0], "volume": [30, 10, 20]}, index=index
+    )
+
+    specification = build_stock_price_chart(frame).to_dict()
+    price = specification["vconcat"][0]
+    volume = specification["vconcat"][1]
+    assert price["layer"][0]["encoding"]["x"]["scale"]["domain"] == [
+        "2026-01-01T00:00:00",
+        "2026-01-03T00:00:00",
+    ]
+    assert volume["encoding"]["x"]["scale"]["domain"] == [
+        "2026-01-01T00:00:00",
+        "2026-01-03T00:00:00",
+    ]
+    assert price["layer"][0]["encoding"]["x"]["scale"]["padding"] == 5.5
+    assert volume["encoding"]["x"]["scale"]["padding"] == 5.5
+
+
 def test_stock_price_chart_colors_missing_open_volume_without_inventing_candle() -> None:
     index = pd.date_range("2026-01-01", periods=4, freq="B")
     frame = pd.DataFrame(
@@ -336,11 +357,7 @@ def test_stock_price_chart_fits_container_and_keeps_legends_below_panes() -> Non
     assert all(not isinstance(pane.get("width"), (int, float)) for pane in specification["vconcat"])
     assert specification["vconcat"][0]["height"] == 190
     assert specification["vconcat"][1]["height"] == 70
-    padding = _autosize_contains_padding(specification)
-    assert padding
-    assert specification.get("autosize", {}).get("contains") == "padding" or all(
-        pane.get("autosize", {}).get("contains") == "padding" for pane in specification["vconcat"]
-    )
+    assert specification["autosize"] == {"type": "fit-x", "contains": "padding"}
     assert legends
     assert all(
         legend["orient"] == "bottom" and legend["direction"] == "horizontal" for legend in legends

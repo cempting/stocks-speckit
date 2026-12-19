@@ -12,6 +12,64 @@ APP_PATH = Path(__file__).parents[2] / "src/market_leadership/ui/workflows/disco
 PREFIX = "market_leadership.progressive_discovery."
 
 
+@pytest.mark.parametrize("preference", ["light", "dark"])
+def test_system_theme_is_the_initial_default_and_switch_remains_an_override(
+    monkeypatch, catalog_release, preference
+) -> None:
+    from market_leadership.ui import theme
+
+    configure_ui(monkeypatch, catalog_release)
+    monkeypatch.setattr(theme, "_system_color_scheme", lambda **kwargs: preference)
+    app = AppTest.from_file(APP_PATH).run(timeout=20)
+    assert not app.exception
+    expected_dark = preference == "dark"
+    assert app.session_state["dark_mode"] is expected_dark
+    assert any(
+        f"--app-background: {'#111820' if expected_dark else '#f7f8f6'}" in item.proto.body
+        for item in app.get("html")
+    )
+    charts = app.get("vega_lite_chart") or app.get("arrow_vega_lite_chart")
+    assert charts
+    assert all(
+        f'"background": "{"#111820" if expected_dark else "#f7f8f6"}"' in chart.proto.spec
+        for chart in charts
+    )
+    app.button("dark_mode_button").click().run(timeout=20)
+    assert app.session_state["dark_mode"] is not expected_dark
+    app.run(timeout=20)
+    assert app.session_state["dark_mode"] is not expected_dark
+
+
+def test_manual_theme_override_wins_over_delayed_system_detection(
+    monkeypatch, catalog_release
+) -> None:
+    from market_leadership.ui import theme
+
+    configure_ui(monkeypatch, catalog_release)
+    preference: list[str | None] = [None]
+    monkeypatch.setattr(theme, "_system_color_scheme", lambda **kwargs: preference[0])
+    app = AppTest.from_file(APP_PATH).run(timeout=20)
+    assert app.session_state["dark_mode"] is False
+    app.button("dark_mode_button").click().run(timeout=20)
+    assert app.session_state["dark_mode"] is True
+    preference[0] = "light"
+    app.run(timeout=20)
+    assert app.session_state["dark_mode"] is True
+
+
+def test_delayed_system_detection_updates_default(monkeypatch, catalog_release) -> None:
+    from market_leadership.ui import theme
+
+    configure_ui(monkeypatch, catalog_release)
+    preference: list[str | None] = [None]
+    monkeypatch.setattr(theme, "_system_color_scheme", lambda **kwargs: preference[0])
+    app = AppTest.from_file(APP_PATH).run(timeout=20)
+    assert app.session_state["dark_mode"] is False
+    preference[0] = "dark"
+    app.run(timeout=20)
+    assert app.session_state["dark_mode"] is True
+
+
 @pytest.mark.parametrize("dark_mode", [False, True])
 @pytest.mark.parametrize("industry", [False, True])
 def test_entity_breadcrumb_controls_keep_native_scope_and_state(

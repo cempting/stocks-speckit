@@ -248,6 +248,7 @@ def _request_member_history(
     force_refresh: bool,
     context: tuple[MarketDataContext, ...],
     settings: Settings,
+    lookback_days: int,
 ) -> StockHistoryBatch:
     from market_leadership.bootstrap import build_request_provider
 
@@ -258,7 +259,8 @@ def _request_member_history(
         settings=settings,
     )
     return load_stock_history(
-        provider, symbols, as_of=as_of, force=force_refresh, context=context
+        provider, symbols, as_of=as_of, force=force_refresh, context=context,
+        lookback_days=lookback_days,
     )
 
 
@@ -266,7 +268,7 @@ class _HistoryCacheMiss(Exception):
     pass
 
 
-@st.cache_data(ttl=3600, max_entries=2048, show_spinner=False)
+@st.cache_data(ttl=3600, max_entries=4096, show_spinner=False)
 def _cached_member_series(
     source_cache_path: str,
     symbol: str,
@@ -274,9 +276,10 @@ def _cached_member_series(
     retry_limit: int,
     cache_schema_version: int,
     context: MarketDataContext,
+    lookback_days: int,
     _seed: tuple[str, StockHistorySeries] | None = None,
 ) -> tuple[str, StockHistorySeries]:
-    del cache_schema_version, context
+    del cache_schema_version, context, lookback_days
     # A missing entry raises instead of caching unavailable or incomplete evidence.
     if _seed is None:
         raise _HistoryCacheMiss
@@ -292,6 +295,7 @@ def load_member_history(
     force_refresh: bool = False,
     snapshot: CatalogSnapshot | None = None,
     settings: Settings | None = None,
+    lookback_days: int = 550,
 ) -> StockHistoryBatch:
     if not symbols or len(set(symbols)) != len(symbols):
         raise ValueError("Stock history requires a nonempty, duplicate-free member set")
@@ -314,6 +318,7 @@ def load_member_history(
                 retry_limit,
                 STOCK_HISTORY_CACHE_SCHEMA_VERSION,
                 context_by_symbol[symbol],
+                lookback_days,
             )
             continue
         try:
@@ -324,6 +329,7 @@ def load_member_history(
                 retry_limit,
                 STOCK_HISTORY_CACHE_SCHEMA_VERSION,
                 context_by_symbol[symbol],
+                lookback_days,
             )
         except _HistoryCacheMiss:
             continue
@@ -337,6 +343,7 @@ def load_member_history(
             force_refresh=force_refresh,
             context=tuple(context_by_symbol[symbol] for symbol in missing),
             settings=settings,
+            lookback_days=lookback_days,
         )
         provider_id = batch.provider_id
         for item in batch.series:
@@ -349,6 +356,7 @@ def load_member_history(
                     retry_limit,
                     STOCK_HISTORY_CACHE_SCHEMA_VERSION,
                     context_by_symbol[item.symbol],
+                    lookback_days,
                     _seed=(provider_id, item),
                 )
     return StockHistoryBatch(provider_id, as_of, tuple(cached[symbol] for symbol in symbols))
