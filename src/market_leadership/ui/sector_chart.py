@@ -370,10 +370,11 @@ def build_stock_price_chart(
         else chart_data.iloc[0:0]
     )
     body_size = max(2, min(9, round(360 / max(len(chart_data), 1))))
+    date_scale = alt.Scale(domain=date_domain, padding=body_size / 2 + 1)
     hidden_date = alt.X(
         "date:T",
         axis=alt.Axis(title=None, labels=False, ticks=False),
-        scale=alt.Scale(domain=date_domain),
+        scale=date_scale,
     )
     price_scale = alt.Scale(zero=False)
     candle_color = alt.condition(
@@ -492,7 +493,7 @@ def build_stock_price_chart(
         alt.Chart(chart_data)
         .properties(mark=alt.MarkDef(type="bar", size=body_size, opacity=0.85))
         .encode(
-            x=alt.X("date:T", title=None, scale=alt.Scale(domain=date_domain)),
+            x=alt.X("date:T", title=None, scale=date_scale),
             y=alt.Y("volume:Q", title="Volume", axis=alt.Axis(format="~s", tickCount=3)),
             color=alt.Color(
                 "direction:N",
@@ -509,7 +510,7 @@ def build_stock_price_chart(
         .properties(width="container", height=70)
     )
     return alt.vconcat(price, volume, spacing=4).properties(
-        autosize=alt.AutoSizeParams(contains="padding"),
+        autosize=alt.AutoSizeParams(type="fit-x", contains="padding"),
         background=theme["background"],
         resolve=alt.Resolve(scale=alt.ScaleResolveMap(x="shared")),
         config=alt.Config(

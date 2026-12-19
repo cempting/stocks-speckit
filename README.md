@@ -84,6 +84,10 @@ MARKET_CATALOG_MANIFEST_PATH=data/catalog-us-etf-clusters/CURRENT.json \
 
 ```
 
+The app initially follows the browser's light or dark color-scheme preference,
+which normally reflects the operating system setting. Use the theme button in
+Discovery to override it for the current session.
+
 
 
 The app has **Discovery**, **Industry Deep-Dive**, and **Yahoo Classification

@@ -1,10 +1,31 @@
 """Session-local appearance without changing server-wide Streamlit configuration."""
 
+from pathlib import Path
+
 import streamlit as st
+import streamlit.components.v1 as components
+
+_system_color_scheme = components.declare_component(
+    "system_color_scheme", path=Path(__file__).parent / "system_theme"
+)
+_PENDING_THEME_KEY = "market_leadership.system_theme_pending"
+
+
+def initialize_theme() -> None:
+    preference = _system_color_scheme(key="market_leadership.system_color_scheme")
+    if "dark_mode" not in st.session_state:
+        st.session_state["dark_mode"] = False
+        st.session_state[_PENDING_THEME_KEY] = True
+    if preference is not None and preference not in ("light", "dark"):
+        raise ValueError(f"Unexpected system color scheme: {preference!r}")
+    if st.session_state.get(_PENDING_THEME_KEY, False) and preference is not None:
+        st.session_state["dark_mode"] = preference == "dark"
+        st.session_state[_PENDING_THEME_KEY] = False
 
 
 def toggle_dark_mode() -> None:
     st.session_state["dark_mode"] = not bool(st.session_state.get("dark_mode", False))
+    st.session_state[_PENDING_THEME_KEY] = False
 
 
 def apply_theme() -> None:

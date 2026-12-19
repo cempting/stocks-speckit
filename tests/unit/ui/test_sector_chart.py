@@ -245,6 +245,8 @@ def test_stock_price_chart_uses_complete_sorted_date_domain() -> None:
         "2026-01-01T00:00:00",
         "2026-01-03T00:00:00",
     ]
+    assert price["layer"][0]["encoding"]["x"]["scale"]["padding"] == 5.5
+    assert volume["encoding"]["x"]["scale"]["padding"] == 5.5
 
 
 def test_stock_price_chart_colors_missing_open_volume_without_inventing_candle() -> None:
@@ -355,11 +357,7 @@ def test_stock_price_chart_fits_container_and_keeps_legends_below_panes() -> Non
     assert all(not isinstance(pane.get("width"), (int, float)) for pane in specification["vconcat"])
     assert specification["vconcat"][0]["height"] == 190
     assert specification["vconcat"][1]["height"] == 70
-    padding = _autosize_contains_padding(specification)
-    assert padding
-    assert specification.get("autosize", {}).get("contains") == "padding" or all(
-        pane.get("autosize", {}).get("contains") == "padding" for pane in specification["vconcat"]
-    )
+    assert specification["autosize"] == {"type": "fit-x", "contains": "padding"}
     assert legends
     assert all(
         legend["orient"] == "bottom" and legend["direction"] == "horizontal" for legend in legends

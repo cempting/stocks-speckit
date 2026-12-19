@@ -81,7 +81,7 @@ from market_leadership.ui.components.progressive_tape import (
 from market_leadership.ui.components.stock_detail import render_stock_detail
 from market_leadership.ui.navigation import clear_catalog_selections, preserve_catalog_controls
 from market_leadership.ui.performance_table import PERFORMANCE_COLUMNS
-from market_leadership.ui.theme import apply_theme, toggle_dark_mode
+from market_leadership.ui.theme import apply_theme, initialize_theme, toggle_dark_mode
 
 DISCOVERY_CACHE_SCHEMA_VERSION = 6
 _PREFIX = "market_leadership.progressive_discovery."
@@ -1494,6 +1494,7 @@ def render_discovery(
         preserve_catalog_controls()
     if configure_page:
         st.set_page_config(page_title="Discovery", page_icon="📊", layout="wide")
+    initialize_theme()
     st.html(_DISCOVERY_HEADER_STYLE)
     with st.container(key="discovery_header"):
         heading_column, date_column, refresh_column, theme_column = st.columns(
