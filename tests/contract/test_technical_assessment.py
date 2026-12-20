@@ -4,9 +4,15 @@ from datetime import date, timedelta
 import pandas as pd
 import pytest
 
-from market_data.domain.consolidation import ConsolidationResult, ConsolidationWindow
+from market_data.domain.consolidation import (
+    CONSOLIDATION_WINDOW_LENGTHS,
+    ConsolidationResult,
+    ConsolidationWindow,
+    detect_consolidation,
+)
 from market_data.domain.technical_assessment import (
     AssessmentContext,
+    HistoricalPeerEvidence,
     assess_technical,
     assessment_sort_key,
     technical_filter_conditions,
@@ -16,11 +22,14 @@ from tests.support.technical_assessment_fixtures import daily_history
 
 def _result(cutoff: date, *, qualifies: bool, upper: float = 105.0) -> ConsolidationResult:
     window = ConsolidationWindow(
-        "1m",
+        "1w",
         cutoff - timedelta(days=31),
         cutoff,
         "qualifies" if qualifies else "does_not_qualify",
         (),
+        range_pct=2.0 if qualifies else 4.0,
+        drift_pct=1.0,
+        industry_median_range_pct=3.0,
         lower=95.0,
         upper=upper,
     )
@@ -32,7 +41,10 @@ def _result(cutoff: date, *, qualifies: bool, upper: float = 105.0) -> Consolida
         "sufficient",
         (),
         observed_through=cutoff,
-        windows=(window,),
+        windows=(window,) + tuple(
+            ConsolidationWindow(length, cutoff, cutoff, "insufficient", ())
+            for length in CONSOLIDATION_WINDOW_LENGTHS[1:]
+        ),
         screening_state="consolidating" if qualifies else "none_detected",
     )
 
@@ -50,6 +62,15 @@ def _case() -> tuple[pd.DataFrame, AssessmentContext, dict[date, ConsolidationRe
         observed_on=cutoff,
         state="available",
         expected_sessions=tuple(index.date() for index in history.index),
+        peer_evidence=tuple(
+            HistoricalPeerEvidence(
+                cutoff=index.date(),
+                industry_id="industry-1",
+                medians=(3.0, None, None, None, None, None),
+                valid_counts=(5, 0, 0, 0, 0, 0),
+            )
+            for index in history.index[-10:]
+        ),
     )
     results = {
         index.date(): _result(index.date(), qualifies=False) for index in history.index[-10:]
@@ -68,6 +89,33 @@ def test_full_score_and_breakout_date() -> None:
     assert result.sma50_slope.points == 25
     assert result.breakout.event_date == history.index[-3].date()
     assert result.volume.ratio == pytest.approx(2.0)
+
+
+def test_real_detector_results_are_accepted_with_matching_peer_medians() -> None:
+    history, context, _ = _case()
+    medians = dict.fromkeys(CONSOLIDATION_WINDOW_LENGTHS, 100.0)
+    cutoffs = context.expected_sessions[-10:]
+    windows = {
+        cutoff: detect_consolidation(
+            context.entity_id, history, as_of=cutoff, industry_median_range_pct=medians
+        )
+        for cutoff in cutoffs
+    }
+    context = replace(
+        context,
+        peer_evidence=tuple(
+            HistoricalPeerEvidence(
+                cutoff=cutoff,
+                industry_id=context.industry_id,
+                medians=tuple(medians[length] for length in CONSOLIDATION_WINDOW_LENGTHS),
+                valid_counts=(5, 5, 5, 5, 5, 5),
+            )
+            for cutoff in cutoffs
+        ),
+    )
+    result = assess_technical(history, context=context, windows=windows)
+    assert result.state == "available"
+    assert result.total is not None
 
 
 def test_technical_filters_reuse_score_components_and_strict_high() -> None:
@@ -204,7 +252,7 @@ def test_invalid_qualifying_resistance_is_not_a_known_absent_breakout(
     cutoff = history.index[-5].date()
     result = windows[cutoff]
     windows[cutoff] = replace(
-        result, windows=(replace(result.windows[0], upper=upper),)
+        result, windows=(replace(result.windows[0], upper=upper), *result.windows[1:])
     )
     assessment = assess_technical(history, context=context, windows=windows)
     assert assessment.breakout.state == "insufficient"
@@ -226,7 +274,7 @@ def test_duration_counts_observed_sessions_not_calendar_session_gaps() -> None:
     result = windows[cutoff]
     start = history.index[-250].date()
     windows[cutoff] = replace(
-        result, windows=(replace(result.windows[0], start_session=start),)
+        result, windows=(replace(result.windows[0], start_session=start), *result.windows[1:])
     )
     history = history.drop(index=history.index[-200])
     assessment = assess_technical(history, context=context, windows=windows)
@@ -244,6 +292,51 @@ def test_invalid_or_mismatched_detector_result_is_insufficient() -> None:
     assert result.total is None
     assert result.breakout.state == "insufficient"
     assert result.volume.points == 25
+
+
+@pytest.mark.parametrize("kind", ["no_median", "wrong_industry", "too_few_peers", "wrong_state"])
+def test_unverified_window_evidence_is_insufficient(kind: str) -> None:
+    history, context, windows = _case()
+    cutoff = history.index[-5].date()
+    if kind == "no_median":
+        result = windows[cutoff]
+        windows[cutoff] = replace(
+            result,
+            windows=(
+                replace(result.windows[0], industry_median_range_pct=None),
+                *result.windows[1:],
+            ),
+        )
+    elif kind == "wrong_state":
+        result = windows[cutoff]
+        windows[cutoff] = replace(
+            result,
+            windows=(replace(result.windows[0], range_pct=4.0), *result.windows[1:]),
+        )
+    else:
+        peers = list(context.peer_evidence)
+        position = next(i for i, peer in enumerate(peers) if peer.cutoff == cutoff)
+        peers[position] = (
+            replace(peers[position], industry_id="another-industry")
+            if kind == "wrong_industry"
+            else replace(peers[position], valid_counts=(4, 0, 0, 0, 0, 0))
+        )
+        context = replace(context, peer_evidence=tuple(peers))
+    result = assess_technical(history, context=context, windows=windows)
+    assert result.total is None
+    assert result.breakout.state == "insufficient"
+
+
+@pytest.mark.parametrize("kind", ["missing", "reordered"])
+def test_invalid_detector_window_sequence_is_insufficient(kind: str) -> None:
+    history, context, windows = _case()
+    cutoff = history.index[-5].date()
+    detected = windows[cutoff].windows
+    invalid = detected[:1] if kind == "missing" else detected[::-1]
+    windows[cutoff] = replace(windows[cutoff], windows=invalid)
+    result = assess_technical(history, context=context, windows=windows)
+    assert result.total is None
+    assert result.breakout.state == "insufficient"
 
 
 def test_flat_sma_has_zero_slope_points() -> None:
@@ -323,6 +416,6 @@ def test_equal_score_sorts_longer_window_first() -> None:
     longer = replace(
         selected.windows[0], start_session=selected.windows[0].start_session - timedelta(days=60)
     )
-    longer_windows[base] = replace(selected, windows=(longer,))
+    longer_windows[base] = replace(selected, windows=(longer, *selected.windows[1:]))
     long = assess_technical(history, context=context, windows=longer_windows)
     assert assessment_sort_key(long) < assessment_sort_key(short)

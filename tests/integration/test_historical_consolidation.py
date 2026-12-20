@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
@@ -7,6 +8,7 @@ import pytest
 from market_data.catalog import load_release
 from market_data.domain.consolidation import (
     CONSOLIDATION_WINDOW_LENGTHS,
+    consolidation_window_start,
     detect_consolidation,
     window_range_pct,
 )
@@ -15,6 +17,15 @@ from market_leadership.application.consolidation_windows import (
 )
 from tests.integration.test_catalog_workflows import edit_rows
 from tests.support.technical_assessment_fixtures import daily_history
+
+
+@dataclass(frozen=True)
+class _Member:
+    symbol: str
+    revision: str = "original"
+
+    def provider_symbol_on(self, as_of: date) -> str:
+        return self.symbol
 
 
 class _Snapshot:
@@ -26,6 +37,9 @@ class _Snapshot:
         assert scope == "scope"
         assert industry_id == "industry-1"
         return self.earlier if as_of < date(2026, 10, 22) else self.recent
+
+    def members(self, scope: object, industry_id: str, as_of: date) -> tuple[_Member, ...]:
+        return tuple(_Member(symbol) for symbol in self.provider_symbols(scope, industry_id, as_of))
 
     def cohort_fingerprint(self, scope: object, industry_id: str, as_of: date) -> str:
         return ",".join(self.provider_symbols(scope, industry_id, as_of))
@@ -43,14 +57,26 @@ def test_medians_use_all_members_effective_on_each_cutoff() -> None:
     snapshot = _Snapshot(recent=symbols, earlier=symbols[:5])
     histories = _histories(symbols)
 
+    requests: list[tuple[tuple[str, ...], object, object]] = []
+
     def fetch(requested: tuple[str, ...], **kwargs: object) -> dict[str, pd.DataFrame]:
+        requests.append((requested, kwargs["start"], kwargs["end"]))
         return {symbol: histories[symbol] for symbol in requested}
 
-    cutoffs = (date(2026, 10, 21), date(2026, 10, 23))
+    cutoffs = (date(2026, 10, 21), date(2026, 10, 22), date(2026, 10, 23))
     result = historical_industry_medians(
-        snapshot, scope="scope", industry_id="industry-1", cutoffs=cutoffs, fetch_history=fetch
+        snapshot, scope="scope", industry_id="industry-1", source_id="fixture",
+        cutoffs=cutoffs, fetch_history=fetch
     )
-    for cutoff, eligible in ((cutoffs[0], symbols[:5]), (cutoffs[1], symbols)):
+    assert requests == [
+        (symbols[:5], consolidation_window_start(cutoffs[0], "1.5y"), cutoffs[0]),
+        (symbols, consolidation_window_start(cutoffs[1], "1.5y"), cutoffs[2]),
+    ]
+    for cutoff, eligible in (
+        (cutoffs[0], symbols[:5]),
+        (cutoffs[1], symbols),
+        (cutoffs[2], symbols),
+    ):
         for length in CONSOLIDATION_WINDOW_LENGTHS:
             ranges = sorted(
                 window_range_pct(histories[symbol], as_of=cutoff, length=length)
@@ -68,12 +94,36 @@ def test_fewer_than_five_members_is_insufficient() -> None:
         snapshot,
         scope="scope",
         industry_id="industry-1",
+        source_id="fixture",
         cutoffs=(date(2026, 10, 23),),
         fetch_history=lambda requested, **kwargs: {
             symbol: histories[symbol] for symbol in requested
         },
     )
     assert all(value is None for value in result[date(2026, 10, 23)].medians.values())
+
+
+def test_same_symbol_with_changed_listing_is_not_batched() -> None:
+    class ChangedListingSnapshot(_Snapshot):
+        def members(self, scope: object, industry_id: str, as_of: date) -> tuple[_Member, ...]:
+            revision = "earlier" if as_of < date(2026, 10, 22) else "later"
+            return (_Member("A", revision),)
+
+    snapshot = ChangedListingSnapshot(recent=("A",), earlier=("A",))
+    requested: list[tuple[object, object]] = []
+
+    def fetch(symbols: tuple[str, ...], **kwargs: object) -> dict[str, pd.DataFrame]:
+        requested.append((kwargs["start"], kwargs["end"]))
+        return _histories(symbols)
+
+    cutoffs = (date(2026, 10, 21), date(2026, 10, 22))
+    historical_industry_medians(
+        snapshot, scope="scope", industry_id="industry-1", source_id="fixture",
+        cutoffs=cutoffs, fetch_history=fetch
+    )
+    assert requested == [
+        (consolidation_window_start(cutoff, "1.5y"), cutoff) for cutoff in cutoffs
+    ]
 
 
 def test_failed_history_fetch_is_not_a_successful_empty_median() -> None:
@@ -87,6 +137,7 @@ def test_failed_history_fetch_is_not_a_successful_empty_median() -> None:
             snapshot,
             scope="scope",
             industry_id="industry-1",
+            source_id="fixture",
             cutoffs=(date(2026, 10, 23),),
             fetch_history=fail,
         )
@@ -103,6 +154,7 @@ def test_future_prices_do_not_affect_an_earlier_median() -> None:
     args = {
         "scope": "scope",
         "industry_id": "industry-1",
+        "source_id": "fixture",
         "cutoffs": (date(2026, 10, 21),),
         "fetch_history": fetch,
     }
@@ -121,6 +173,7 @@ def test_missing_member_is_reported_alongside_valid_coverage() -> None:
         snapshot,
         scope="scope",
         industry_id="industry-1",
+        source_id="fixture",
         cutoffs=(date(2026, 10, 23),),
         fetch_history=lambda requested, **kwargs: {
             symbol: histories[symbol] for symbol in requested if symbol != "F"
@@ -129,6 +182,100 @@ def test_missing_member_is_reported_alongside_valid_coverage() -> None:
     assert result.missing_symbols == ("F",)
     assert result.valid_counts["1m"] == 5
     assert result.medians["1m"] is not None
+
+
+@pytest.mark.parametrize("kind", ["truncated", "stale", "gap", "invalid_price"])
+def test_incomplete_member_history_cannot_contribute_to_median(kind: str) -> None:
+    symbols = ("A", "B", "C", "D", "E")
+    snapshot = _Snapshot(recent=symbols, earlier=symbols)
+    history = daily_history(end="2026-10-23")
+    if kind == "truncated":
+        history = history.iloc[-1:].copy()
+    elif kind == "stale":
+        history = history.iloc[:-1].copy()
+    elif kind == "gap":
+        history = history.drop(history.index[-10])
+    else:
+        history.loc[history.index[-10], "close"] = -1.0
+
+    evidence = historical_industry_medians(
+        snapshot,
+        scope="scope",
+        industry_id="industry-1",
+        source_id="fixture",
+        cutoffs=(date(2026, 10, 23),),
+        fetch_history=lambda requested, **kwargs: dict.fromkeys(requested, history),
+    )[date(2026, 10, 23)]
+
+    assert evidence.valid_counts["1.5y"] == 0
+    assert evidence.medians["1.5y"] is None
+    expected_reason = {
+        "truncated": "truncated history",
+        "stale": "stale history",
+        "gap": "missing sessions",
+        "invalid_price": "invalid price evidence",
+    }[kind]
+    assert dict(evidence.excluded_by_window["1.5y"]) == dict.fromkeys(symbols, expected_reason)
+
+
+def test_missing_member_explains_each_window_exclusion() -> None:
+    symbols = ("A", "B", "C", "D", "E", "F")
+    snapshot = _Snapshot(recent=symbols, earlier=symbols)
+    histories = _histories(symbols)
+    result = historical_industry_medians(
+        snapshot,
+        scope="scope",
+        industry_id="industry-1",
+        source_id="fixture",
+        cutoffs=(date(2026, 10, 23),),
+        fetch_history=lambda requested, **kwargs: {
+            symbol: histories[symbol] for symbol in requested if symbol != "F"
+        },
+    )[date(2026, 10, 23)]
+    assert result.excluded_by_window["1m"] == (("F", "history unavailable"),)
+    assert result.valid_counts["1m"] == 5
+
+
+@pytest.mark.parametrize("source_id", ["other-provider", None])
+def test_peer_history_from_wrong_or_unknown_source_is_excluded(source_id: str | None) -> None:
+    symbols = ("A", "B", "C", "D", "E")
+    history = daily_history(end="2026-10-23")
+    if source_id is None:
+        history.attrs.pop("source_id")
+    else:
+        history.attrs["source_id"] = source_id
+    result = historical_industry_medians(
+        _Snapshot(recent=symbols, earlier=symbols),
+        scope="scope",
+        industry_id="industry-1",
+        cutoffs=(date(2026, 10, 23),),
+        source_id="fixture",
+        fetch_history=lambda requested, **kwargs: dict.fromkeys(requested, history),
+    )[date(2026, 10, 23)]
+    assert result.valid_counts["1m"] == 0
+    assert result.medians["1m"] is None
+    assert dict(result.excluded_by_window["1m"]) == dict.fromkeys(
+        symbols, "history source mismatch"
+    )
+
+
+def test_wrong_source_peer_is_excluded_without_losing_valid_peers() -> None:
+    symbols = ("A", "B", "C", "D", "E", "F")
+    histories = _histories(symbols)
+    histories["F"].attrs["source_id"] = "other-provider"
+    result = historical_industry_medians(
+        _Snapshot(recent=symbols, earlier=symbols),
+        scope="scope",
+        industry_id="industry-1",
+        source_id="fixture",
+        cutoffs=(date(2026, 10, 23),),
+        fetch_history=lambda requested, **kwargs: {
+            symbol: histories[symbol] for symbol in requested
+        },
+    )[date(2026, 10, 23)]
+    assert result.valid_counts["1m"] == 5
+    assert result.medians["1m"] is not None
+    assert result.excluded_by_window["1m"] == (("F", "history source mismatch"),)
 
 
 def test_longest_checkable_window_controls_qualification() -> None:
@@ -157,7 +304,8 @@ def test_real_catalog_filters_unverified_listings(catalog_release: Path) -> None
         return {symbol: daily_history(end="2026-10-23") for symbol in symbols}
 
     evidence = historical_industry_medians(
-        snapshot, scope=scope, industry_id="test-cloud", cutoffs=(cutoff,), fetch_history=fetch
+        snapshot, scope=scope, industry_id="test-cloud", source_id="fixture",
+        cutoffs=(cutoff,), fetch_history=fetch
     )[cutoff]
     assert requested == [("TEST_STOCK_1",)]
     assert evidence.requested_count == 1
@@ -187,7 +335,8 @@ def test_real_catalog_uses_membership_and_listing_effective_dates(catalog_releas
         snapshot,
         scope=snapshot.scope_on("US", cutoffs[-1]),
         industry_id="test-cloud",
+        source_id="fixture",
         cutoffs=cutoffs,
         fetch_history=fetch,
     )
-    assert requested == [("TEST_STOCK_1",), ("TEST_STOCK_1",), ("TEST_STOCK_2",)]
+    assert requested == [("TEST_STOCK_1",), ("TEST_STOCK_2",)]

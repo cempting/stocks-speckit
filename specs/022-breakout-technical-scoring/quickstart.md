@@ -49,6 +49,38 @@ legacy industry-median loader does not revalidate after acquisition. The new sco
 must independently enforce and revalidate source authorization and mapping revisions before
 its results can be displayed or cached; the passing foundation tests do not establish this.
 
+On 2026-12-19, added regression cases for truncated, stale, gapped and invalid peer histories
+and incomplete or reordered detector windows. The first four regression cases failed before
+the fix. The foundation command above then passed 71 tests; targeted Ruff and production-source
+Pyright also passed. Historical medians now require complete valid sessions for each peer window.
+Assessment orchestration, cache fencing and the detail panels remain unimplemented.
+
+Additional controlled tests verify that historical detector results require matching
+industry-specific peer medians and at least five peers, and that truncated, stale, gapped,
+invalid and missing member histories have per-window exclusion reasons. A real existing
+detector result is also checked against the scorer. These checks do not yet establish that
+the application has acquired or authorized the peer evidence.
+
+On 2026-12-20, source-mismatch tests initially failed because historical median acquisition
+did not accept an expected provider. The loader now excludes nonempty peer histories with
+missing or mismatched source identity, records the exclusion per window and binds the expected
+source to median evidence; the in-memory assessment rejects a different source. This does not
+establish that those histories were authorized or acquired through the production path. The
+five focused scoring, peer, consolidation and chart suites passed 90 tests; targeted Ruff and
+production-source Pyright also passed.
+
+The historical median loader now reuses a bounded request across consecutive cutoffs with
+identical eligible member and listing records. A separate authority guard checks reviewed
+price-source permissions and catalog revision before and after a supplied operation. It is
+not yet connected to a production acquisition path and cannot by itself validate membership,
+listing identity, provenance, or cache writes.
+
+The latest focused run passed 86 tests across the stock-assessment integration, historical
+median, scoring contract, consolidation and chart suites. The existing Discovery, stock
+lookup and stock detail app suites passed 75 tests. Ruff and Pyright passed for the changed
+scoring and historical-median production sources. These results do not complete T047 or its
+dependent cache, UI and release-validation tasks.
+
 ## 1. Run targeted controlled checks after implementation
 
 Implementation must add domain, integration and app tests for the contracts. Run the new

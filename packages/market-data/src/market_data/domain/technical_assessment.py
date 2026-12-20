@@ -7,9 +7,21 @@ from typing import Literal
 
 import pandas as pd
 
-from market_data.domain.consolidation import ConsolidationResult, ConsolidationWindow
+from market_data.domain.consolidation import (
+    CONSOLIDATION_WINDOW_LENGTHS,
+    ConsolidationResult,
+    ConsolidationWindow,
+)
 
 EvidenceState = Literal["available", "insufficient", "unavailable", "stale", "error"]
+
+
+@dataclass(frozen=True, slots=True)
+class HistoricalPeerEvidence:
+    cutoff: date
+    industry_id: str
+    medians: tuple[float | None, ...]
+    valid_counts: tuple[int, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -22,6 +34,7 @@ class AssessmentContext:
     state: EvidenceState
     expected_sessions: tuple[date, ...] = ()
     reason: str | None = None
+    peer_evidence: tuple[HistoricalPeerEvidence, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +88,7 @@ def _valid_window_result(
     result: ConsolidationResult, context: AssessmentContext, day: date
 ) -> bool:
     checkable = [window for window in result.windows if window.state != "insufficient"]
+    matching = [evidence for evidence in context.peer_evidence if evidence.cutoff == day]
     if (
         result.instrument_id != context.entity_id
         or result.as_of != day
@@ -82,15 +96,52 @@ def _valid_window_result(
         or result.detector_version != "industry-range-windows-v1"
         or result.state != "sufficient"
         or result.observed_through != day
+        or tuple(window.length for window in result.windows) != CONSOLIDATION_WINDOW_LENGTHS
+        or len(matching) != 1
         or not checkable
     ):
         return False
+    peer = matching[0]
+    if (
+        peer.industry_id != context.industry_id
+        or len(peer.medians) != len(CONSOLIDATION_WINDOW_LENGTHS)
+        or len(peer.valid_counts) != len(CONSOLIDATION_WINDOW_LENGTHS)
+    ):
+        return False
+    for window, median, count in zip(
+        result.windows, peer.medians, peer.valid_counts, strict=True
+    ):
+        if window.state == "insufficient":
+            continue
+        if (
+            window.state not in ("qualifies", "does_not_qualify")
+            or count < 5
+            or median is None
+            or not isfinite(median)
+            or median < 0
+            or window.industry_median_range_pct != median
+            or window.range_pct is None
+            or window.drift_pct is None
+            or not isfinite(window.range_pct)
+            or not isfinite(window.drift_pct)
+            or window.range_pct < 0
+            or window.drift_pct < 0
+            or (window.state == "qualifies")
+            != (window.range_pct <= median and window.drift_pct <= median)
+        ):
+            return False
     expected_state = "consolidating" if checkable[-1].state == "qualifies" else "none_detected"
     return result.screening_state == expected_state and all(
         window.start_session <= window.end_session == day
         and (
             window.state != "qualifies"
-            or (window.upper is not None and isfinite(window.upper) and window.upper > 0)
+            or (
+                window.lower is not None
+                and window.upper is not None
+                and isfinite(window.lower)
+                and isfinite(window.upper)
+                and 0 < window.lower <= window.upper
+            )
         )
         for window in checkable
     )
