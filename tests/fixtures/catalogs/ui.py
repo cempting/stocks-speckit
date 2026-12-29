@@ -179,6 +179,7 @@ def configure_ui(
     monkeypatch: pytest.MonkeyPatch, manifest: Path, *, unfiltered: bool = True
 ) -> list[tuple[str, ...]]:
     from market_data.company_evidence import CompanyEvidenceFiles
+    from market_leadership.application.consolidation_windows import clear_industry_range_cache
     from market_leadership.infrastructure.provider_errors import ProviderRequestError
     from tests.company_evidence_helpers import price_assessment
 
@@ -209,6 +210,7 @@ def configure_ui(
         raise AssertionError("UI fixtures must not access the live yfinance ticker")
 
     calls: list[tuple[str, ...]] = []
+    clear_industry_range_cache()
     monkeypatch.setenv("MARKET_CATALOG_MANIFEST_PATH", str(publish_entry(manifest)))
     monkeypatch.setenv("MARKET_UNIVERSE_DATABASE_PATH", str(manifest.parent / "unused.sqlite"))
     monkeypatch.setenv("MARKET_DATA_SOURCE_CACHE_PATH", str(manifest.parent / "price-cache"))
@@ -221,6 +223,10 @@ def configure_ui(
     monkeypatch.setattr(
         "market_leadership.bootstrap.build_request_provider",
         lambda *args, **kwargs: DailyProvider(calls),
+    )
+    monkeypatch.setattr(
+        "market_leadership.ui.components.technical_assessment.YFinanceProvider",
+        lambda **kwargs: DailyProvider([]),
     )
     monkeypatch.setattr(
         "market_leadership.bootstrap.load_fundamental_bundle", unavailable_fundamentals

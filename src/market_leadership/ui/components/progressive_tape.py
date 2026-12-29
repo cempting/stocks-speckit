@@ -158,6 +158,10 @@ class StockTapeRow:
     score_reason: str | None = None
     market_cap: float | None = None
     resolution_state: str = "identified"
+    company_market_cap: float | None = None
+    company_quality: float | None = None
+    company_growth: float | None = None
+    company_cash_flow: float | None = None
 
 
 def chart_series(history: pd.DataFrame | None, *, limit: int = 30) -> list[float]:
@@ -234,7 +238,8 @@ def _cap_type_text(market_cap: float | None, *, state: str, resolution_state: st
 
 
 def build_stock_tape_frame(
-    rows: tuple[StockTapeRow, ...], *, preview_start: date | None = None
+    rows: tuple[StockTapeRow, ...], *, preview_start: date | None = None,
+    include_company_fundamentals: bool = False,
 ) -> pd.DataFrame:
     frame = pd.DataFrame(
         [
@@ -248,11 +253,24 @@ def build_stock_tape_frame(
                 ),
                 "Name": row.name,
                 "CAP Type": _cap_type_text(
-                    row.market_cap,
-                    state=row.score_state,
+                    row.company_market_cap
+                    if row.company_market_cap is not None else row.market_cap,
+                    state="available" if row.company_market_cap is not None else row.score_state,
                     resolution_state=row.resolution_state,
                 ),
                 "Total Score": _overall_score_text(row.scorecard, row.score_state),
+                **(
+                    {
+                        "Market cap (USD)": (
+                            f"${row.company_market_cap:,.0f}"
+                            if row.company_market_cap is not None else "Unavailable"
+                        ),
+                        "Quality": _company_pillar_text(row.company_quality),
+                        "Growth": _company_pillar_text(row.company_growth),
+                        "Cash flow": _company_pillar_text(row.company_cash_flow),
+                    }
+                    if include_company_fundamentals else {}
+                ),
                 "Instrument ID": row.instrument_id,
                 "Resolution": row.resolution_state,
             }
@@ -260,6 +278,10 @@ def build_stock_tape_frame(
         ]
     )
     return frame
+
+
+def _company_pillar_text(value: float | None) -> str:
+    return f"{value:.1f}" if value is not None and isfinite(value) else "Unavailable"
 
 
 def _preview_payloads(

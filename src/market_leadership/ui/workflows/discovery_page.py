@@ -3,9 +3,10 @@
 import json
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from math import ceil, isfinite
+from pathlib import Path
 from typing import cast
 from zoneinfo import ZoneInfo
 
@@ -14,6 +15,7 @@ import streamlit as st
 from streamlit.delta_generator import DeltaGenerator
 
 from market_data.catalog import CatalogSnapshot
+from market_data.company_evidence import CompanyEvidenceFiles
 from market_data.domain.catalog import CatalogError, Scope, StockRow
 from market_data.domain.industry_representations import (
     Representation,
@@ -63,7 +65,16 @@ from market_leadership.infrastructure.stock_membership import (
 )
 from market_leadership.ui.cache import load_catalog_snapshot, load_member_history
 from market_leadership.ui.catalog_labels import industry_path_label
+from market_leadership.ui.components.business_description import render_business_description
 from market_leadership.ui.components.company_evidence import render_company_evidence_controls
+from market_leadership.ui.components.fundamental_sorting import (
+    SORT_OPTIONS,
+    FundamentalBatch,
+    FundamentalSortValue,
+    load_sort_value,
+    sort_members,
+    validate_sort_value,
+)
 from market_leadership.ui.components.industry_etf_overrides import render_industry_etf_overrides
 from market_leadership.ui.components.loading_placeholders import (
     entity_loading_rows,
@@ -79,6 +90,11 @@ from market_leadership.ui.components.progressive_tape import (
     render_selectable_stock_tape,
 )
 from market_leadership.ui.components.stock_detail import render_stock_detail
+from market_leadership.ui.components.stock_resources import render_stock_resources
+from market_leadership.ui.components.technical_assessment import (
+    render_assessment_message,
+    render_technical_assessment,
+)
 from market_leadership.ui.navigation import clear_catalog_selections, preserve_catalog_controls
 from market_leadership.ui.performance_table import PERFORMANCE_COLUMNS
 from market_leadership.ui.theme import apply_theme, initialize_theme, toggle_dark_mode
@@ -117,9 +133,13 @@ _FILTER_TABLE_KEY = _PREFIX + "filtered_stock_table"
 _FILTER_RESULT_KEY = _PREFIX + "filtered_stock_result"
 _FILTER_SCAN_KEY = _PREFIX + "filtered_stock_scan"
 _FILTER_SELECTED_HISTORY_KEY = _PREFIX + "filtered_selected_history"
+_FUNDAMENTAL_BATCH_KEY = _PREFIX + "fundamental_batch"
+_FUNDAMENTAL_SORT_KEY = _PREFIX + "fundamental_sort"
+_FUNDAMENTAL_DIRECTION_KEY = _PREFIX + "fundamental_direction"
 _INDUSTRY_FILTERS = ("Above 50 SMA", "Volume spike")
 _STOCK_FILTERS = (*_INDUSTRY_FILTERS, "50 SMA rising", "Breakout above 20-session high")
 _ROW_MA_WARMUP_DAYS = ceil(150 * 365.25 / 252)
+_FUNDAMENTAL_BATCH_SIZE = 25
 
 _DISCOVERY_HEADER_STYLE = """
 <style>
@@ -763,6 +783,116 @@ def _matches_technical_filters(
     ) is True
 
 
+def _fundamental_sort_controls(
+    members: tuple[StockRow, ...],
+    *,
+    snapshot: CatalogSnapshot,
+    settings: Settings,
+    scope: Scope,
+    industry_id: str,
+    as_of: date,
+) -> tuple[tuple[StockRow, ...], dict[str, FundamentalSortValue], bool]:
+    context = (
+        scope, industry_id, as_of, snapshot.catalog_revision,
+        settings.catalog_manifest_path, settings.company_evidence_root,
+        tuple((item.instrument_id, item.listing) for item in members),
+    )
+    saved = st.session_state.get(_FUNDAMENTAL_BATCH_KEY)
+    current = as_of == datetime.now(UTC).date()
+    batch = (
+        saved
+        if current and isinstance(saved, FundamentalBatch) and saved.context == context else None
+    )
+    if batch is None:
+        st.session_state.pop(_FUNDAMENTAL_BATCH_KEY, None)
+    criterion = st.selectbox("Sort stocks by", SORT_OPTIONS, key=_FUNDAMENTAL_SORT_KEY)
+    direction = st.selectbox(
+        "Sort direction", ("Highest first", "Lowest first"), key=_FUNDAMENTAL_DIRECTION_KEY
+    )
+    remaining = [
+        item for item in members if batch is None or item.instrument_id not in batch.attempted
+    ]
+    retry = batch is not None and not remaining and bool(batch.failures)
+    button_label = "Retry unavailable fundamentals" if retry else "Load next 25 fundamentals"
+    clicked = st.button(
+        button_label, key=_PREFIX + "load_fundamental_batch",
+        disabled=not current or (batch is not None and not remaining and not retry),
+        help="Requests at most 25 selected-industry companies per click, subject to source rights.",
+    )
+    if not current:
+        st.caption("Fundamental sorting is available only for today's date.")
+    elif batch is None and criterion != "Catalog order":
+        st.caption("Load fundamentals to rank stocks; unloaded values remain unranked.")
+    if clicked:
+        try:
+            assessment = CompanyEvidenceFiles(
+                Path(settings.company_evidence_root)
+            ).load_source_assessment("yfinance", role="financial")
+            if batch is None or batch.assessment != assessment:
+                batch = FundamentalBatch(context, assessment, {}, set(), {}, datetime.now(UTC))
+            if retry:
+                batch.attempted.difference_update(batch.failures)
+                batch.failures.clear()
+            remaining = [item for item in members if item.instrument_id not in batch.attempted]
+            with st.spinner("Loading reviewed company fundamentals..."):
+                for member in remaining[:_FUNDAMENTAL_BATCH_SIZE]:
+                    batch.attempted.add(member.instrument_id)
+                    try:
+                        value = load_sort_value(
+                            member, snapshot=snapshot, settings=settings,
+                            assessment=assessment, as_of=as_of,
+                        )
+                    except (OSError, RuntimeError, ValueError) as error:
+                        batch.failures[member.instrument_id] = str(error)
+                        batch.values.pop(member.instrument_id, None)
+                    else:
+                        batch.values[member.instrument_id] = value
+                        batch.failures.pop(member.instrument_id, None)
+            batch.loaded_at = datetime.now(UTC)
+            st.session_state[_FUNDAMENTAL_BATCH_KEY] = batch
+        except (OSError, RuntimeError, ValueError) as error:
+            st.session_state.pop(_FUNDAMENTAL_BATCH_KEY, None)
+            batch = None
+            st.error(f"Cannot load fundamental sorting evidence: {error}")
+    if batch is not None:
+        members_by_id = {item.instrument_id: item for item in members}
+        for instrument_id, value in tuple(batch.values.items()):
+            try:
+                validate_sort_value(
+                    value, members_by_id[instrument_id], snapshot=snapshot, settings=settings,
+                    assessment=batch.assessment, as_of=as_of,
+                )
+            except (OSError, RuntimeError, ValueError) as error:
+                batch.values.pop(instrument_id)
+                batch.failures[instrument_id] = str(error)
+        st.caption(
+            f"Fundamentals checked for {len(batch.attempted)} of {len(members)} stocks; "
+            f"{len(batch.failures)} unavailable. Last requested "
+            f"{batch.loaded_at.strftime('%Y-%m-%d %H:%M UTC')}. "
+            "Unloaded and unavailable values sort last. Scores use available company evidence; "
+            "coverage varies. Market cap requires a same-day USD observation."
+        )
+        if batch.failures:
+            with st.expander("Unavailable fundamental evidence"):
+                for instrument_id, reason in batch.failures.items():
+                    st.write(f"{_stock_label(members_by_id[instrument_id], as_of)}: {reason}")
+        warnings = [
+            (instrument_id, warning)
+            for instrument_id, value in batch.values.items()
+            for warning in value.warnings
+        ]
+        if warnings:
+            with st.expander("Partial fundamental evidence"):
+                for instrument_id, warning in warnings:
+                    st.write(f"{_stock_label(members_by_id[instrument_id], as_of)}: {warning}")
+    values = batch.values if batch is not None else {}
+    return (
+        sort_members(members, values, criterion=criterion, descending=direction == "Highest first"),
+        values,
+        batch is not None,
+    )
+
+
 def _render_filtered_stocks(
     members: tuple[StockRow, ...],
     *,
@@ -774,6 +904,8 @@ def _render_filtered_stocks(
     preview_start: date,
     selected: list[str],
     force_refresh: bool,
+    fundamental_values: dict[str, FundamentalSortValue],
+    show_fundamentals: bool,
 ) -> None:
     lookback_days = max(120, (as_of - preview_start).days + ceil(50 * 365.25 / 252) + 14)
     context = (
@@ -828,6 +960,12 @@ def _render_filtered_stocks(
                 observed_on=as_of,
                 score_state="unavailable",
                 score_reason="Financial score is not loaded in filtered view.",
+                company_market_cap=(value.market_cap if (
+                    value := fundamental_values.get(member.instrument_id)
+                ) else None),
+                company_quality=value.quality if value else None,
+                company_growth=value.growth if value else None,
+                company_cash_flow=value.cash_flow if value else None,
             )
             for member in items
         )
@@ -836,7 +974,10 @@ def _render_filtered_stocks(
         if matches:
             with preview.container():
                 render_chart_tape(
-                    build_stock_tape_frame(build_rows(matches), preview_start=preview_start),
+                    build_stock_tape_frame(
+                        build_rows(matches), preview_start=preview_start,
+                        include_company_fundamentals=show_fundamentals,
+                    ),
                     key=_PREFIX + f"filtered_stock_progress_{batch_number}",
                 )
 
@@ -894,6 +1035,8 @@ def _render_filtered_stocks(
         st.session_state.pop(_FILTER_RESULT_KEY, None)
         st.session_state.pop(_FILTER_SCAN_KEY, None)
         return
+    order = {member.instrument_id: index for index, member in enumerate(members)}
+    matches.sort(key=lambda member: order[member.instrument_id])
     st.session_state[_FILTER_RESULT_KEY] = (context, tuple(item.instrument_id for item in matches))
     st.session_state[_FILTER_SCAN_KEY] = (
         context, tuple(item.instrument_id for item in matches), histories_by_symbol,
@@ -901,7 +1044,9 @@ def _render_filtered_stocks(
     )
     rows = build_rows(matches)
     selected_rows = render_selectable_stock_tape(
-        build_stock_tape_frame(rows, preview_start=preview_start),
+        build_stock_tape_frame(
+            rows, preview_start=preview_start, include_company_fundamentals=show_fundamentals
+        ),
         key=_PREFIX + "filtered_stock_tape",
         show_volume_legend=False,
     )
@@ -991,6 +1136,52 @@ def _render_member_tape(
     )
     members = membership_result.members
 
+    if st.session_state.get(_STOCK_KEY) is None:
+        worklist = snapshot_representation_worklist(snapshot, scope=scope, as_of=requested_as_of)
+        item = next((item for item in worklist if item.node_id == industry_id), None)
+        representation = item.representation if item else None
+        if representation is None:
+            render_assessment_message("No approved industry representation is available.")
+        elif representation.invalid_reason:
+            render_assessment_message(f"Industry representation: {representation.invalid_reason}")
+        elif representation.kind == "basket":
+            render_assessment_message(
+                "This basket has no comparable representation price and volume history."
+            )
+        else:
+            mapping = next(
+                (
+                    mapping
+                    for mapping in snapshot.representations
+                    if mapping.representation_id == representation.representation_id
+                    and mapping.scope == scope
+                    and mapping.node_id == industry_id
+                    and mapping.period.active_on(requested_as_of)
+                ),
+                None,
+            )
+            listing = next(
+                (
+                    item
+                    for item in snapshot.listings
+                    if mapping and item.listing_id == mapping.listing_id
+                ),
+                None,
+            )
+            if listing is None or mapping is None:
+                render_assessment_message("The approved industry listing is unavailable.")
+            elif not members:
+                render_assessment_message(
+                    "Insufficient peer coverage: the industry has no members."
+                )
+            else:
+                render_technical_assessment(
+                    snapshot, scope=scope, industry_id=industry_id, listing=listing,
+                    settings=settings, as_of=requested_as_of,
+                    widget_prefix=_PREFIX + "industry_technical.",
+                    representation_id=mapping.representation_id, refresh=force_refresh,
+                )
+
     if membership_result.state == "empty_membership":
         st.session_state[_PAGE_CONTEXT_KEY] = (scope, industry_id, requested_as_of)
         st.session_state[_PAGE_KEY] = 1
@@ -1005,7 +1196,13 @@ def _render_member_tape(
         _clear_stock_selection()
         selected_stock_id = None
     stock_filters: list[str] = []
+    fundamental_values: dict[str, FundamentalSortValue] = {}
+    show_fundamentals = False
     if selected_stock_id is None:
+        members, fundamental_values, show_fundamentals = _fundamental_sort_controls(
+            members, snapshot=snapshot, settings=settings, scope=scope,
+            industry_id=industry_id, as_of=requested_as_of,
+        )
         if _STOCK_FILTER_KEY not in st.session_state:
             st.session_state[_STOCK_FILTER_KEY] = st.session_state.get(
                 _STOCK_FILTER_STATE_KEY, ["Above 50 SMA"]
@@ -1025,15 +1222,21 @@ def _render_member_tape(
                 members, snapshot=snapshot, scope=scope, settings=settings,
                 industry_id=industry_id, as_of=requested_as_of,
                 preview_start=preview_start, selected=stock_filters, force_refresh=force_refresh,
+                fundamental_values=fundamental_values, show_fundamentals=show_fundamentals,
             )
             return
         st.session_state.pop(_FILTER_RESULT_KEY, None)
         st.session_state.pop(_FILTER_TABLE_KEY, None)
-    visible_members = _stock_page(
-        members, context=(scope, industry_id, requested_as_of, tuple(stock_filters)),
-        show_controls=selected_stock_id is None,
+    list_members = (
+        _stock_page(
+            members, context=(
+                scope, industry_id, requested_as_of, tuple(stock_filters),
+                tuple(item.instrument_id for item in members),
+            ),
+            show_controls=True,
+        )
+        if selected_stock_id is None else ()
     )
-    list_members = visible_members if selected_stock_id is None else ()
 
     with loading_host.container():
         if selected_stock_id is None:
@@ -1166,6 +1369,7 @@ def _render_member_tape(
         else:
             row_score_state = "unavailable"
             row_score_reason = "Peer score is unavailable for this listing."
+        company_value = fundamental_values.get(member.instrument_id)
         rows.append(
             StockTapeRow(
                 instrument_id=member.instrument_id,
@@ -1180,6 +1384,10 @@ def _render_member_tape(
                 score_reason=row_score_reason,
                 market_cap=score.market_cap if score and not score_error else None,
                 resolution_state=member.resolution_state,
+                company_market_cap=company_value.market_cap if company_value else None,
+                company_quality=company_value.quality if company_value else None,
+                company_growth=company_value.growth if company_value else None,
+                company_cash_flow=company_value.cash_flow if company_value else None,
             )
         )
 
@@ -1323,17 +1531,30 @@ def _render_member_tape(
                 requested_as_of,
             ),
             widget_key_prefix=_DETAIL_WIDGET_PREFIX,
+            technical_panel=lambda: render_technical_assessment(
+                snapshot, scope=scope, industry_id=industry_id, listing=selected_listing,
+                settings=settings, as_of=requested_as_of,
+                widget_prefix=_DETAIL_WIDGET_PREFIX, refresh=force_refresh,
+            ),
+            description_panel=lambda: render_business_description(
+                snapshot, settings, listing=selected_listing, region_id=scope.region_id,
+                as_of=requested_as_of,
+            ),
+            resources_panel=lambda: render_stock_resources(selected_listing),
         )
         loading_host.empty()
         return
 
-    stock_frame = build_stock_tape_frame(tuple(rows), preview_start=preview_start)
+    stock_frame = build_stock_tape_frame(
+        tuple(rows), preview_start=preview_start,
+        include_company_fundamentals=show_fundamentals,
+    )
     selected_rows = render_selectable_stock_tape(
         stock_frame, key=_PREFIX + "stock_tape", show_volume_legend=False
     )
     loading_host.empty()
     if selected_rows:
-        st.session_state[_STOCK_KEY] = visible_members[selected_rows[0]].instrument_id
+        st.session_state[_STOCK_KEY] = list_members[selected_rows[0]].instrument_id
         st.rerun()
 
 

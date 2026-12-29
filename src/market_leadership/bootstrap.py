@@ -80,11 +80,13 @@ def load_selected_company_evidence(
     request: CompanyEvidenceRequest,
     catalog: CatalogSnapshot,
     *,
+    settings: Settings | None = None,
     refresh: bool = False,
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     _factory: TickerFactory = ticker_factory,
+    validate_before_publish: Callable[[], None] | None = None,
 ) -> CompanyEvidenceLoadResult:
-    settings = load_settings()
+    settings = settings or load_settings()
     store = CompanyEvidenceFiles(Path(settings.company_evidence_root))
     current_binding = store.load_association(request.association.association_id)
     if company_association_fingerprint(current_binding, request.scope) != (
@@ -195,6 +197,7 @@ def load_selected_company_evidence(
         archive_snapshots=archive_snapshots,
         financial_snapshots=financial_snapshots,
         retry_limit=settings.retry_limit,
+        validate_before_publish=validate_before_publish,
     )
 
 

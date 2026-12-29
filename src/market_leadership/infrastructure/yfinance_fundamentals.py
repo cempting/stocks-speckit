@@ -1,5 +1,6 @@
 import re
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from importlib import import_module
 from numbers import Real
@@ -40,6 +41,8 @@ ROWS = {
     "FreeCashFlow": "fcf",
     "Total Assets": "assets",
     "TotalAssets": "assets",
+    "Current Assets": "current_assets",
+    "CurrentAssets": "current_assets",
     "Current Liabilities": "current_liabilities",
     "CurrentLiabilities": "current_liabilities",
     "Cash And Cash Equivalents": "cash_and_equivalents",
@@ -103,6 +106,54 @@ yf = cast(_TickerAPI, import_module("yfinance"))
 
 def ticker_factory(symbol: str) -> TickerReader:
     return yf.Ticker(symbol)
+
+
+@dataclass(frozen=True, slots=True)
+class BusinessProfile:
+    symbol: str
+    description: str
+    fetched_at: datetime
+    issuer_discriminator: str | None
+    cik: str | None
+    domain: str | None
+
+
+def read_business_profile(
+    symbol: str, *, retry_limit: int, factory: TickerFactory = ticker_factory
+) -> BusinessProfile:
+    for attempt in range(retry_limit + 1):
+        try:
+            profile = cast(object, factory(symbol).info)
+            break
+        except Exception as error:
+            if is_retryable_provider_failure(error) and attempt < retry_limit:
+                continue
+            raise ProviderRequestError(
+                "yfinance", "business profile acquisition", retryable=False
+            ) from error
+    else:
+        raise ValueError("Retry limit must be non-negative")
+    if not isinstance(profile, Mapping):
+        raise ValueError("The provider profile is unavailable.")
+    profile = cast(Mapping[str, object], profile)
+    if profile.get("symbol") != symbol:
+        raise ValueError("Provider profile does not match the selected symbol.")
+    description = profile.get("longBusinessSummary")
+    if not isinstance(description, str) or not description.strip() or "\x00" in description:
+        raise ValueError("The provider has no usable business description.")
+    discriminator = profile.get("uuid") or profile.get("companyId")
+    return BusinessProfile(
+        symbol=symbol,
+        description=description.strip(),
+        fetched_at=datetime.now(UTC),
+        issuer_discriminator=(
+            discriminator.strip()
+            if isinstance(discriminator, str) and discriminator.strip()
+            else None
+        ),
+        cik=_profile_cik(profile.get("cik")),
+        domain=_profile_domain(profile.get("website")),
+    )
 
 
 def adapt_yfinance_peer_facts(

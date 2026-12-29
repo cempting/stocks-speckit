@@ -1,11 +1,13 @@
 """Calculate technical assessments from already verified historical evidence."""
 
 from collections.abc import Callable, Mapping
-from dataclasses import replace
-from datetime import date
+from dataclasses import dataclass, replace
+from datetime import date, timedelta
 
 import pandas as pd
 
+from market_data.catalog import CatalogSnapshot
+from market_data.domain.catalog import Listing, Scope
 from market_data.domain.company_evidence import EvidenceUse, SourceAssessment
 from market_data.domain.consolidation import (
     CONSOLIDATION_WINDOW_LENGTHS,
@@ -22,6 +24,7 @@ from market_data.domain.technical_assessment import (
 )
 from market_leadership.application.consolidation_windows import (
     HistoricalMedianEvidence,
+    historical_industry_medians,
     historical_window_range,
 )
 from market_leadership.application.exchange_calendar import get_calendar
@@ -32,6 +35,144 @@ _PRICE_USES: tuple[EvidenceUse, ...] = (
     "display",
     "derived_use",
 )
+
+
+@dataclass(frozen=True, slots=True)
+class AcquiredTechnicalAssessment:
+    assessment: TechnicalAssessment
+    peer_medians: Mapping[date, HistoricalMedianEvidence]
+    listing: Listing
+
+
+type TechnicalHistoryLoader = Callable[..., dict[str, pd.DataFrame]]
+
+
+def acquire_technical_assessment(
+    snapshot: CatalogSnapshot,
+    *,
+    scope: Scope,
+    industry_id: str,
+    listing: Listing,
+    as_of: date,
+    source_id: str,
+    fetch_history: TechnicalHistoryLoader,
+    representation_id: str | None = None,
+    evaluate: Callable[..., TechnicalAssessment] | None = None,
+) -> AcquiredTechnicalAssessment:
+    """Acquire one verified listing and only its exact industry's historical peers."""
+    if (
+        listing.region_id != scope.region_id
+        or not listing.active_on(as_of)
+        or not listing.provider_symbol
+        or listing.period is None
+    ):
+        raise ValueError("An active verified selected listing is required.")
+
+    def eligible_at(cutoff: date) -> bool:
+        if not listing.active_on(cutoff):
+            return False
+        if representation_id is not None:
+            return any(
+                item.scope == scope
+                and item.node_id == industry_id
+                and item.representation_id == representation_id
+                and item.listing_id == listing.listing_id
+                and item.period.active_on(cutoff)
+                for item in snapshot.representations
+            )
+        return any(
+            row.instrument_id == listing.instrument_id
+            for row in snapshot.members(scope, industry_id, cutoff)
+        )
+
+    if representation_id is None:
+        resolved = snapshot.listing_for_instrument(
+            scope.region_id, listing.instrument_id, as_of, listing_id=listing.listing_id
+        )
+        if (
+            listing.instrument_type != "stock"
+            or resolved.listing != listing
+            or not eligible_at(as_of)
+        ):
+            raise ValueError("The selected listing requires verified industry membership.")
+    elif (
+        listing.instrument_type != "etf"
+        or listing not in snapshot.listings
+        or not eligible_at(as_of)
+    ):
+        raise ValueError("The exact approved industry representation is unavailable.")
+
+    calendar = get_calendar("XNYS")
+    recent = tuple(calendar.sessions_in_range(as_of - timedelta(days=30), as_of).date)
+    if len(recent) < 10 or recent[-1] != as_of:
+        raise ValueError("Assessment cutoff must be a completed exchange session.")
+    cutoffs = recent[-10:]
+    start = consolidation_window_start(cutoffs[0], "1.5y")
+    expected = tuple(calendar.sessions_in_range(start, as_of).date)
+    history = fetch_history(
+        (listing,),
+        start=max(start, listing.period.start),
+        end=as_of,
+        membership_revision=snapshot.cohort_fingerprint(scope, industry_id, as_of),
+    ).get(listing.provider_symbol, pd.DataFrame())
+    if not history.empty and isinstance(history.index, pd.DatetimeIndex):
+        history = history.loc[
+            (history.index.date >= max(start, listing.period.start))
+            & (history.index.date <= as_of)
+        ].copy()
+
+    def fetch_peers(
+        symbols: tuple[str, ...], *, start: date, end: date, force: bool = False
+    ) -> dict[str, pd.DataFrame]:
+        del force
+        rows = snapshot.members(scope, industry_id, end)
+        by_symbol = {
+            row.provider_symbol_on(end): row.listing
+            for row in rows
+            if row.provider_symbol_on(end) is not None and row.listing is not None
+        }
+        if any(symbol not in by_symbol for symbol in symbols):
+            raise ValueError("Historical peer listing no longer matches the reviewed cohort.")
+        verified = tuple(by_symbol[symbol] for symbol in symbols)
+        frames = fetch_history(
+            verified,
+            start=start,
+            end=end,
+            membership_revision=snapshot.cohort_fingerprint(scope, industry_id, end),
+        )
+        for item in verified:
+            if item.provider_symbol in frames and item.period is not None:
+                frame = frames[item.provider_symbol]
+                if isinstance(frame.index, pd.DatetimeIndex):
+                    frames[item.provider_symbol] = frame.loc[
+                        frame.index.date >= item.period.start
+                    ].copy()
+        return frames
+
+    peers = historical_industry_medians(
+        snapshot, scope=scope, industry_id=industry_id, source_id=source_id,
+        cutoffs=cutoffs, fetch_history=fetch_peers,
+    )
+    peers = {cutoff: evidence for cutoff, evidence in peers.items() if eligible_at(cutoff)}
+    observed = (
+        history.index.max().date()
+        if not history.empty and isinstance(history.index, pd.DatetimeIndex)
+        else None
+    )
+    context = AssessmentContext(
+        entity_id=listing.instrument_id,
+        industry_id=industry_id,
+        source_id=source_id,
+        as_of=as_of,
+        observed_on=observed,
+        state="available",
+        expected_sessions=expected,
+    )
+    return AcquiredTechnicalAssessment(
+        (evaluate or assess_reviewed_history)(history, context=context, peer_medians=peers),
+        peers,
+        listing,
+    )
 
 
 def with_price_authority[Result](

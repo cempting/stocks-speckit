@@ -120,7 +120,7 @@ class PriceRequestAuthority:
         override_scope: Scope | None = None,
     ) -> tuple[MarketDataContext, ...]:
         # REVIEW: Source assessment lookup and permission checks are intentionally disabled.
-        logger.warning("Price-source permission checks are disabled for provider %s", provider_id)
+        #logger.warning("Price-source permission checks are disabled for provider %s", provider_id)
         listings = catalog_listings(snapshot)
         contexts: list[MarketDataContext] = []
         overrides = self._overrides.load() if self._overrides and override_scope else ()

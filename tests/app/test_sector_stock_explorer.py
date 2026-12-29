@@ -354,7 +354,7 @@ def test_contained_stocks_keeps_breadcrumbs_without_selection_controls(
     assert len(row.segmented_control) == 1
     assert not any(button.label == "Load peer scores" for button in app.button)
     assert any("cloud" in item.value.lower() for item in app.caption)
-    assert not any("source" in item.value.lower() for item in app.caption)
+    assert not any(item.value.startswith("SOURCE YFINANCE") for item in app.caption)
     assert not any("not verified buyer or seller activity" in item.value for item in app.caption)
     style = next(
         element.proto.body

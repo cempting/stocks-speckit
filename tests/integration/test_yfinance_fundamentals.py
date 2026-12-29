@@ -89,6 +89,17 @@ def test_reader_supports_explicit_aliases_without_zero_filling_absent_rows():
     assert values == {"cash_and_equivalents": 25.0, "total_debt": 80.0}
 
 
+def test_reader_retains_current_assets_for_liquidity_metrics():
+    class BalanceWithCurrentAssets(FakeTicker):
+        quarterly_balance_sheet = pd.DataFrame(
+            {pd.Timestamp("2026-06-30"): [150, 100]},
+            index=["Current Assets", "Current Liabilities"],
+        )
+
+    evidence = read_fundamentals(FundamentalRequest("TEST"), lambda _: BalanceWithCurrentAssets())
+    assert dict(evidence.balance[0].values)["current_assets"] == 150
+
+
 def test_reader_retains_profile_discriminator_and_separate_currencies_once() -> None:
     class Profile(FakeTicker):
         profile_reads = 0

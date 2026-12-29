@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
@@ -6,6 +7,7 @@ from threading import Lock
 from time import sleep
 from typing import Any, Literal, cast
 
+import numpy as np
 import pandas as pd
 
 from market_leadership.application.ports import (
@@ -26,6 +28,7 @@ yf = import_module("yfinance")
 _RATE_LIMIT_ERROR = cast(type[Exception], yf.exceptions.YFRateLimitError)
 
 _download_lock = Lock()
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,6 +270,24 @@ class YFinanceProvider:
         if complete.any():
             result = result.loc[: result.index[complete][-1]]
         result.index = pd.DatetimeIndex(result.index).tz_localize(None)
+        if has_adjusted_ohlc:
+            prices = result[["open", "high", "low", "close"]].apply(
+                pd.to_numeric, errors="coerce"
+            )
+            valid_values = np.isfinite(prices).all(axis=1) & (prices > 0).all(axis=1)
+            inconsistent = valid_values & (
+                (prices["high"] < prices[["open", "low", "close"]].max(axis=1))
+                | (prices["low"] > prices[["open", "high", "close"]].min(axis=1))
+            )
+            if inconsistent.any():
+                dates = ", ".join(result.index[inconsistent].strftime("%Y-%m-%d"))
+                logger.warning(
+                    "yfinance returned inconsistent OHLC for %s on %s; "
+                    "open, high and low are unavailable for those dates",
+                    symbol,
+                    dates,
+                )
+                result.loc[inconsistent, ["open", "high", "low"]] = float("nan")
         split_actions_complete = has_split_evidence and result["split_ratio"].notna().all()
         has_split_action = split_actions_complete and (result["split_ratio"] > 0).any()
         result.attrs["adjusted_ohlc"] = has_adjusted_ohlc

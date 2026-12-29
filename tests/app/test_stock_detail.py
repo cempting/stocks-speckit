@@ -2097,8 +2097,14 @@ def test_other_issuer_facts_are_not_rendered_when_profile_is_unavailable() -> No
 
 
 def test_reviewed_association_requests_eight_quarters_without_research_action(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    import market_leadership.bootstrap as bootstrap
+
+    monkeypatch.setattr(
+        bootstrap, "load_selected_company_evidence", bootstrap.load_selected_company_evidence
+    )
+
     def app_script(evidence_root: str) -> None:
         from datetime import date
         from pathlib import Path
@@ -2159,6 +2165,82 @@ def test_reviewed_association_requests_eight_quarters_without_research_action(
     ) or any("Choose a reviewed disclosure source" in item.value for item in app.info)
 
 
+def test_failed_current_fundamentals_do_not_fall_back_to_archive_and_can_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import market_leadership.bootstrap as bootstrap
+
+    monkeypatch.setattr(
+        bootstrap, "load_selected_company_evidence", bootstrap.load_selected_company_evidence
+    )
+
+    def app_script(evidence_root: str) -> None:
+        from datetime import UTC, datetime
+        from pathlib import Path
+
+        import streamlit as st
+
+        import market_leadership.bootstrap as bootstrap
+        from market_data.company_evidence import CompanyEvidenceFiles
+        from market_data.domain.company_evidence import CompanyEvidenceOutcome
+        from market_leadership.application.load_company_evidence import CompanyEvidenceLoadResult
+        from market_leadership.config import Settings
+        from market_leadership.ui.components.company_evidence import (
+            render_company_evidence_controls,
+        )
+        from tests.company_evidence_helpers import financial_assessment, verified_association
+
+        root = Path(evidence_root)
+        association = verified_association()
+        store = CompanyEvidenceFiles(root)
+        if not (root / "initialized").exists():
+            store.save_association(association, expected_revision=None)
+            store.save_source_assessment(financial_assessment(), expected_revision=None)
+            (root / "initialized").touch()
+        settings = Settings(
+            default_provider="yfinance",
+            massive_available=False,
+            market_data_cache_path=str(root / "cache"),
+            source_cache_path=str(root / "source"),
+            provider_ids=("yfinance",),
+            provider_priorities=(),
+            retry_limit=2,
+            company_evidence_root=str(root),
+        )
+
+        def fake_load(request, _snapshot):
+            st.session_state.setdefault("requests", []).append((request.mode, request.refresh))
+            now = datetime.now(UTC)
+            outcome = CompanyEvidenceOutcome(
+                "error", (), (), ("Provider failed",), now, now, now
+            )
+            return CompanyEvidenceLoadResult(association, outcome, None)
+
+        bootstrap.load_selected_company_evidence = fake_load
+        result, _, retry, _ = render_company_evidence_controls(
+            None,  # type: ignore[arg-type]
+            settings,
+            instrument_id=association.instrument_id,
+            listing_id=association.listing_id,
+            region_id=association.region_id,
+            as_of=datetime.now(UTC).date(),
+            state_prefix="test.evidence.",
+        )
+        if result:
+            st.write(result.outcome.failures[0])
+        if retry:
+            st.button("Retry", on_click=retry)
+
+    app = AppTest.from_function(app_script, args=(str(tmp_path),)).run()
+    assert not app.exception
+    app.run()
+    assert app.session_state["requests"] == [("current", False)]
+    assert "Provider failed" in _rendered(app)
+    app.button[0].click().run()
+    assert not app.exception
+    assert app.session_state["requests"] == [("current", False), ("current", True)]
+
+
 def test_derived_and_valuation_display_keeps_period_origin_and_snapshot_labels() -> None:
     def app_script() -> None:
         from datetime import date
@@ -2182,6 +2264,7 @@ def test_derived_and_valuation_display_keeps_period_origin_and_snapshot_labels()
             ("gross_margin", 0.4, "available", None),
             ("operating_margin", 0.1, "available", None),
             ("net_margin", 0.05, "available", None),
+            ("cash_conversion", 1.2, "available", None),
             ("fcf_margin", 0.08, "available", None),
             ("current_ratio", 1.5, "available", None),
             ("debt_to_equity", 0.8, "available", None),
@@ -2267,6 +2350,7 @@ def test_derived_and_valuation_display_keeps_period_origin_and_snapshot_labels()
         "Gross margin",
         "Operating margin",
         "Net margin",
+        "Cash conversion",
         "FCF margin",
         "Current ratio",
         "Debt-to-equity",
@@ -2291,10 +2375,144 @@ def test_derived_and_valuation_display_keeps_period_origin_and_snapshot_labels()
         line = line_for(label)
         assert "dated snapshot 2026-04-02" in line
         assert "Derived" in line
+    assert "3.0%" in line_for("FCF yield:")
     assert any(item.value == "Company score" for item in app.subheader)
     assert "Peer scorecard" not in rendered
     assert "75.0" not in rendered
     assert app.get("vega_lite_chart") or app.get("arrow_vega_lite_chart")
+
+
+def test_fundamental_summary_shows_latest_value_and_insufficient_reason() -> None:
+    def app_script() -> None:
+        from datetime import date
+
+        from market_leadership.ui.components.stock_detail import _render_fundamental_summary
+        from tests.app.test_stock_detail import _evidence_result, _observation, _selection
+        from tests.company_evidence_helpers import verified_association
+
+        association = verified_association()
+        observations = (
+            _observation(
+                association, "gross_margin", date(2026, 3, 31), value=0.4, unit="ratio"
+            ),
+            _observation(
+                association,
+                "gross_margin",
+                date(2026, 6, 30),
+                value=None,
+                state="insufficient",
+                reason="Current revenue is unavailable",
+                unit="ratio",
+            ),
+            _observation(
+                association, "cash_conversion", date(2026, 6, 30), value=1.2, unit="ratio"
+            ),
+        )
+        _render_fundamental_summary(
+            _selection(association),  # type: ignore[arg-type]
+            _evidence_result(association, observations),  # type: ignore[arg-type]
+        )
+
+    app = AppTest.from_function(app_script).run()
+    assert not app.exception
+    rendered = _rendered(app)
+    assert any(item.value == "Fundamentals" for item in app.subheader)
+    assert "Current revenue is unavailable" in rendered
+    assert "120.0%" in rendered
+    assert "2026-06-30" in rendered
+    assert "40.0%" not in rendered
+
+
+def test_stock_detail_loads_company_profile_and_financial_fundamentals(
+    monkeypatch: pytest.MonkeyPatch, catalog_release: Path
+) -> None:
+    from dataclasses import replace
+    from datetime import UTC, datetime
+
+    from market_data.company_evidence import CompanyEvidenceFiles
+    from market_data.domain.fundamentals import FinancialQuarter, FundamentalBundle
+    from market_leadership.config import load_settings
+    from market_leadership.infrastructure.yfinance_fundamentals import BusinessProfile
+    from market_leadership.ui.cache import load_catalog_snapshot
+    from market_leadership.ui.components.business_description import _cached_business_profile
+    from tests.company_evidence_helpers import financial_assessment, verified_association
+
+    _cached_business_profile.clear()
+    app = _run_app(monkeypatch, catalog_release)
+    settings = load_settings()
+    snapshot = load_catalog_snapshot(settings.catalog_manifest_path)
+    today = datetime.now(UTC).date()
+    listing = snapshot.listing_for_instrument(
+        "US", "instrument-aaa", today, listing_id="test-listing-1"
+    ).listing
+    assert listing is not None
+    association = verified_association(
+        instrument_id=listing.instrument_id, listing_id=listing.listing_id,
+        provider_symbol=listing.provider_symbol or "", exchange=listing.exchange or "",
+        catalog_revision=snapshot.catalog_revision,
+    )
+    store = CompanyEvidenceFiles(Path(settings.company_evidence_root))
+    store.save_association(association, expected_revision=None)
+    assessment = financial_assessment()
+    store.save_source_assessment(
+        replace(
+            assessment,
+            allowed_uses=(*assessment.allowed_uses, "raw_retention", "derived_use"),
+            structured_capabilities=("business-description",),
+        ),
+        expected_revision=None,
+    )
+    profile_calls: list[str] = []
+    financial_calls: list[str] = []
+
+    def profile(symbol, *, retry_limit):
+        del retry_limit
+        profile_calls.append(symbol)
+        return BusinessProfile(
+            symbol, "Synthetic cloud services company.", datetime.now(UTC),
+            None, None, "issuer.example",
+        )
+
+    def financial(request, **_kwargs):
+        financial_calls.append(request.symbol)
+        return FundamentalBundle(
+            symbol=request.symbol, provider_id="yfinance", fetched_at=datetime.now(UTC),
+            currency="USD", trading_currency="USD",
+            income=(
+                FinancialQuarter(
+                    date(2025, 12, 31),
+                    (("revenue", 200.0), ("gross_profit", 100.0), ("net_income", 20.0)),
+                ),
+                FinancialQuarter(date(2025, 9, 30), (("revenue", 170.0),)),
+                FinancialQuarter(date(2025, 6, 30), (("revenue", 150.0),)),
+                FinancialQuarter(date(2025, 3, 31), (("revenue", 130.0),)),
+                FinancialQuarter(date(2024, 12, 31), (("revenue", 100.0),)),
+            ),
+            cash=(
+                FinancialQuarter(date(2025, 12, 31), (("ocf", 30.0), ("fcf", 25.0))),
+            ),
+            balance=(), profile_state="available", profile_domain="issuer.example",
+            market_cap=1_200_000_000.0, market_cap_as_of=today,
+        )
+
+    monkeypatch.setattr(
+        "market_leadership.ui.components.business_description.read_business_profile", profile
+    )
+    monkeypatch.setattr("market_leadership.bootstrap.load_company_financial_bundle", financial)
+    app = _select_stock(_select_cloud_industry(app), "instrument-aaa")
+
+    assert not app.exception
+    assert profile_calls == ["AAA"]
+    assert financial_calls == ["AAA"]
+    assert any("Synthetic cloud services company." in item.value for item in app.text)
+    rendered = _rendered(app)
+    assert "Market capitalization: 1,200,000,000 USD" in rendered
+    assert "50.0%" in rendered
+    assert "100.0%" in rendered
+    assert "150.0%" in rendered
+    for label in ("Quality", "Growth", "Cash flow"):
+        assert label in rendered
+    assert "yfinance" in rendered
 
 
 def test_company_score_reading_shows_components_and_does_not_copy_reference_site() -> None:

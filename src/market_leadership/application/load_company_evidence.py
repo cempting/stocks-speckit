@@ -80,6 +80,7 @@ def load_company_evidence(
     archive_snapshots: tuple[CompanyEvidenceSnapshot, ...] = (),
     financial_snapshots: tuple[CompanyEvidenceSnapshot, ...] | None = None,
     retry_limit: int = 2,
+    validate_before_publish: Callable[[], None] | None = None,
 ) -> CompanyEvidenceLoadResult:
     started_at = _now_utc(clock())
     listing, listing_failure, listing_state = _eligible_listing(
@@ -235,6 +236,8 @@ def load_company_evidence(
         policy_references=(assessment.fingerprint, verified.binding_reference or ""),
     )
     current = store.load_latest_snapshot(verified.association_id, "financial")
+    if validate_before_publish is not None:
+        validate_before_publish()
     store.publish_snapshot(
         stored_snapshot,
         expected_revision=current.content_sha256 if current else None,
@@ -606,6 +609,8 @@ def _history_metric_observations(
                 "net_margin": "net_income",
             }[metric.key]
             inputs.extend(((numerator, metric.period), ("revenue", metric.period)))
+        elif metric.key == "cash_conversion":
+            inputs.extend((("ocf", metric.period), ("net_income", metric.period)))
         elif metric.key == "fcf_margin":
             cash = next(
                 (quarter for quarter in bundle.cash if quarter.period == metric.period),

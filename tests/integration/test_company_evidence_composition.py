@@ -139,7 +139,7 @@ def test_production_composition_rechecks_permissions_outside_cached_acquisition(
     assert reused.outcome.state == "complete"
     assert first.snapshot is not None
     assert calls == ["FIXTURE"]
-    expected_origins = {"source_supplied": 10, "derived": 9}
+    expected_origins = {"source_supplied": 10, "derived": 10}
     for outcome in (first.outcome, reused.outcome):
         assert {
             origin: sum(item.origin == origin for item in outcome.observations)

@@ -18,8 +18,14 @@ from market_leadership.application.load_stock_history import StockHistoryBatch
 from market_leadership.application.ports import PriceRequestContext
 from market_leadership.config import Settings, load_settings
 from market_leadership.ui.cache import load_catalog_snapshot
+from market_leadership.ui.components.business_description import render_business_description
 from market_leadership.ui.components.company_evidence import render_company_evidence_controls
 from market_leadership.ui.components.stock_detail import render_stock_detail
+from market_leadership.ui.components.stock_resources import render_stock_resources
+from market_leadership.ui.components.technical_assessment import (
+    render_assessment_message,
+    render_technical_assessment,
+)
 from market_leadership.ui.navigation import clear_catalog_selections, preserve_catalog_controls
 from market_leadership.ui.theme import apply_theme, initialize_theme
 
@@ -138,6 +144,7 @@ def _render_lookup(
         st.session_state.pop(_HISTORY_ERROR_KEY, None)
         st.session_state.pop(_DETAIL_WIDGET_PREFIX + "chart_range", None)
         st.session_state.pop(_DETAIL_WIDGET_PREFIX + "chart_range_context", None)
+        st.session_state.pop(_DETAIL_WIDGET_PREFIX + "technical_industry", None)
         st.session_state[_CONTEXT_KEY] = detail_context
     if st.button("Open stock detail", key=_PREFIX + "open_lookup"):
         if listings and listing_id is None:
@@ -315,6 +322,43 @@ def _render_lookup(
         on_load_financial = None
         on_load_research = None
 
+    def technical_panel() -> None:
+        if listing is None:
+            render_assessment_message("Select an active verified listing to assess this stock.")
+            return
+        try:
+            scope = snapshot.scope_on(region_id, as_of)
+            paths = snapshot.memberships_for_instrument(scope, selection.instrument_id, as_of)
+        except CatalogError as error:
+            render_assessment_message(f"Verified industry membership is unavailable: {error}")
+            return
+        industry_ids = tuple(sorted({path.membership.industry_id for path in paths}))
+        if not industry_ids:
+            render_assessment_message("This stock has no active verified industry membership.")
+            return
+        if len(industry_ids) == 1:
+            industry_id = industry_ids[0]
+        else:
+            key = _DETAIL_WIDGET_PREFIX + "technical_industry"
+            if st.session_state.get(key) not in (*industry_ids, None):
+                st.session_state.pop(key, None)
+            industry_id = st.selectbox(
+                "Industry for technical score", industry_ids, index=None, key=key
+            )
+            if industry_id is None:
+                render_assessment_message("Choose a verified industry to assess this stock.")
+                return
+        render_technical_assessment(
+            snapshot,
+            scope=scope,
+            industry_id=industry_id,
+            listing=listing,
+            settings=settings,
+            as_of=as_of,
+            widget_prefix=_DETAIL_WIDGET_PREFIX,
+            refresh=bool(refresh_history),
+        )
+
     render_stock_detail(
         selection,
         chart,
@@ -329,6 +373,11 @@ def _render_lookup(
         on_load_research=on_load_research,
         widget_key_prefix=_DETAIL_WIDGET_PREFIX,
         back_button_label="Back to Find a stock",
+        technical_panel=technical_panel,
+        description_panel=lambda: render_business_description(
+            snapshot, settings, listing=listing, region_id=region_id, as_of=as_of
+        ),
+        resources_panel=lambda: render_stock_resources(listing),
     )
 
 

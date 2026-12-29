@@ -96,17 +96,80 @@ yfinance on page load and refresh;
 the provider needs no API key. The first run may therefore require an internet
 connection. Stop the app with Ctrl-C in the terminal.
 
+If yfinance returns an inconsistent OHLC bar, its open, high and low are treated
+as unavailable and logged; the reported close and volume remain available.
+Technical calculations requiring the missing values will not use that bar.
+
 In Discovery, select a sector and industry to browse its stocks. The stock list
 shows 20 per page by default; choose 50, 100, or All, and use Previous and Next
 to navigate when no stock filters are active. List charts load for the visible page,
 so All may take longer. Returning from a stock's detail retains the current page
 and page size.
 
+Choose **Sort stocks by** to order the entire industry by market cap or the
+company Quality, Growth or Cash flow pillars. Select **Load next 25 fundamentals**
+to request evidence explicitly, up to 25 companies per click; repeat for larger
+industries. Values not yet loaded or unavailable remain last in either direction.
+Financial evidence is currently requested only for today's UTC date, and market
+cap sorting requires a same-day USD observation. The three pillar values are each
+the company-detail pillar's earned points divided by its nominal budget, scaled
+to 100; they are not the table's separate peer Total Score. Their available input
+coverage can differ, so compare the detail evidence and dates before drawing
+conclusions. Filtered results use the same order. Reviewed issuer bindings and
+yfinance financial-source permissions for collection, normalized retention,
+display and derived use are required; failures are listed and can be retried.
+
+Selected stock details and approved industry ETF details show a separate **Technical score**.
+It awards 50 points for a recent breakout from an industry-relative consolidation window,
+25 for recent volume at least twice its preceding average, and 25 for a rising SMA50.
+Longer qualifying windows break ties; they add no points. Historical windows use all
+eligible members of the selected industry and need at least five valid peers. In Find a
+stock, choose an industry when multiple reviewed memberships apply. Basket representations
+without comparable price and volume history and unavailable, stale or unauthorized evidence
+do not produce a total. A current reviewed yfinance price-source assessment must permit
+collection, normalized retention, display and derived use. The stock table's Total Score
+remains unavailable. The technical score is historical screening evidence, not a prediction.
+
 Industry filters use the displayed ETF representation; stock filters scan all
 members and show matching stocks in a scrollable table without pagination.
 Matches appear as batches finish, alongside counts of unavailable and failed data.
 Select a row to open its chart and company evidence. Select multiple conditions to
 require all of them.
+Stock details include links to Yahoo Finance and, for supported unambiguous US
+listings, TradingView and Finviz. External sites may use different symbols or
+require an account; their data is not imported by these links.
+US stock details also link to SEC EDGAR, House and Senate disclosures, and
+Quiver's congressional-trading site for manual investigation. These links do
+not load buyer or seller lists. Form 4, congressional and 13F reports have
+reporting delays; 13F records describe reported holdings at quarter end, not
+real-time institutional trades.
+For a possible future integration, [Quiver's data-access documentation](https://api.quiverquant.com/docs/plans-and-access)
+lists congressional disclosures, Form 4 insider transactions and institutional
+13F holdings on different subscription tiers. Plan, display, retention and
+commercial-use rights need review before any integration. yfinance documents
+[insider transactions](https://ranaroussi.github.io/yfinance/reference/api/yfinance.Ticker.insider_transactions.html)
+and [institutional holders](https://ranaroussi.github.io/yfinance/reference/api/yfinance.Ticker.institutional_holders.html),
+but coverage, timeliness and permitted use need separate verification.
+
+The stock detail summarizes quality, growth and cash-flow fundamentals by reporting
+period. Unavailable inputs remain unavailable rather than becoming zero; year-over-year
+growth needs comparable prior-year quarters. Current financial evidence requires a
+reviewed issuer binding and approved yfinance financial-source permissions. Failures
+are shown with a retry option; historical views use retained eligible evidence.
+Consider valuation, liquidity and debt, share dilution, and input completeness in
+addition to profitability, growth and cash flow; their significance varies by
+industry and should not be reduced to a single score. See the [CFA Institute's
+financial analysis overview](https://www.cfainstitute.org/insights/professional-learning/refresher-readings/2026/financial-analysis-techniques).
+
+The company profile can display a current yfinance business description, including
+when a historical date is selected. It is labeled with its retrieval time and is
+not historical evidence. The selected listing and issuer must be currently reviewed,
+and the yfinance financial-source review must explicitly include the
+`business-description` structured capability and permit collection, display,
+normalized retention and raw retention. The company-evidence `review-source` command
+accepts `--structured-capability business-description` and the corresponding
+`--permission` options; record them only after reviewing the provider's actual terms.
+If rights or identity cannot be verified, the description is unavailable.
 By default, industries must be above the 50 SMA and have a volume spike; stocks
 must be above the 50 SMA. These filters can be changed or cleared.
 Above 50 SMA compares the latest completed close with its 50-session average;

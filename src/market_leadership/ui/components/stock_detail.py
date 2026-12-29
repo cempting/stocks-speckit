@@ -48,6 +48,7 @@ _FINANCIAL_LABELS = {
     "gross_margin": "Gross margin",
     "operating_margin": "Operating margin",
     "net_margin": "Net margin",
+    "cash_conversion": "Cash conversion",
     "fcf_margin": "FCF margin",
     "roce": "ROCE",
     "roe": "Return on equity",
@@ -60,6 +61,7 @@ _PERCENT_METRICS = {
     "gross_margin",
     "operating_margin",
     "net_margin",
+    "cash_conversion",
     "fcf_margin",
     "roce",
     "roe",
@@ -72,6 +74,11 @@ _VALUATION_LABELS = {
     "ev_ebitda": "EV/EBITDA",
     "fcf_yield": "FCF yield",
 }
+_FUNDAMENTAL_GROUPS = (
+    ("Quality", ("gross_margin", "operating_margin", "roce")),
+    ("Growth", ("sales_yoy", "eps_yoy")),
+    ("Cash flow", ("cash_conversion", "fcf_margin")),
+)
 
 
 def render_stock_detail(
@@ -93,6 +100,9 @@ def render_stock_detail(
     direct_membership_paths: tuple[str, ...] = (),
     widget_key_prefix: str = "market_leadership.stock_detail.",
     back_button_label: str = "Back to Discovery",
+    technical_panel: Callable[[], None] | None = None,
+    description_panel: Callable[[], None] | None = None,
+    resources_panel: Callable[[], None] | None = None,
 ) -> None:
     del scorecard, score_state, score_reason, score_context_label, score_fallback_reason
     st.title(f"{member.symbol or 'Unlisted'} · {member.name}")
@@ -199,12 +209,26 @@ def render_stock_detail(
                 key=_price_chart_key(widget_key_prefix, member.instrument_id, listing_identity),
             )
 
+    if technical_panel is not None:
+        technical_panel()
+
     _render_company_score(
         member,
         financial_evidence if _same_listing(member, financial_evidence) else None,
     )
 
+    _render_fundamental_summary(member, financial_evidence)
+    if on_load_financial is not None:
+        st.button(
+            "Retry fundamentals",
+            key=widget_key_prefix + "retry_fundamentals",
+            on_click=on_load_financial,
+        )
     _render_company_profile(member, financial_evidence)
+    if description_panel is not None:
+        description_panel()
+    if resources_panel is not None:
+        resources_panel()
     attached_financial = (
         financial_evidence
         if _same_listing(member, financial_evidence) and _facts_attachable(financial_evidence)
@@ -363,7 +387,7 @@ def _render_company_score(
     symbol = member.symbol or "Unlisted"
     st.caption(f"{member.name} · {symbol}")
     try:
-        reading = _company_reading(financial_evidence)
+        reading = company_reading_for_evidence(financial_evidence)
     except (TypeError, ValueError, AttributeError) as error:
         st.warning(f"Company score could not be read: {error}")
         return
@@ -427,7 +451,7 @@ def _format_component_value(component: ScoreComponent) -> str:
     return f"{component.value:.2f}"
 
 
-def _company_reading(
+def company_reading_for_evidence(
     financial_evidence: CompanyEvidenceLoadResult | None,
 ) -> CompanyScoreReading:
     if financial_evidence is None:
@@ -627,6 +651,51 @@ def _render_company_profile(
     _render_observation_context(market_cap)
 
 
+def _render_fundamental_summary(
+    member: MembershipEntry | StockIdentitySelection,
+    result: CompanyEvidenceLoadResult | None,
+) -> None:
+    st.subheader("Fundamentals")
+    if result is None:
+        st.info(
+            "Fundamentals are unavailable without a reviewed issuer binding and "
+            "approved financial-source permissions."
+        )
+        return
+    if not _same_listing(member, result):
+        st.info("Fundamentals are unavailable because the issuer listing does not match.")
+        return
+    if not _facts_attachable(result):
+        reason = result.outcome.association_reason or "; ".join(result.outcome.failures)
+        st.info(f"Fundamentals unavailable: {reason or result.outcome.state}.")
+        return
+    quarterly = tuple(
+        item
+        for item in result.outcome.observations
+        if item.basis == "quarterly"
+        and item.association_id == result.association.association_id
+    )
+    if not quarterly:
+        st.info("No quarterly fundamentals are available for this listing.")
+        return
+    st.caption("Latest reported period for each metric; periods may differ.")
+    for group, keys in _FUNDAMENTAL_GROUPS:
+        st.markdown(f"**{group}**")
+        for key in keys:
+            matches = [item for item in quarterly if item.metric_key == key]
+            if not matches:
+                st.write(f"**{_FINANCIAL_LABELS[key]}:** Unavailable")
+                continue
+            item = max(matches, key=lambda value: value.period_end)
+            value, status = _observation_display(item)
+            st.write(
+                f"**{_FINANCIAL_LABELS[key]}:** {value} · {status} · "
+                f"quarter ended {item.period_end.isoformat()}"
+            )
+            if item.reason and item.state != "available":
+                st.caption(item.reason)
+
+
 def _render_financial_evidence(result: CompanyEvidenceLoadResult) -> None:
     outcome = result.outcome
     st.caption(f"Financial evidence: {outcome.state} · issuer {outcome.association_state}")
@@ -748,8 +817,12 @@ def _format_financial_value(
 ) -> str:
     if value is None:
         return "Unavailable"
-    if metric_key in _PERCENT_METRICS:
-        return f"{value * 100:.1f}%"
+    if metric_key in _PERCENT_METRICS or metric_key == "fcf_yield":
+        if unit == "ratio":
+            return f"{value * 100:.1f}%"
+        if unit in ("percent", "%"):
+            return f"{value:.1f}%"
+        return f"{value:g}"
     if metric_key in ("current_ratio", "debt_to_equity"):
         return f"{value:.2f}x"
     if metric_key == "shares_outstanding":

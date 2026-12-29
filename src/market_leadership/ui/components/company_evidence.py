@@ -16,6 +16,8 @@ from market_data.domain.company_evidence import (
 from market_leadership.application.load_company_evidence import CompanyEvidenceLoadResult
 from market_leadership.config import Settings
 
+_FINANCIAL_NORMALIZATION_REVISION = "company-evidence-2"
+
 
 def render_company_evidence_controls(
     snapshot: CatalogSnapshot,
@@ -88,6 +90,7 @@ def render_company_evidence_controls(
     financial_context_key = state_prefix + "evidence_financial_context"
     financial_generation_key = state_prefix + "evidence_financial_generation"
     financial_processed_key = state_prefix + "evidence_financial_processed"
+    financial_failure_key = state_prefix + "evidence_financial_failure"
     research_context_key = state_prefix + "evidence_research_context"
     research_generation_key = state_prefix + "evidence_research_generation"
 
@@ -99,17 +102,26 @@ def render_company_evidence_controls(
             company_association_fingerprint(association, "financial"),
             financial_assessment.fingerprint,
             as_of,
+            _FINANCIAL_NORMALIZATION_REVISION,
         )
         if st.session_state.get(financial_context_key) != financial_context:
             st.session_state[financial_context_key] = financial_context
             st.session_state[financial_generation_key] = 0
             st.session_state[financial_processed_key] = 0
+            st.session_state.pop(financial_failure_key, None)
         if association.binding_reference and not st.session_state.get(financial_generation_key):
             st.session_state[financial_generation_key] = 1
 
         generation = st.session_state[financial_generation_key]
         processed = st.session_state[financial_processed_key]
-        if generation:
+        failure = st.session_state.get(financial_failure_key)
+        if (
+            generation
+            and generation == processed
+            and isinstance(failure, CompanyEvidenceLoadResult)
+        ):
+            financial_result = failure
+        elif generation:
             mode = (
                 "current"
                 if generation > processed and as_of == datetime.now(UTC).date()
@@ -127,9 +139,9 @@ def render_company_evidence_controls(
                 ),
                 assessment_fingerprint=financial_assessment.fingerprint,
                 history_window=8,
-                normalization_revision="company-evidence-1",
+                normalization_revision=_FINANCIAL_NORMALIZATION_REVISION,
                 schema_revision="company-evidence-1",
-                refresh=False,
+                refresh=mode == "current" and generation > 1,
             )
             try:
                 financial_result = load_selected_company_evidence(request, snapshot)
@@ -152,6 +164,24 @@ def render_company_evidence_controls(
                 )
             finally:
                 st.session_state[financial_processed_key] = generation
+            if mode == "current":
+                if financial_result.outcome.state in ("blocked", "error"):
+                    st.session_state[financial_failure_key] = financial_result
+                else:
+                    st.session_state.pop(financial_failure_key, None)
+
+        if (
+            financial_result is not None
+            and (
+                financial_result.outcome.state in ("blocked", "error")
+                or bool(financial_result.outcome.failures)
+            )
+            and as_of == datetime.now(UTC).date()
+        ):
+            def retry_financial() -> None:
+                st.session_state[financial_generation_key] += 1
+
+            on_load_financial = retry_financial
 
     if not disclosure_assessments:
         st.info("No independently reviewed research sources are registered.")

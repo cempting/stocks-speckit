@@ -430,6 +430,30 @@ def _load_current(catalog, request, tmp_path: Path, loader):
     )
 
 
+def test_cash_conversion_retains_both_source_inputs(
+    catalog_release: Path, tmp_path: Path
+) -> None:
+    catalog = _catalog_snapshot(catalog_release, tmp_path)
+    _, request = _financial_request(catalog)
+    period = date(2025, 12, 31)
+    bundle = replace(
+        _financial_bundle(),
+        income=(FinancialQuarter(period, (("net_income", 10.0),)),),
+        cash=(FinancialQuarter(period, (("ocf", 12.0),)),),
+    )
+    result = _load_current(catalog, request, tmp_path, lambda _: bundle)
+    conversion = next(
+        item for item in result.outcome.observations if item.metric_key == "cash_conversion"
+    )
+    source_ids = {
+        item.metric_key: item.observation_id
+        for item in result.outcome.observations
+        if item.origin == "source_supplied"
+    }
+    assert conversion.value == pytest.approx(1.2)
+    assert set(conversion.derivation_input_ids) == {source_ids["ocf"], source_ids["net_income"]}
+
+
 def test_unreviewed_association_leaves_profile_and_quarters_unavailable(
     catalog_release: Path, tmp_path: Path
 ) -> None:

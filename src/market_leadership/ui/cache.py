@@ -1,4 +1,7 @@
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 
 import pandas as pd
@@ -21,6 +24,8 @@ from market_data.domain.fundamentals import (
     FundamentalScorecard,
     build_scorecard,
 )
+from market_data.domain.technical_assessment import AssessmentContext, TechnicalAssessment
+from market_leadership.application.consolidation_windows import HistoricalMedianEvidence
 from market_leadership.application.discover_sectors import (
     DiscoveryResult,
     discover_sectors_from_snapshot,
@@ -44,6 +49,7 @@ from market_leadership.application.request_market_data import (
     RequestedMarketData,
     RequestMarketData,
 )
+from market_leadership.application.technical_assessment import assess_reviewed_history
 from market_leadership.config import Settings, load_settings
 from market_leadership.infrastructure.parquet_repository import ParquetSnapshotRepository
 from market_leadership.infrastructure.snapshot_errors import IntegrityError, SchemaMismatch
@@ -54,6 +60,135 @@ from market_leadership.infrastructure.yfinance_fundamentals import (
 )
 
 STOCK_HISTORY_CACHE_SCHEMA_VERSION = 3
+
+
+@dataclass(frozen=True, slots=True)
+class TechnicalHistoryRequest:
+    provider_id: str
+    industry_id: str
+    listing_ids: tuple[str, ...]
+    symbols: tuple[str, ...]
+    start: date
+    end: date
+    catalog_revision: str
+    membership_revision: str
+    authority_revision: str
+    generation: str
+    ruleset: str = "industry-range-windows-v1"
+
+
+class _IncompleteTechnicalHistory(Exception):
+    def __init__(self, result: dict[str, pd.DataFrame]) -> None:
+        self.result = result
+
+
+@st.cache_data(ttl=3600, max_entries=256, show_spinner=False)
+def _cached_technical_history(
+    request: TechnicalHistoryRequest,
+    _validate: Callable[[], None],
+    _fetch: Callable[[], dict[str, pd.DataFrame]],
+) -> dict[str, pd.DataFrame]:
+    result = _fetch()
+    _validate()
+    if not set(result).issubset(request.symbols):
+        raise ValueError("Technical history response contains unexpected symbols.")
+    if set(result) != set(request.symbols):
+        raise _IncompleteTechnicalHistory(result)
+    for symbol in request.symbols:
+        history = result[symbol]
+        if (
+            history.empty
+            or not isinstance(history.index, pd.DatetimeIndex)
+            or history.attrs.get("source_id") != request.provider_id
+            or history.index.max().date() != request.end
+        ):
+            raise _IncompleteTechnicalHistory(result)
+    return result
+
+
+def load_technical_history(
+    request: TechnicalHistoryRequest,
+    *,
+    validate: Callable[[], None],
+    fetch: Callable[[], dict[str, pd.DataFrame]],
+) -> dict[str, pd.DataFrame]:
+    if (
+        not request.symbols
+        or len(set(request.symbols)) != len(request.symbols)
+        or len(request.listing_ids) != len(request.symbols)
+        or request.start > request.end
+        or not all(
+            (
+                request.provider_id,
+                request.industry_id,
+                request.catalog_revision,
+                request.membership_revision,
+                request.authority_revision,
+                request.generation,
+            )
+        )
+    ):
+        raise ValueError("Technical history requires a complete exact-context request.")
+    validate()
+    try:
+        result = _cached_technical_history(request, validate, fetch)
+    except _IncompleteTechnicalHistory as error:
+        result = error.result
+    validate()
+    return result
+
+
+class _IncompleteTechnicalAssessment(Exception):
+    def __init__(self, result: TechnicalAssessment) -> None:
+        self.result = result
+
+
+@st.cache_data(ttl=3600, max_entries=256, show_spinner=False)
+def _cached_technical_assessment(
+    history: pd.DataFrame,
+    context: AssessmentContext,
+    peer_medians: Mapping[date, HistoricalMedianEvidence],
+    data_identity: str,
+    cache_context: tuple[object, ...],
+) -> TechnicalAssessment:
+    del data_identity, cache_context
+    result = assess_reviewed_history(history, context=context, peer_medians=peer_medians)
+    if result.state != "available":
+        raise _IncompleteTechnicalAssessment(result)
+    return result
+
+
+def evaluate_technical_assessment(
+    history: pd.DataFrame,
+    *,
+    context: AssessmentContext,
+    peer_medians: Mapping[date, HistoricalMedianEvidence],
+    cache_context: tuple[object, ...],
+) -> TechnicalAssessment:
+    digest = sha256()
+    digest.update(
+        pd.util.hash_pandas_object(history, index=True).to_numpy(dtype="uint64").tobytes()
+    )
+    digest.update(repr((tuple(history.columns), tuple(history.dtypes))).encode())
+    digest.update(
+        repr(
+            (
+                history.attrs.get("source_id"),
+                history.attrs.get("adjusted_ohlc"),
+                history.attrs.get("volume_comparable"),
+            )
+        ).encode()
+    )
+    try:
+        return _cached_technical_assessment(
+            history,
+            context,
+            peer_medians,
+            digest.hexdigest(),
+            cache_context,
+        )
+    except _IncompleteTechnicalAssessment as error:
+        return error.result
 
 
 @st.cache_resource(show_spinner=False)

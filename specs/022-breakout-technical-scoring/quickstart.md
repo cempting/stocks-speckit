@@ -75,11 +75,41 @@ price-source permissions and catalog revision before and after a supplied operat
 not yet connected to a production acquisition path and cannot by itself validate membership,
 listing identity, provenance, or cache writes.
 
-The latest focused run passed 86 tests across the stock-assessment integration, historical
+The previous focused run passed 86 tests across the stock-assessment integration, historical
 median, scoring contract, consolidation and chart suites. The existing Discovery, stock
 lookup and stock detail app suites passed 75 tests. Ruff and Pyright passed for the changed
 scoring and historical-median production sources. These results do not complete T047 or its
 dependent cache, UI and release-validation tasks.
+
+On 2026-12-22, stock details in Discovery and Find a stock, and selected-industry details,
+were wired to the shared panel. The runtime verifies the exact selected listing, historical
+industry peers and reviewed price-source permissions, rechecking catalog and authority during
+acquisition and cache reuse. Successful exact-context histories and deterministic assessments
+use one-hour caches; refresh creates a new generation and does not fall back to an old result.
+Incomplete histories are not cached as successful requests. A missing approval or comparable
+evidence produces an unavailable total, while independently valid components remain visible.
+
+The new cache and detail tests initially failed because their interfaces and UI were absent.
+The regression run below passed **284 tests** (12 dependency deprecation warnings):
+
+```bash
+.venv/bin/python -m pytest -q tests/integration/test_technical_history_cache.py tests/integration/test_stock_technical_assessment.py tests/integration/test_industry_technical_assessment.py tests/app/test_technical_assessment_panel.py tests/app/test_stock_technical_assessment.py tests/app/test_industry_technical_assessment.py tests/contract/test_technical_assessment.py tests/integration/test_historical_consolidation.py tests/unit/domain/test_consolidation.py tests/unit/domain/test_stock_chart.py tests/integration/test_industry_representations.py tests/integration/test_stock_evidence.py tests/app/test_stock_detail.py tests/app/test_stock_lookup.py tests/app/test_sector_stock_explorer.py
+```
+
+The following targeted checks also passed; Pyright reported zero errors and warnings:
+
+```bash
+.venv/bin/ruff check src/market_leadership/application/technical_assessment.py src/market_leadership/ui/cache.py src/market_leadership/ui/components/technical_assessment.py src/market_leadership/ui/components/stock_detail.py src/market_leadership/ui/workflows/stock_lookup.py src/market_leadership/ui/workflows/discovery_page.py tests/fixtures/catalogs/ui.py tests/integration/test_technical_history_cache.py tests/integration/test_stock_technical_assessment.py tests/integration/test_industry_technical_assessment.py tests/app/test_technical_assessment_panel.py tests/app/test_stock_technical_assessment.py tests/app/test_industry_technical_assessment.py tests/app/test_sector_stock_explorer.py
+.venv/bin/pyright --pythonpath .venv/bin/python src/market_leadership/application/technical_assessment.py src/market_leadership/ui/cache.py src/market_leadership/ui/components/technical_assessment.py src/market_leadership/ui/components/stock_detail.py src/market_leadership/ui/workflows/stock_lookup.py src/market_leadership/ui/workflows/discovery_page.py
+```
+
+In an isolated Streamlit browser fixture, the selected industry showed a 25/100 score with
+five peers at 1440×900 and 390×844; the Discovery stock showed a score at 390×844; Find a
+stock showed an insufficient-peer result with independent components at both widths. At
+390px the inspected stock and industry pages had a document and main width of 390px.
+The refresh button and navigation were exercised with mouse clicks. This is not a complete
+touch, stale/failure-state or desktop/phone acceptance run; the browser tasks remain open.
+Real-participant comprehension and provider-rights review remain open release gates.
 
 ## 1. Run targeted controlled checks after implementation
 

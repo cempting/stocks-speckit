@@ -231,6 +231,7 @@ def build_history_metrics(bundle: FundamentalBundle) -> tuple[HistoryMetric, ...
         ("gross_margin", "Gross margin", "Gross profit / revenue"),
         ("operating_margin", "Operating margin", "Operating income / revenue"),
         ("net_margin", "Net margin", "Net income / revenue"),
+        ("cash_conversion", "Cash conversion", "Operating cash flow / net income"),
         ("fcf_margin", "FCF margin", "Free cash flow / revenue"),
         ("roce", "ROCE", "TTM EBIT / quarter-end capital employed"),
         ("current_ratio", "Current ratio", "Current assets / current liabilities"),

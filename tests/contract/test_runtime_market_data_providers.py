@@ -12,6 +12,7 @@ import pytest
 from market_data.catalog import CatalogReader, CatalogSnapshot
 from market_data.domain.catalog import Listing, Period
 from market_data.domain.company_evidence import AssessmentStatus, EvidenceUse, SourceAssessment
+from market_leadership.application.consolidation_windows import historical_window_range
 from market_leadership.application.ports import (
     DataPointRequest,
     ProviderCapability,
@@ -203,6 +204,58 @@ def test_yfinance_maps_requested_range_and_uses_explicit_adjusted_prices() -> No
     assert history.attrs["source_id"] == "yfinance"
     assert history.attrs["adjusted_ohlc"] is True
     assert history.attrs["volume_comparable"] is True
+
+
+@pytest.mark.parametrize(
+    ("open_price", "high", "low", "close"),
+    [(52.31, 52.99, 52.41, 52.83), (52.5, 52.6, 52.4, 52.83),
+     (52.5, 52.9, 52.6, 52.4), (52.5, 52.4, 52.6, 52.5)],
+)
+def test_yfinance_quarantines_inconsistent_ohlc_without_losing_closes(
+    caplog, open_price: float, high: float, low: float, close: float
+) -> None:
+    downloaded = pd.DataFrame(
+        {
+            "Open": [50.0, open_price],
+            "High": [51.0, high],
+            "Low": [49.0, low],
+            "Close": [50.5, close],
+            "Volume": [1_000.0, 1_100.0],
+            "Stock Splits": [0.0, 0.0],
+        },
+        index=pd.to_datetime(["2026-12-28", "2026-12-29"]),
+    )
+    provider = YFinanceProvider(downloader=lambda **kwargs: downloaded)
+
+    history = provider.fetch_daily_history(
+        ("CRAK",), start=date(2026, 12, 28), end=date(2026, 12, 29)
+    )["CRAK"]
+
+    assert history["close"].tolist() == [50.5, close]
+    assert history["volume"].tolist() == [1_000.0, 1_100.0]
+    assert history.loc["2026-12-28", ["open", "high", "low"]].tolist() == [50.0, 51.0, 49.0]
+    assert history.loc["2026-12-29", ["open", "high", "low"]].isna().all()
+    assert history.attrs["adjusted_ohlc"] is True
+    assert "CRAK" in caplog.text
+    assert "2026-12-29" in caplog.text
+
+
+def test_yfinance_still_rejects_invalid_ohlc_values() -> None:
+    downloaded = pd.DataFrame(
+        {
+            "Open": [float("inf")],
+            "High": [52.99],
+            "Low": [52.41],
+            "Close": [52.83],
+            "Volume": [1_100.0],
+        },
+        index=pd.to_datetime(["2026-12-29"]),
+    )
+
+    with pytest.raises(ValueError, match="invalid open"):
+        YFinanceProvider(downloader=lambda **kwargs: downloaded).fetch_daily_history(
+            ("CRAK",), start=date(2026, 12, 29), end=date(2026, 12, 29)
+        )
 
 
 def test_yfinance_does_not_infer_adjusted_ohlc_or_comparable_volume() -> None:
@@ -909,6 +962,53 @@ def test_price_cache_enforces_fresh_lifetime(
     assert len(source.calls) == expected_calls
     assert original.attrs["retrieved_at"] == initial
     assert result.attrs["retrieved_at"] == (initial if expected_calls == 1 else current[0])
+
+
+def test_price_cache_preserves_quarantined_yfinance_bars(
+    tmp_path: Path, catalog_release: Path
+) -> None:
+    entry, snapshot, listing = _t088_catalog(catalog_release)
+    now = datetime(2026, 10, 23, 12, 0, tzinfo=UTC)
+    calls = 0
+    downloaded = pd.DataFrame(
+        {"Open": [50.0], "High": [52.0], "Low": [51.0], "Close": [51.5],
+         "Volume": [1_000.0], "Stock Splits": [0.0]},
+        index=pd.to_datetime(["2026-10-23"]),
+    )
+
+    def downloader(**kwargs: object) -> pd.DataFrame:
+        nonlocal calls
+        calls += 1
+        return downloaded
+
+    authority = PriceRequestAuthority(
+        entry, _MutableAssessmentAuthority(price_assessment()), utcnow=lambda: now
+    )
+    cache = CachedMarketDataProvider(
+        YFinanceProvider(downloader=downloader),
+        tmp_path / "cache",
+        authority=authority,
+        utcnow=lambda: now,
+    )
+    context = _price_request_context(listing=listing, mapping_revision=snapshot.catalog_revision)
+    kwargs = {
+        "symbols": ("SPY",),
+        "start": date(2026, 10, 23),
+        "end": date(2026, 10, 23),
+        "context": (context,),
+    }
+
+    first = cache.fetch_daily_history(**kwargs)["SPY"]
+    cached = cache.fetch_daily_history(**kwargs)["SPY"]
+
+    assert calls == 1
+    for history in (first, cached):
+        assert history["close"].tolist() == [51.5]
+        assert history[["open", "high", "low"]].isna().all().all()
+        assert history.attrs["adjusted_ohlc"] is True
+        assert historical_window_range(
+            history, cutoff=date(2026, 10, 23), length="1.5y", expected={date(2026, 10, 23)}
+        ) == (None, "invalid price evidence")
 
 
 def test_price_cache_rechecks_freshness_after_authority_check(
