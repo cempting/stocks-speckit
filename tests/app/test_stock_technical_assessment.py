@@ -64,14 +64,22 @@ def test_lookup_requires_industry_choice_for_multiple_memberships(
     assert any(item.value == "Technical score" for item in app.subheader)
 
 
+@pytest.mark.parametrize("dark_mode", [False, True])
 def test_discovery_stock_detail_includes_technical_score(
-    monkeypatch: pytest.MonkeyPatch, catalog_release: Path
+    monkeypatch: pytest.MonkeyPatch, catalog_release: Path, dark_mode: bool
 ) -> None:
     _show_synthetic_description(monkeypatch)
     app = _stocks(_run(monkeypatch, catalog_release))
+    app.session_state["dark_mode"] = dark_mode
     app.button(PREFIX + "stock_tape_select_test-stock-1").click().run(timeout=20)
     assert not app.exception
     assert any(item.value == "Technical score" for item in app.subheader)
     assert any(item.value == "Company score" for item in app.subheader)
     assert any("Synthetic company activities." in item.value for item in app.get("text"))
     assert any("External research" in item.value for item in app.markdown)
+    theme = next(
+        item.proto.body for item in app.get("html") if "--app-background:" in item.proto.body
+    )
+    assert f"--app-background: {'#111820' if dark_mode else '#f7f8f6'};" in theme
+    assert '.stApp [data-testid="stLinkButton"] a[kind="secondary"]' in theme
+    assert '.stApp [data-testid="stLinkButton"] a[kind="secondary"]:hover' in theme

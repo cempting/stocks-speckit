@@ -183,7 +183,12 @@ def test_external_links_use_only_unambiguous_listing_symbols(
         "Yahoo Finance": "https://finance.yahoo.com/quote/AAPL/",
         "TradingView": "https://www.tradingview.com/symbols/NASDAQ-AAPL/",
         "Finviz": "https://finviz.com/quote.ashx?t=AAPL",
+        "Winston Daily": "https://winstondaily.com/stocks/AAPL",
     }
+    gravity = replace(listing, ticker="GRVY", provider_symbol="GRVY")
+    assert dict(stock_resource_links(gravity))["Winston Daily"] == (
+        "https://winstondaily.com/stocks/GRVY"
+    )
     canadian = replace(listing, region_id="CA", ticker="ABC", provider_symbol="ABC.TO")
     assert list(dict(stock_resource_links(canadian))) == ["Yahoo Finance"]
     assert stock_resource_links(replace(listing, provider_symbol="../escape")) == ()
@@ -198,7 +203,15 @@ def test_external_links_use_only_unambiguous_listing_symbols(
         "https://disclosures-clerk.house.gov/FinancialDisclosure"
     )
     assert "Senate financial disclosures" in dict(rendered)
-    assert "Quiver congressional trading" in dict(rendered)
+    assert dict(rendered)["Quiver congressional trading"] == (
+        "https://www.quiverquant.com/congresstrading/stock/AAPL"
+    )
+    rendered.clear()
+    render_stock_resources(replace(listing, provider_symbol="AAPL.MX"))
+    assert "Winston Daily" not in dict(rendered)
+    assert dict(rendered)["Quiver congressional trading"] == (
+        "https://www.quiverquant.com/congresstrading/"
+    )
     rendered.clear()
     render_stock_resources(canadian)
     assert "House financial disclosures" not in dict(rendered)

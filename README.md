@@ -136,10 +136,12 @@ Matches appear as batches finish, alongside counts of unavailable and failed dat
 Select a row to open its chart and company evidence. Select multiple conditions to
 require all of them.
 Stock details include links to Yahoo Finance and, for supported unambiguous US
-listings, TradingView and Finviz. External sites may use different symbols or
-require an account; their data is not imported by these links.
+listings, TradingView, Finviz and Winston Daily. External sites may use different
+symbols, lack coverage, or require an account; their data is not imported by these links.
 US stock details also link to SEC EDGAR, House and Senate disclosures, and
-Quiver's congressional-trading site for manual investigation. These links do
+Quiver's congressional-trading site for manual investigation. Quiver opens the
+selected stock when its US ticker is unambiguous; the government sites require
+manual searches. These links do
 not load buyer or seller lists. Form 4, congressional and 13F reports have
 reporting delays; 13F records describe reported holdings at quarter end, not
 real-time institutional trades.

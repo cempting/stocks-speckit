@@ -114,7 +114,8 @@ def apply_theme() -> None:
         .stApp button[kind="segmented_control"],
         .stApp button[data-variant="secondary"],
         .stApp button[data-variant="tertiary"],
-        .stApp button[data-variant="segmented_control"] {{
+        .stApp button[data-variant="segmented_control"],
+        .stApp [data-testid="stLinkButton"] a[kind="secondary"] {{
             background: var(--app-background);
             color: var(--app-foreground);
             border-color: var(--app-border);
@@ -125,7 +126,8 @@ def apply_theme() -> None:
             border-color: #c4493d;
         }}
         .stApp button[kind="secondary"]:hover,
-        .stApp button[kind="tertiary"]:hover {{
+        .stApp button[kind="tertiary"]:hover,
+        .stApp [data-testid="stLinkButton"] a[kind="secondary"]:hover {{
             background: var(--app-surface);
             border-color: #c4493d;
         }}
